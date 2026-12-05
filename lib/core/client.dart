@@ -172,8 +172,10 @@ class ManagerClient extends ChangeNotifier {
         'name': name,
         'device': device,
         'role': Device.roleManager,
+        'v': Protocol.version,
       }, queue: false, force: true);
-      problem = null;
+      // A version warning stays on screen until the two programs match.
+      if (problem != Protocol.versionMismatchText) problem = null;
       // Only a real answer from the secretary counts as connected.
       _helloTimeout?.cancel();
       _helloTimeout = Timer(const Duration(seconds: 6), () {
@@ -252,6 +254,13 @@ class ManagerClient extends ChangeNotifier {
     switch (type) {
       case 'hello.ok':
         _helloTimeout?.cancel();
+        if (j['v'] != Protocol.version) {
+          // An answer from another release is not a connection: half the
+          // features would be missing and the marks would lie.
+          problem = Protocol.versionMismatchText;
+          _onClosed();
+          return;
+        }
         final Object? snapshot = j['snapshot'];
         if (snapshot is! Map) {
           // A hello without a snapshot is not a connection: try again.
@@ -270,6 +279,12 @@ class ManagerClient extends ChangeNotifier {
         _lastPong = DateTime.now();
         return;
       case 'denied':
+        if ((j['reason'] as String?) == 'version') {
+          blocked = false;
+          problem = Protocol.versionMismatchText;
+          _setPhase('searching');
+          return;
+        }
         blocked = (j['reason'] as String?) == 'blocked';
         problem = blocked
             ? 'الجهاز ده موقوف من شاشة السكرتاريا. افتحه من هناك.'

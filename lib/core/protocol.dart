@@ -5,7 +5,12 @@
 /// the data and the sockets, and the manager programs are clients.
 class Protocol {
   static const String appId = 'kayan.assistant';
-  static const int version = 1;
+  static const int version = 2;
+
+  /// Shown to the user when the two programs are not the same release.
+  static const String versionMismatchText =
+      'النسخ مختلفة بين الجهازين. نزّل نفس النسخة على الكمبيوتر والموبايل، '
+      'وبعدها الاتصال هيرجع لوحده.';
 
   /// TCP port the secretary program listens on for manager programs.
   static const int tcpPort = 47821;

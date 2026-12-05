@@ -318,6 +318,17 @@ class AssistantServer {
       await ws.close();
       return;
     }
+    if (j['v'] != Protocol.version) {
+      // A program from another release is turned away with a clear reason
+      // instead of half-working.
+      _send(ws, <String, dynamic>{
+        't': 'denied',
+        'reason': 'version',
+        'v': Protocol.version,
+      });
+      await ws.close();
+      return;
+    }
     final String wantedName = ((j['name'] as String?) ?? '').trim();
     final String device = ((j['device'] as String?) ?? '').trim();
     final String role = (j['role'] as String?) == Device.roleSecretary
@@ -362,6 +373,7 @@ class AssistantServer {
     await store.save();
     _send(ws, <String, dynamic>{
       't': 'hello.ok',
+      'v': Protocol.version,
       'server': discoveryInfo(),
       'self': <String, dynamic>{'deviceId': deviceId, 'role': role},
       'snapshot': snapshotFor(deviceId),

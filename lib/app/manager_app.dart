@@ -239,9 +239,10 @@ class _ManagerAppState extends State<ManagerApp> {
         if (client.phase != 'online')
           DisconnectedBanner(
             title: 'الاتصال مقطوع',
-            subtitle: client.blocked
-                ? 'الجهاز ده موقوف من شاشة السكرتاريا.'
-                : 'بيدور على السكرتاريا على الشبكة الداخلية...',
+            subtitle: client.problem ??
+                (client.blocked
+                    ? 'الجهاز ده موقوف من شاشة السكرتاريا.'
+                    : 'بيدور على السكرتاريا على الشبكة الداخلية...'),
           ),
         if (secretary != null)
           SecretaryCard(

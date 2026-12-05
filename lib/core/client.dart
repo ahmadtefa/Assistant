@@ -39,6 +39,27 @@ class ManagerClient extends ChangeNotifier {
   bool blocked = false;
   final List<DiscoveredServer> servers = <DiscoveredServer>[];
 
+  /// The secretary this phone belongs to. Until the owner picks one, the
+  /// program only lists what it found and connects to nothing.
+  String? chosenServerId;
+
+  /// The name of the chosen secretary, so the screen can say who he is
+  /// talking to even before the line is up.
+  String? chosenServerName;
+
+  /// A secretary that just answered may only be connected to if it is the one
+  /// the owner chose. Never another one behind his back.
+  bool mayConnectTo(String serverId) =>
+      chosenServerId != null && serverId == chosenServerId;
+
+  /// The owner picked a secretary from the list. This is the only way the
+  /// connection moves to a different machine.
+  Future<void> chooseServer(DiscoveredServer server) async {
+    chosenServerId = server.id;
+    chosenServerName = server.secretaryName;
+    await connectTo(server);
+  }
+
   /// The devices the program that listens says are connected right now.
   final Set<String> onlineIds = <String>{};
 
@@ -116,11 +137,14 @@ class ManagerClient extends ChangeNotifier {
     }
     servers.removeWhere((DiscoveredServer s) => s.seenAt != null &&
         DateTime.now().difference(s.seenAt!).inSeconds > 60);
+    if (online || _connecting || blocked) return;
+    // Only the secretary the owner picked is connected to, so a second
+    // secretary answering on the same network can never take the screen.
+    if (!mayConnectTo(server.id)) return;
     // Keep the address the network just gave us, so a retry never keeps
     // knocking on an address the secretary no longer has.
     _lastHost = server.host;
     _lastPort = server.port;
-    if (online || _connecting || blocked) return;
     _tryConnect(server.host, server.port);
   }
 

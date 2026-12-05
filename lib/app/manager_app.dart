@@ -5,6 +5,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import '../core/client.dart';
+import '../core/discovery.dart';
 import '../core/format.dart';
 import '../core/models.dart';
 import 'alert_service.dart';
@@ -77,6 +78,8 @@ class _ManagerAppState extends State<ManagerApp>
       name: settings.name,
       device: Platform.isWindows ? Platform.localHostname : 'Android',
     );
+    client.chosenServerId = settings.chosenServerId;
+    client.chosenServerName = settings.chosenServerName;
     client.onMessageArrived = (ChatMessage _) => MessageSound.play();
     client.addListener(_onChange);
     if (!mounted) return;
@@ -287,6 +290,65 @@ class _ManagerAppState extends State<ManagerApp>
     });
   }
 
+  /// The list of secretariats that answered, by name and state. Choosing one
+  /// here is the only way this phone moves to a different machine.
+  Future<void> _chooseSecretary(ManagerClient client) async {
+    final List<DiscoveredServer> found = List<DiscoveredServer>.from(
+      client.servers,
+    );
+    if (found.isEmpty) {
+      _toast('مفيش سكرتاريا على الشبكة دلوقتي');
+      return;
+    }
+    final DiscoveredServer? picked = await showModalBottomSheet<DiscoveredServer>(
+      context: context,
+      builder: (BuildContext ctx) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: <Widget>[
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 16, 16, 8),
+              child: Text(
+                'السكرتاريا',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: Brand.navy,
+                ),
+              ),
+            ),
+            for (final DiscoveredServer s in found)
+              ListTile(
+                leading: Icon(
+                  s.id == client.chosenServerId
+                      ? Icons.radio_button_checked
+                      : Icons.radio_button_unchecked,
+                  color: Brand.navy,
+                ),
+                title: Text(s.secretaryName),
+                subtitle: Text(
+                  s.id == client.chosenServerId
+                      ? 'اللي بتتعامل معاها دلوقتي'
+                      : 'سكرتاريا على الشبكة',
+                  style: const TextStyle(fontSize: 12),
+                ),
+                onTap: () => Navigator.of(ctx).pop(s),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (picked == null) return;
+    await client.chooseServer(picked);
+    final AppSettings? s = _settings;
+    if (s != null) {
+      s.chosenServerId = picked.id;
+      s.chosenServerName = picked.secretaryName;
+      await s.save();
+    }
+    if (mounted) setState(() {});
+  }
+
   Widget _home(ManagerClient client) {
     final ServerState? state = client.state;
     final List<Device> others = client.otherDevices;
@@ -313,14 +375,35 @@ class _ManagerAppState extends State<ManagerApp>
                     ? 'الجهاز ده موقوف من شاشة السكرتاريا.'
                     : 'بيدور على السكرتاريا على الشبكة الداخلية...'),
           ),
-        if (secretary != null)
-          SecretaryCard(
-            name: secretary.name,
-            online: client.isOnline(secretary.id),
-            onTap: () => _openConversation(client, secretary),
+        if (client.chosenServerId == null)
+          const EmptyHint(
+            icon: Icons.wifi_tethering,
+            title: 'اختار السكرتاريا',
+            hint: 'فيه سكرتاريا على الشبكة. اختار اللي بتتعامل معاها، والجهاز '
+                'ده هيفضل عليها لحد ما تغيرها بنفسك.',
           )
-        else if (client.phase == 'online')
-          const SecretaryCard(name: 'سكرتاريا كيان', online: false),
+        else
+          SecretaryCard(
+            name: client.chosenServerName ??
+                secretary?.name ??
+                'سكرتاريا كيان',
+            online: client.online,
+            onTap: secretary == null
+                ? null
+                : () => _openConversation(client, secretary),
+          ),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: TextButton.icon(
+            onPressed: () => _chooseSecretary(client),
+            icon: const Icon(Icons.swap_horiz, size: 18),
+            label: Text(
+              client.chosenServerId == null
+                  ? 'اختار من القايمة'
+                  : 'غيّر السكرتاريا',
+            ),
+          ),
+        ),
         for (final Device d in rest) ...<Widget>[
           const SizedBox(height: 10),
           SecretaryCard(

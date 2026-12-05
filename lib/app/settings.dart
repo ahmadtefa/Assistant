@@ -13,6 +13,8 @@ class AppSettings {
     this.named = false,
     this.permissionsSeen = false,
     this.backupFolder,
+    this.chosenServerId,
+    this.chosenServerName,
   });
 
   String deviceId;
@@ -29,6 +31,11 @@ class AppSettings {
   /// Where the secretary program keeps its backups. Empty means the folder
   /// beside the data.
   String? backupFolder;
+
+  /// The secretary this phone talks to. Kept across restarts so the phone
+  /// never lands on a different machine by itself.
+  String? chosenServerId;
+  String? chosenServerName;
 
   static Future<Directory> dataDir() async {
     final Directory base = await getApplicationDocumentsDirectory();
@@ -68,6 +75,8 @@ class AppSettings {
               named: (j['named'] as bool?) ?? false,
               permissionsSeen: (j['permissionsSeen'] as bool?) ?? false,
               backupFolder: j['backupFolder'] as String?,
+              chosenServerId: j['chosenServerId'] as String?,
+              chosenServerName: j['chosenServerName'] as String?,
             );
           }
         }
@@ -89,6 +98,8 @@ class AppSettings {
         'named': named,
         'permissionsSeen': permissionsSeen,
         'backupFolder': backupFolder,
+        'chosenServerId': chosenServerId,
+        'chosenServerName': chosenServerName,
       }),
       flush: true,
     );

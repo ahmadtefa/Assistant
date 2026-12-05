@@ -300,10 +300,19 @@ void main() {
         selfName: 'سكرتاريا كيان',
       );
       await server.start();
+      // A device that already joined this office, so the picture is of a
+      // phone that belongs here and not of the pairing screen.
+      server.state.devices.add(Device(
+        id: 'dev-ahmed',
+        name: 'أحمد',
+        addedAt: nowIso(),
+      ));
       final File settings =
           File('${data.path}${Platform.pathSeparator}settings.json');
       await settings.writeAsString(
-        '{"deviceId":"dev-ahmed","name":"أحمد","named":true}',
+        '{"deviceId":"dev-ahmed","name":"أحمد","named":true,'
+        '"chosenServerId":"${server.state.serverId}",'
+        '"chosenServerName":"سكرتاريا كيان"}',
       );
 
       await _size(tester, 390, 844);

@@ -453,6 +453,12 @@ class ManagerClient extends ChangeNotifier {
   /// How many commands are waiting for the connection to come back.
   int get waiting => _outbox.length;
 
+  /// Tries the held commands right now, for the «جرب تاني» button.
+  void flushNow() {
+    if (!online) return;
+    _flushOutbox();
+  }
+
   // ------------------------------------------------------------- commands
 
   /// Sends a private message to one device on the network.
@@ -464,6 +470,7 @@ class ManagerClient extends ChangeNotifier {
     String? fileMime,
     int? fileSize,
     String? queuedAt,
+    String? clientId,
   }) async {
     _send(<String, dynamic>{
       't': 'cmd',
@@ -472,6 +479,9 @@ class ManagerClient extends ChangeNotifier {
         'toId': toId,
         'text': text,
         'queuedAt': queuedAt,
+        // The id is made here, once: if this command is held and sent again,
+        // it is the same message, not a second copy.
+        'clientId': clientId ?? newId('msg'),
         'fileId': fileId,
         'fileName': fileName,
         'fileMime': fileMime,
@@ -488,6 +498,7 @@ class ManagerClient extends ChangeNotifier {
     String? fileMime,
     int? fileSize,
     String? queuedAt,
+    String? clientId,
   }) async {
     _send(<String, dynamic>{
       't': 'cmd',
@@ -495,6 +506,7 @@ class ManagerClient extends ChangeNotifier {
       'data': <String, dynamic>{
         'text': text,
         'queuedAt': queuedAt,
+        'clientId': clientId ?? newId('msg'),
         'fileId': fileId,
         'fileName': fileName,
         'fileMime': fileMime,

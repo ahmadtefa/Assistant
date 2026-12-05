@@ -427,6 +427,8 @@ class _ManagerAppState extends State<ManagerApp>
               text: text,
               queuedAt: nowIso(),
             ),
+          pending: client.waiting,
+          onRetry: client.flushNow,
           onAttach: () => _attachTo(client, other.id),
           onOpenFile: (ChatMessage m) => _download(client, m),
           phrases: _phrases,

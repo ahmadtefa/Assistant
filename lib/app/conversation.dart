@@ -26,6 +26,8 @@ class ConversationScreen extends StatefulWidget {
     this.phrases = const <String>[],
     this.hint = 'اكتب رسالة...',
     this.composer,
+    this.pending = 0,
+    this.onRetry,
   });
 
   final String title;
@@ -45,6 +47,10 @@ class ConversationScreen extends StatefulWidget {
   final List<String> phrases;
   final String hint;
   final TextEditingController? composer;
+
+  /// Messages this device is holding because the line is down.
+  final int pending;
+  final VoidCallback? onRetry;
 
   @override
   State<ConversationScreen> createState() => _ConversationScreenState();
@@ -148,6 +154,8 @@ class _ConversationScreenState extends State<ConversationScreen> {
                         },
                       ),
               ),
+              if (widget.pending > 0)
+                PendingBar(count: widget.pending, onRetry: widget.onRetry),
               Composer(
                 controller: _composer,
                 hint: widget.hint,

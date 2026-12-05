@@ -400,6 +400,7 @@ class AssistantServer {
           fileMime: d['fileMime'] as String?,
           fileSize: (d['fileSize'] as num?)?.toInt(),
           queuedAt: d['queuedAt'] as String?,
+          clientId: d['clientId'] as String?,
         );
         return;
       case 'announce.send':
@@ -413,6 +414,7 @@ class AssistantServer {
           fileMime: d['fileMime'] as String?,
           fileSize: (d['fileSize'] as num?)?.toInt(),
           queuedAt: d['queuedAt'] as String?,
+          clientId: d['clientId'] as String?,
           announcement: true,
         );
         return;
@@ -584,6 +586,7 @@ class AssistantServer {
     String? fileMime,
     int? fileSize,
     String? queuedAt,
+    String? clientId,
     bool announcement = false,
   }) async {
     final Device? from = state.deviceById(fromId);
@@ -593,10 +596,20 @@ class AssistantServer {
       if (to == null || to.blocked || to.id == fromId) return null;
     }
     final String clean = text.trim();
+    // An empty message is never stored, and never silently dropped either:
+    // the sender keeps it on his own screen.
     if (clean.isEmpty && (fileId == null || fileId.isEmpty)) return null;
+    final String id = (clientId ?? '').trim();
+    if (id.isNotEmpty) {
+      // The same message arriving twice (a retry after a dropped line) is one
+      // message, not two.
+      for (final ChatMessage old in state.messages) {
+        if (old.id == id) return old;
+      }
+    }
     final bool toTheSecretary = !announcement && toId == selfId;
     final ChatMessage message = ChatMessage(
-      id: newId('msg'),
+      id: id.isNotEmpty ? id : newId('msg'),
       conversationId:
           announcement ? announcementsId : conversationIdFor(fromId, toId),
       fromId: fromId,

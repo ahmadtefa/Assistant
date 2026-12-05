@@ -570,7 +570,7 @@ class Bubble extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.only(top: 2),
                 child: Text(
-                  'اتبعتت متأخرة · ${fmtTime(message.at)}',
+                  'اتبعتت متأخرة',
                   style: TextStyle(
                     fontSize: 11,
                     color: mine && !amber ? Colors.white70 : Brand.amber,
@@ -835,6 +835,43 @@ class _ComposerState extends State<Composer> {
 // ------------------------------------------------------------- bell, status
 
 /// The bell as the manager sees it: a navy circle inside a card.
+/// Messages held while the line is down: they are not lost, they are waiting,
+/// and the owner can push them again himself.
+class PendingBar extends StatelessWidget {
+  const PendingBar({super.key, required this.count, this.onRetry});
+
+  final int count;
+  final VoidCallback? onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      color: Brand.amberSoft,
+      padding: const EdgeInsets.fromLTRB(14, 6, 8, 6),
+      child: Row(
+        children: <Widget>[
+          const Icon(Icons.schedule, size: 16, color: Brand.amber),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              count == 1
+                  ? 'رسالة مستنية الاتصال، هتتبعت لوحدها'
+                  : '$count رسايل مستنية الاتصال، هتتبعت لوحدها',
+              style: const TextStyle(fontSize: 12, color: Brand.navy),
+            ),
+          ),
+          if (onRetry != null)
+            TextButton(
+              onPressed: onRetry,
+              child: const Text('جرب تاني'),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 class BellCard extends StatelessWidget {
   const BellCard({
     super.key,

@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:kayan_assistant/core/models.dart';
 import 'package:kayan_assistant/core/protocol.dart';
 import 'package:kayan_assistant/core/server.dart';
 import 'package:kayan_assistant/core/store.dart';

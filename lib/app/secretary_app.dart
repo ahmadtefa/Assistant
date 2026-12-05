@@ -39,7 +39,7 @@ class _SecretaryAppState extends State<SecretaryApp> {
   static const List<String> _phrases = <String>[
     'حاضر',
     'جاية',
-    'دقيقة واحدة',
+    'دقيقة',
     'تمام',
     'الملف جاهز',
   ];

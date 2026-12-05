@@ -63,7 +63,7 @@ void main() {
     expect(back.log.single.kind, 'call');
   });
 
-  test('the open call is the newest unanswered one', () {
+  test('the open call is the oldest one nobody answered', () {
     final ServerState state = ServerState.fresh();
     state.calls.add(CallRequest(
       id: 'c1',
@@ -86,7 +86,8 @@ void main() {
       at: nowIso(),
     ));
 
-    expect(state.openCall?.id, 'c3');
+    expect(state.openCall?.id, 'c1');
+    expect(state.openCallOf('dev-2')?.id, 'c3');
   });
 
   test('unread counters are per side', () {

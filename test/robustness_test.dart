@@ -79,18 +79,27 @@ void main() {
 
   test('what one manager is sent never contains another manager\'s work',
       () async {
+    final ManagerClient a = ManagerClient(
+      deviceId: 'dev-a',
+      name: 'مدير أ',
+      device: 'pc-a',
+    );
+    await a.connectDirect('127.0.0.1', server.port);
+    await waitFor(() => a.online);
     await server.sendMessageFromManager('dev-a', text: 'سري');
     await server.createTask('dev-a', title: 'مهمة أ');
     await server.addVisitor(name: 'زائر');
 
-    final Map<String, dynamic> a = server.snapshotFor('dev-a');
-    final Map<String, dynamic> b = server.snapshotFor('dev-b');
+    final Map<String, dynamic> mine = server.snapshotFor('dev-a');
+    final Map<String, dynamic> other = server.snapshotFor('dev-b');
 
-    expect((a['messages'] as List<Object?>).length, 1);
-    expect((b['messages'] as List<Object?>), isEmpty);
-    expect((b['tasks'] as List<Object?>), isEmpty);
-    expect((b['visitors'] as List<Object?>), isEmpty);
-    expect((a['visitors'] as List<Object?>), isEmpty);
+    expect((mine['messages'] as List<Object?>).length, 1);
+    expect((other['messages'] as List<Object?>), isEmpty);
+    expect((other['tasks'] as List<Object?>), isEmpty);
+    expect((other['visitors'] as List<Object?>), isEmpty);
+    expect((mine['visitors'] as List<Object?>), isEmpty);
+
+    await a.stop();
   });
 
   test('a blocked machine stays blocked when it comes back with a new id',

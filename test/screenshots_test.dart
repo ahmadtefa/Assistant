@@ -1,0 +1,321 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:kayan_assistant/app/manager_app.dart';
+import 'package:kayan_assistant/app/secretary_app.dart';
+import 'package:kayan_assistant/app/theme.dart';
+import 'package:kayan_assistant/core/client.dart';
+import 'package:kayan_assistant/core/models.dart';
+import 'package:kayan_assistant/core/protocol.dart';
+import 'package:kayan_assistant/core/server.dart';
+import 'package:kayan_assistant/core/store.dart';
+
+/// Pictures of the real programs, used to compare the build with the drawings.
+///
+/// Run it with the pictures next to it:
+///   SCREENS=1 flutter test test/screenshots_test.dart --update-goldens
+/// It is skipped in CI because a golden is a picture of one machine.
+final bool _enabled = Platform.environment['SCREENS'] == '1';
+
+Future<void> _loadFonts() async {
+  const List<String> files = <String>[
+    'assets/fonts/IBMPlexSansArabic-Regular.ttf',
+    'assets/fonts/IBMPlexSansArabic-Medium.ttf',
+    'assets/fonts/IBMPlexSansArabic-SemiBold.ttf',
+    'assets/fonts/IBMPlexSansArabic-Bold.ttf',
+  ];
+  await _load('IBMPlexSansArabic', files);
+  // The icons and the plain text style come from the framework's own fonts,
+  // which a test does not get for free.
+  await _load('MaterialIcons', <String>[
+    '/tmp/sdk/flutter/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
+  ]);
+  // A few labels fall back to the framework's default family, which has no
+  // Arabic letters; give that family the Arabic face so the picture reads.
+  await _load('Roboto', files);
+}
+
+Future<void> _load(String family, List<String> files) async {
+  final FontLoader loader = FontLoader(family);
+  for (final String f in files) {
+    final File file = File(f);
+    if (!file.existsSync()) continue;
+    final Uint8List bytes = await file.readAsBytes();
+    loader.addFont(Future<ByteData>.value(ByteData.view(bytes.buffer)));
+  }
+  await loader.load();
+}
+
+/// The programs read their settings from the documents folder; in a test that
+/// folder is a temporary one.
+void _mockDocuments(String path) {
+  TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+      .setMockMethodCallHandler(
+    const MethodChannel('plugins.flutter.io/path_provider'),
+    (MethodCall call) async {
+      if (call.method == 'getApplicationDocumentsDirectory' ||
+          call.method == 'getApplicationSupportDirectory') {
+        return path;
+      }
+      return path;
+    },
+  );
+}
+
+Widget _shell(Widget home) {
+  return MaterialApp(
+    debugShowCheckedModeBanner: false,
+    theme: buildAssistantTheme(),
+    locale: const Locale('ar'),
+    supportedLocales: const <Locale>[Locale('ar')],
+    localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
+      GlobalMaterialLocalizations.delegate,
+      GlobalWidgetsLocalizations.delegate,
+      GlobalCupertinoLocalizations.delegate,
+    ],
+    builder: (BuildContext context, Widget? child) => Directionality(
+      textDirection: TextDirection.rtl,
+      child: child ?? const SizedBox.shrink(),
+    ),
+    home: home,
+  );
+}
+
+Future<void> _size(WidgetTester tester, double w, double h) async {
+  await tester.binding.setSurfaceSize(Size(w, h));
+  addTearDown(() => tester.binding.setSurfaceSize(null));
+}
+
+Future<void> _shot(WidgetTester tester, String name) async {
+  stderr.writeln('SHOT $name');
+  await expectLater(
+    find.byKey(const ValueKey<String>('shot')),
+    matchesGoldenFile('goldens/$name.png'),
+  );
+}
+
+/// The programs keep timers and sockets running, so the test never waits for
+/// everything to go quiet: it pumps a few frames and lets real time pass so
+/// the network work can finish.
+Future<void> _settle(WidgetTester tester, {int rounds = 16}) async {
+  for (int i = 0; i < rounds; i++) {
+    await tester.pump(const Duration(milliseconds: 80));
+    await Future<void>.delayed(const Duration(milliseconds: 40));
+  }
+}
+
+void main() {
+  // The programs open sockets and files, so the pictures are taken on the real
+  // clock instead of the test's pretend one.
+  if (_enabled) {
+    LiveTestWidgetsFlutterBinding();
+  }
+
+  setUpAll(() async {
+    if (_enabled) await _loadFonts();
+  });
+
+  testWidgets(
+    'the secretary program: messages, visitors, tasks, call',
+    (WidgetTester tester) async {
+      final Directory dir = await Directory.systemTemp.createTemp('shots_sec');
+      _mockDocuments(dir.path);
+      final Directory data =
+          Directory('${dir.path}${Platform.pathSeparator}KayanAssistant');
+      await data.create(recursive: true);
+      final Store seed = await Store.open(
+        Directory('${data.path}${Platform.pathSeparator}secretary'),
+      );
+      seed.state.secretaryName = 'سكرتاريا كيان';
+      seed.state.visitors = <Visitor>[
+        Visitor(
+          id: 'v1',
+          name: 'م. خالد الشريف',
+          phone: '01001234567',
+          company: 'شركة النيل',
+          purpose: 'اجتماع الميزانية',
+          hostManagerName: 'أحمد',
+          at: '2026-12-05T10:15:00.000',
+          status: VisitorStatus.waiting,
+        ),
+        Visitor(
+          id: 'v2',
+          name: 'أ. سارة منصور',
+          phone: '01112345678',
+          company: 'مكتب المحامي',
+          purpose: 'تسليم أوراق',
+          hostManagerName: 'محمد',
+          at: '2026-12-05T10:40:00.000',
+          status: VisitorStatus.inside,
+        ),
+        Visitor(
+          id: 'v3',
+          name: 'كابتن حسن',
+          company: 'الشحن السريع',
+          purpose: 'تسليم طرد',
+          at: '2026-12-05T09:05:00.000',
+          status: VisitorStatus.left,
+        ),
+      ];
+      seed.state.appointments = <Appointment>[
+        Appointment(
+          id: 'a1',
+          title: 'اجتماع الميزانية',
+          withWhom: 'م. خالد الشريف',
+          at: '2026-12-05T11:00:00.000',
+          managerName: 'أحمد',
+        ),
+        Appointment(
+          id: 'a2',
+          title: 'مكالمة مع المورد',
+          withWhom: 'شركة الدلتا',
+          at: '2026-12-05T13:30:00.000',
+          minutes: 20,
+          managerName: 'محمد',
+        ),
+      ];
+      await seed.save();
+      final File settings =
+          File('${data.path}${Platform.pathSeparator}settings.json');
+      await settings.writeAsString(
+        '{"deviceId":"dev-secretary","name":"سكرتاريا كيان","named":true}',
+      );
+
+      await _size(tester, 1114, 1032);
+      await tester.pumpWidget(
+        _shell(
+          const RepaintBoundary(
+            key: ValueKey<String>('shot'),
+            child: SecretaryApp(),
+          ),
+        ),
+      );
+      await _settle(tester);
+
+      // A real manager joins the network, sends a message, replies to the
+      // bell and gives the secretariat a task.
+      final ManagerClient manager = ManagerClient(
+        deviceId: 'dev-ahmed',
+        name: 'أحمد',
+        device: 'Android',
+      );
+      await manager.connectDirect('127.0.0.1', Protocol.tcpPort);
+      await _settle(tester);
+      manager.sendTo('dev-secretary', text: 'القهوة لما تفضى');
+      await _settle(tester);
+      manager.createTask(title: 'جهّز ملف الاجتماع', details: 'الميزانية ٢٠٢٦');
+      await _settle(tester);
+      manager.announce(text: 'الاجتماع بكرة الساعة ١١ الصبح في قاعة الاجتماعات');
+      await _settle(tester);
+
+      await _shot(tester, 'secretary-messages');
+
+      await tester.tap(find.text('الزوار').last);
+      await _settle(tester);
+      await _shot(tester, 'secretary-visitors');
+
+      await tester.tap(find.text('المهام').last);
+      await _settle(tester);
+      await _shot(tester, 'secretary-tasks');
+
+      await tester.tap(find.text('الإعلانات').last);
+      await _settle(tester);
+      await _shot(tester, 'secretary-announcements');
+
+      await tester.tap(find.text('المديرون').last);
+      await _settle(tester);
+      await _shot(tester, 'secretary-devices');
+
+      manager.placeCall();
+      await _settle(tester);
+      await _shot(tester, 'secretary-call');
+
+      await manager.stop();
+      await tester.pumpWidget(const SizedBox.shrink());
+      await _settle(tester);
+      tester.takeException();
+      try {
+        await dir.delete(recursive: true);
+      } catch (_) {}
+    },
+    skip: !_enabled,
+  );
+
+  testWidgets(
+    'the manager program: home, tasks, announcements, no connection',
+    (WidgetTester tester) async {
+      final Directory dir = await Directory.systemTemp.createTemp('shots_mgr');
+      _mockDocuments(dir.path);
+      final Directory data =
+          Directory('${dir.path}${Platform.pathSeparator}KayanAssistant');
+      await data.create(recursive: true);
+      final Store store = await Store.open(
+        Directory('${data.path}${Platform.pathSeparator}server'),
+      );
+      store.state.secretaryName = 'سكرتاريا كيان';
+      store.state.status = SecretaryStatus.available;
+      await store.save();
+      final AssistantServer server = AssistantServer(
+        store,
+        selfId: 'dev-secretary',
+        selfName: 'سكرتاريا كيان',
+      );
+      await server.start();
+      final File settings =
+          File('${data.path}${Platform.pathSeparator}settings.json');
+      await settings.writeAsString(
+        '{"deviceId":"dev-ahmed","name":"أحمد","named":true}',
+      );
+
+      await _size(tester, 390, 844);
+      await tester.pumpWidget(
+        _shell(
+          RepaintBoundary(
+            key: const ValueKey<String>('shot'),
+            child: ManagerApp(connectPort: server.port),
+          ),
+        ),
+      );
+      await _settle(tester);
+
+      server.createTask(
+        'dev-ahmed',
+        title: 'جهّز ملف الاجتماع',
+        details: 'الميزانية ٢٠٢٦',
+      );
+      await _settle(tester);
+      await _shot(tester, 'manager-home');
+
+      await tester.tap(find.text('المهام').last);
+      await _settle(tester);
+      await _shot(tester, 'manager-tasks');
+
+      await tester.tap(find.text('الإعلانات').last);
+      await _settle(tester);
+      await _shot(tester, 'manager-announcements');
+
+      await tester.tap(find.text('الرسائل').last);
+      await _settle(tester);
+      server.setSecretaryStatus(SecretaryStatus.busy);
+      await _settle(tester);
+      await _shot(tester, 'manager-home-busy');
+
+      await server.stop();
+      for (int i = 0; i < 40; i++) {
+        await tester.pump(const Duration(milliseconds: 250));
+      }
+      await _shot(tester, 'manager-disconnected');
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await _settle(tester);
+      tester.takeException();
+      try {
+        await dir.delete(recursive: true);
+      } catch (_) {}
+    },
+    skip: !_enabled,
+  );
+}

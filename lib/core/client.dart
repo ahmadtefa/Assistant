@@ -586,7 +586,18 @@ class ManagerClient extends ChangeNotifier {
     return s.othersOf(deviceId);
   }
 
-  bool isOnline(String id) => onlineIds.contains(id);
+  bool isOnline(String id) {
+    if (onlineIds.contains(id)) return true;
+    // The program that listens is the one this program is talking to: it is
+    // online exactly while the connection is up, and it does not list itself
+    // among the devices that came and went.
+    final ServerState? s = state;
+    if (s == null) return false;
+    final Device? d = s.deviceById(id);
+    if (d != null && d.isSecretary) return phase == 'online';
+    if (id == serverId) return phase == 'online';
+    return false;
+  }
 
   List<ChatMessage> messagesWith(String otherId) {
     final ServerState? s = state;

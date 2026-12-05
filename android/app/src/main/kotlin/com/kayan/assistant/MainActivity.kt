@@ -60,7 +60,7 @@ class MainActivity : FlutterActivity() {
             "استدعاءات المديرين",
             NotificationManager.IMPORTANCE_HIGH,
         )
-        channel.description = "تنبيه لما مدير يستدعي السكرتيرة"
+        channel.description = "تنبيه لما مدير يستدعي السكرتاريا"
         val sound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
         val attributes = AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_NOTIFICATION)

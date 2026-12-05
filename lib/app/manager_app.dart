@@ -16,7 +16,11 @@ import 'widgets.dart';
 /// The manager program: a list of the devices on the office network, the bell,
 /// the tasks, and his own name.
 class ManagerApp extends StatefulWidget {
-  const ManagerApp({super.key});
+  const ManagerApp({super.key, this.connectPort});
+
+  /// When set, the program talks to a program on this machine instead of
+  /// searching the network. Used by the screenshot test.
+  final int? connectPort;
 
   @override
   State<ManagerApp> createState() => _ManagerAppState();
@@ -69,7 +73,12 @@ class _ManagerAppState extends State<ManagerApp> {
       _settings = settings;
       _client = client;
     });
-    client.start();
+    final int? port = widget.connectPort;
+    if (port == null) {
+      client.start();
+    } else {
+      await client.connectDirect('127.0.0.1', port);
+    }
     if (!settings.named) {
       WidgetsBinding.instance
           .addPostFrameCallback((_) => _askFirstName(settings, client));

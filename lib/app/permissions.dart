@@ -193,7 +193,7 @@ class _PermissionsScreenState extends State<PermissionsScreen> {
             _PermissionRow(
               icon: Icons.battery_saver_outlined,
               title: 'البطارية',
-              subtitle: 'خلي التطبيق من غير تقييد، عشان الاتصال ما يتقطعش '
+              subtitle: 'التطبيق من غير تقييد، عشان الاتصال ما يتقطعش '
                   'والجهاز ساكن.',
               allowed: p.battery,
               actionLabel: p.battery ? 'مفتوح' : 'غير التقييد',

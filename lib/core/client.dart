@@ -312,7 +312,7 @@ class ManagerClient extends ChangeNotifier {
         return;
       case 'pairing.required':
         needsPairing = true;
-        problem = 'اكتب كود الاقتران اللي على شاشة السكرتاريا';
+        problem = 'البرنامج محتاج كود الاقتران اللي على شاشة السكرتاريا.';
         _setPhase('pairing');
         return;
       case 'denied':

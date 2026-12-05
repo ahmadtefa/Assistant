@@ -379,8 +379,8 @@ class _ManagerAppState extends State<ManagerApp>
           const EmptyHint(
             icon: Icons.wifi_tethering,
             title: 'اختار السكرتاريا',
-            hint: 'فيه سكرتاريا على الشبكة. اختار اللي بتتعامل معاها، والجهاز '
-                'ده هيفضل عليها لحد ما تغيرها بنفسك.',
+            hint: 'فيه سكرتاريا على الشبكة. اختيار واحدة بيخلي الجهاز ده عليها '
+                'لحد ما تتغير من هنا.',
           )
         else
           SecretaryCard(
@@ -419,8 +419,8 @@ class _ManagerAppState extends State<ManagerApp>
         ],
         BellCard(
           enabled: client.online,
-          waitingText: client.online ? null : 'مستني الاتصال بالسكرتاريا',
-          caption: client.online ? 'اضغط مرة واحدة' : 'أول ما الاتصال يرجع',
+          waitingText: client.online ? null : 'في انتظار الاتصال بالسكرتاريا',
+          caption: client.online ? 'ضغطة واحدة' : 'أول ما الاتصال يرجع',
           onTap: () {
             client.placeCall();
             _toast('تم الاستدعاء، اسمك ظهر على شاشة السكرتاريا');
@@ -430,7 +430,7 @@ class _ManagerAppState extends State<ManagerApp>
         const Padding(
           padding: EdgeInsets.symmetric(horizontal: 4),
           child: Text(
-            'زرار الجرس بيوصل للسكرتاريا على طول، واسمك بيظهر على شاشتها.',
+            'زرار الجرس بيوصل للسكرتاريا على طول، واسمك بيظهر على شاشة السكرتاريا.',
             style: TextStyle(fontSize: 13, color: Brand.textSecondary),
           ),
         ),
@@ -467,9 +467,9 @@ class _ManagerAppState extends State<ManagerApp>
           const SizedBox(height: 12),
           Text(
             waiting
-                ? 'تم الاستدعاء - منتظر الرد'
+                ? 'تم الاستدعاء، في انتظار الرد'
                 : call.ack == CallAck.coming
-                    ? 'الرد: جاي'
+                    ? 'الرد: في الطريق'
                     : 'الرد: مشغول',
             textAlign: TextAlign.center,
             style: TextStyle(

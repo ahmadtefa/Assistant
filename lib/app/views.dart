@@ -877,7 +877,7 @@ class BellCard extends StatelessWidget {
     super.key,
     required this.enabled,
     required this.onTap,
-    this.caption = 'اضغط مرة واحدة',
+    this.caption = 'ضغطة واحدة',
     this.waitingText,
   });
 

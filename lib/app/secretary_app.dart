@@ -324,8 +324,9 @@ class _SecretaryAppState extends State<SecretaryApp>
               : Padding(
                   padding: const EdgeInsets.all(24),
                   child: Text(
-                    'البرنامج مش قادر يبدأ. السبب: $_error. اقفل البرنامج '
-                    'وافتحه تاني، ولو الرسالة ظهرت تاني ابعتها للمهندس زي ما هي.',
+                    'البرنامج مش قادر يبدأ. السبب: $_error. المطلوب قفل '
+                    'البرنامج وفتحه تاني، ولو الرسالة ظهرت تاني، تبليغ المهندس '
+                    'بيها زي ما هي.',
                     textAlign: TextAlign.center,
                     style: const TextStyle(fontSize: 16),
                   ),
@@ -433,8 +434,8 @@ class _SecretaryAppState extends State<SecretaryApp>
       return const EmptyHint(
         icon: Icons.wifi_tethering,
         title: 'لسه مفيش مدير متصل',
-        hint: 'افتح برنامج المدير على جهاز تاني على نفس الشبكة الداخلية. '
-            'هيلاقي البرنامج ده لوحده، من غير أي عنوان أو إعداد.',
+        hint: 'فتح برنامج المدير على جهاز تاني على نفس الشبكة الداخلية. '
+            'هيتلاقي البرنامج ده لوحده، من غير أي عنوان أو إعداد.',
       );
     }
     final String selectedId = others.any((Device d) => d.id == _selectedDevice)
@@ -529,7 +530,7 @@ class _SecretaryAppState extends State<SecretaryApp>
                     ? const EmptyHint(
                         icon: Icons.forum_outlined,
                         title: 'مفيش رسائل',
-                        hint: 'ابعت رسالة، أو استخدم عبارة جاهزة من تحت.',
+                        hint: 'كتابة رسالة أو اختيار عبارة جاهزة من تحت.',
                       )
                     : AnimatedBuilder(
                         animation: _tick,
@@ -551,7 +552,7 @@ class _SecretaryAppState extends State<SecretaryApp>
               ),
               Composer(
                 controller: _composer,
-                hint: 'رد على ${selected.name}',
+                hint: 'الرد على ${selected.name}',
                 phrases: _phrases,
                 onSend: () {
                   final String text = _composer.text.trim();
@@ -912,14 +913,14 @@ class _SecretaryAppState extends State<SecretaryApp>
               ? const EmptyHint(
                   icon: Icons.people_outline,
                   title: 'مفيش زوار',
-                  hint: 'سجّل الزائر لما يوصل، وحدد المدير اللي جاي له.',
+                  hint: 'تسجيل الزائر لما يوصل، وتحديد المدير المطلوب.',
                 )
               : SimpleTable(
                   columns: const <TableColumn>[
                     TableColumn('الاسم', 3),
                     TableColumn('التليفون', 3),
                     TableColumn('الشركة', 3),
-                    TableColumn('جاي لمين؟', 2),
+                    TableColumn('الزيارة لمين؟', 2),
                     TableColumn('الحالة', 2),
                   ],
                   rows: <List<Widget>>[
@@ -963,7 +964,7 @@ class _SecretaryAppState extends State<SecretaryApp>
               ? const EmptyHint(
                   icon: Icons.event_outlined,
                   title: 'مفيش مواعيد',
-                  hint: 'سجّل المواعيد عشان تعرف شكل اليوم.',
+                  hint: 'تسجيل المواعيد بيوضح شكل اليوم.',
                 )
               : SimpleTable(
                   columns: const <TableColumn>[
@@ -1301,7 +1302,7 @@ class _SecretaryAppState extends State<SecretaryApp>
                 Align(
                   alignment: Alignment.centerRight,
                   child: Text(
-                    'جاي لمين؟',
+                    'الزيارة لمين؟',
                     style: TextStyle(
                       fontWeight: FontWeight.w700,
                       color: Brand.navy.withValues(alpha: 0.9),

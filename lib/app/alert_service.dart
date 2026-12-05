@@ -45,7 +45,7 @@ class AlertService {
         await _channel.invokeMethod<void>('callAlert', <String, dynamic>{
           'id': _notificationId(callId),
           'title': 'استدعاء من $managerName',
-          'body': 'المدير مستنيكي دلوقتي - اضغطي على التنبيه',
+          'body': 'المدير في انتظار الرد. الرد من جوه البرنامج.',
         });
       } catch (_) {}
     }

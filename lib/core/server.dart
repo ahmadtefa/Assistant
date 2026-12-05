@@ -399,6 +399,7 @@ class AssistantServer {
           fileName: d['fileName'] as String?,
           fileMime: d['fileMime'] as String?,
           fileSize: (d['fileSize'] as num?)?.toInt(),
+          queuedAt: d['queuedAt'] as String?,
         );
         return;
       case 'announce.send':
@@ -411,6 +412,7 @@ class AssistantServer {
           fileName: d['fileName'] as String?,
           fileMime: d['fileMime'] as String?,
           fileSize: (d['fileSize'] as num?)?.toInt(),
+          queuedAt: d['queuedAt'] as String?,
           announcement: true,
         );
         return;
@@ -581,6 +583,7 @@ class AssistantServer {
     String? fileName,
     String? fileMime,
     int? fileSize,
+    String? queuedAt,
     bool announcement = false,
   }) async {
     final Device? from = state.deviceById(fromId);
@@ -600,6 +603,7 @@ class AssistantServer {
       fromName: from.name,
       text: clean,
       at: nowIso(),
+      queuedAt: queuedAt,
       fileId: fileId,
       fileName: fileName,
       fileMime: fileMime,

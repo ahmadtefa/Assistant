@@ -566,6 +566,17 @@ class Bubble extends StatelessWidget {
                 ],
               ],
             ),
+            if (wasSentLate(message))
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Text(
+                  'اتبعتت متأخرة · ${fmtTime(message.at)}',
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: mine && !amber ? Colors.white70 : Brand.amber,
+                  ),
+                ),
+              ),
           ],
         ),
       ),

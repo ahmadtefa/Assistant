@@ -463,6 +463,7 @@ class ManagerClient extends ChangeNotifier {
     String? fileName,
     String? fileMime,
     int? fileSize,
+    String? queuedAt,
   }) async {
     _send(<String, dynamic>{
       't': 'cmd',
@@ -470,6 +471,7 @@ class ManagerClient extends ChangeNotifier {
       'data': <String, dynamic>{
         'toId': toId,
         'text': text,
+        'queuedAt': queuedAt,
         'fileId': fileId,
         'fileName': fileName,
         'fileMime': fileMime,
@@ -485,12 +487,14 @@ class ManagerClient extends ChangeNotifier {
     String? fileName,
     String? fileMime,
     int? fileSize,
+    String? queuedAt,
   }) async {
     _send(<String, dynamic>{
       't': 'cmd',
       'op': 'announce.send',
       'data': <String, dynamic>{
         'text': text,
+        'queuedAt': queuedAt,
         'fileId': fileId,
         'fileName': fileName,
         'fileMime': fileMime,

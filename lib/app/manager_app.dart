@@ -422,7 +422,11 @@ class _ManagerAppState extends State<ManagerApp>
             client.markRead(conversationIdFor(client.deviceId, other.id));
           },
           onClose: () => client.setOpenConversation(null),
-          onSend: (String text) => client.sendTo(other.id, text: text),
+          onSend: (String text) => client.sendTo(
+              other.id,
+              text: text,
+              queuedAt: nowIso(),
+            ),
           onAttach: () => _attachTo(client, other.id),
           onOpenFile: (ChatMessage m) => _download(client, m),
           phrases: _phrases,

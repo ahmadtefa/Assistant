@@ -1,3 +1,4 @@
+import 'models.dart';
 /// Small Arabic date and time formatters.
 ///
 /// Written by hand so the programs do not depend on locale data being loaded
@@ -28,6 +29,17 @@ const List<String> _weekdays = <String>[
 ];
 
 String two(int n) => n.toString().padLeft(2, '0');
+
+/// A message that waited more than half an hour before it went out says so,
+/// with the real time it left, so it never looks as if it arrived on time.
+const Duration lateSendAfter = Duration(minutes: 30);
+
+bool wasSentLate(ChatMessage m) {
+  final DateTime? queued = DateTime.tryParse(m.queuedAt ?? '');
+  final DateTime? sent = DateTime.tryParse(m.at);
+  if (queued == null || sent == null) return false;
+  return sent.difference(queued) > lateSendAfter;
+}
 
 String fmtTime(String? iso) {
   final DateTime? d = iso == null ? null : DateTime.tryParse(iso)?.toLocal();

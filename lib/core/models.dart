@@ -148,6 +148,7 @@ class ChatMessage {
     this.fileSize,
     List<String>? readBy,
     List<String>? deliveredTo,
+    this.queuedAt,
   })  : readBy = readBy ?? <String>[],
         deliveredTo = deliveredTo ?? <String>[];
 
@@ -156,7 +157,13 @@ class ChatMessage {
   final String fromId;
   final String fromName;
   final String text;
+
+  /// When this message was written. It can be much earlier than [at] when the
+  /// device had no connection and the message went out later.
   final String at;
+
+  /// When the sender pressed send, if that is not the same moment.
+  final String? queuedAt;
   final String? fileId;
   final String? fileName;
   final String? fileMime;
@@ -195,6 +202,7 @@ class ChatMessage {
         fromName: (j['fromName'] as String?) ?? '',
         text: (j['text'] as String?) ?? '',
         at: (j['at'] as String?) ?? nowIso(),
+        queuedAt: j['queuedAt'] as String?,
         fileId: j['fileId'] as String?,
         fileName: j['fileName'] as String?,
         fileMime: j['fileMime'] as String?,
@@ -218,6 +226,7 @@ class ChatMessage {
         'fromName': fromName,
         'text': text,
         'at': at,
+        'queuedAt': queuedAt,
         'fileId': fileId,
         'fileName': fileName,
         'fileMime': fileMime,

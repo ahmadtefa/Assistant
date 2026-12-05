@@ -10,6 +10,7 @@ import '../core/server.dart';
 import '../core/store.dart';
 import 'alert_service.dart';
 import 'permissions.dart';
+import 'shortcuts.dart';
 import 'sounds.dart';
 import 'settings.dart';
 import 'theme.dart';
@@ -80,6 +81,7 @@ class _SecretaryAppState extends State<SecretaryApp>
     try {
       await AlertService.init();
       await AlertService.setWindowTitle('سكرتاريا المروه');
+      await AppShortcuts.ensure('سكرتاريا المروه');
       final Directory base = await AppSettings.dataDir();
       final Directory data =
           Directory('${base.path}${Platform.pathSeparator}secretary');

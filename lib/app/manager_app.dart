@@ -11,6 +11,7 @@ import 'alert_service.dart';
 import 'conversation.dart';
 import 'sounds.dart';
 import 'permissions.dart';
+import 'shortcuts.dart';
 import 'settings.dart';
 import 'theme.dart';
 import 'views.dart';
@@ -70,6 +71,7 @@ class _ManagerAppState extends State<ManagerApp>
 
   Future<void> _boot() async {
     await AlertService.setWindowTitle('مدير المروه');
+    await AppShortcuts.ensure('مدير المروه');
     final AppSettings settings = await AppSettings.load();
     final ManagerClient client = ManagerClient(
       deviceId: settings.deviceId,

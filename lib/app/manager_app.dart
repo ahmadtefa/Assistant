@@ -208,8 +208,9 @@ class _ManagerAppState extends State<ManagerApp> {
                   child: Text(
                     client.blocked
                         ? 'السكرتيرة موقفة الجهاز ده. كلمها تفكّه من شاشتها.'
-                        : 'الاتصال مقطوع. بيدور على السكرتيرة على الشبكة '
-                            'الداخلية... أول ما تلاقي واحدة هيتوصل بيها لوحده.',
+                        : 'الاتصال مقطوع. البرنامج بيدور على أي جهاز على '
+                            'الشبكة الداخلية... أول ما يلاقي واحد هيتوصل بيه '
+                            'لوحده.',
                     style: const TextStyle(fontSize: 14),
                   ),
                 ),
@@ -365,7 +366,7 @@ class _ManagerAppState extends State<ManagerApp> {
           ),
           const SizedBox(height: 10),
           Text(
-            enabled ? 'اضغط مرة واحدة' : 'مستني الاتصال بالسكرتيرة',
+            enabled ? 'اضغط مرة واحدة' : 'مستني الاتصال',
             style: const TextStyle(fontSize: 13, color: Brand.textSecondary),
           ),
         ],

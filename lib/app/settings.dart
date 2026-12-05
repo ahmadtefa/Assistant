@@ -11,6 +11,7 @@ class AppSettings {
     required this.deviceId,
     required this.name,
     this.named = false,
+    this.permissionsSeen = false,
   });
 
   String deviceId;
@@ -19,6 +20,10 @@ class AppSettings {
   /// Whether the owner already chose this device's name. Until they do, the
   /// secretary program asks for it once.
   bool named;
+
+  /// Whether the phone's notification, full-screen and battery settings were
+  /// already shown once. The warning bar inside the program stays either way.
+  bool permissionsSeen;
 
   static Future<Directory> dataDir() async {
     final Directory base = await getApplicationDocumentsDirectory();
@@ -56,6 +61,7 @@ class AppSettings {
               deviceId: id,
               name: name.isEmpty ? defaultName() : name,
               named: (j['named'] as bool?) ?? false,
+              permissionsSeen: (j['permissionsSeen'] as bool?) ?? false,
             );
           }
         }
@@ -75,6 +81,7 @@ class AppSettings {
         'deviceId': deviceId,
         'name': name,
         'named': named,
+        'permissionsSeen': permissionsSeen,
       }),
       flush: true,
     );

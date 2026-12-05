@@ -9,6 +9,7 @@ import '../core/models.dart';
 import 'alert_service.dart';
 import 'conversation.dart';
 import 'sounds.dart';
+import 'permissions.dart';
 import 'settings.dart';
 import 'theme.dart';
 import 'views.dart';
@@ -34,6 +35,8 @@ class _ManagerAppState extends State<ManagerApp> {
   String? _shownAck;
   final TextEditingController _composer = TextEditingController();
   final TextEditingController _taskTitle = TextEditingController();
+  DevicePermissions? _perm;
+  bool _showPermissions = false;
   final TextEditingController _taskDetails = TextEditingController();
   DateTime? _taskDue;
   bool _newTaskOpen = false;
@@ -75,6 +78,15 @@ class _ManagerAppState extends State<ManagerApp> {
       _settings = settings;
       _client = client;
     });
+    if (Platform.isAndroid) {
+      final DevicePermissions p = await PermissionsBridge.status();
+      if (mounted) {
+        setState(() {
+          _perm = p;
+          _showPermissions = !settings.permissionsSeen;
+        });
+      }
+    }
     final int? port = widget.connectPort;
     if (port == null) {
       client.start();
@@ -155,19 +167,22 @@ class _ManagerAppState extends State<ManagerApp> {
     if (client == null) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
+    if (_showPermissions) {
+      return PermissionsScreen(onDone: _finishPermissions);
+    }
     return Scaffold(
       appBar: AppBar(
         title: const Text('مدير كيان'),
         actions: <Widget>[
           if (client.phase == 'online')
             HeaderPill(
-              text: 'متوصل بالسكرتاريا',
+              text: 'متصل بالسكرتاريا',
               color: Brand.green,
               bg: Brand.greenSoft,
             )
           else
             HeaderPill(
-              text: 'مش متوصل بالسكرتاريا لسه',
+              text: 'مش متصل بالسكرتاريا لسه',
               color: Brand.danger,
               bg: Brand.dangerSoft,
             ),
@@ -222,6 +237,18 @@ class _ManagerAppState extends State<ManagerApp> {
 
   // ------------------------------------------------------------------ home
 
+  Future<void> _finishPermissions() async {
+    _settings
+      ?..permissionsSeen = true
+      ..save();
+    final DevicePermissions p = await PermissionsBridge.status();
+    if (!mounted) return;
+    setState(() {
+      _showPermissions = false;
+      _perm = p;
+    });
+  }
+
   Widget _home(ManagerClient client) {
     final ServerState? state = client.state;
     final List<Device> others = client.otherDevices;
@@ -236,6 +263,10 @@ class _ManagerAppState extends State<ManagerApp> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(12, 12, 12, 20),
       children: <Widget>[
+        if (_perm != null && !_perm!.notifications)
+          PermissionsWarning(
+            onOpen: () => setState(() => _showPermissions = true),
+          ),
         if (client.phase != 'online')
           DisconnectedBanner(
             title: 'الاتصال مقطوع',

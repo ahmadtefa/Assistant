@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kayan_assistant/app/manager_app.dart';
+import 'package:kayan_assistant/app/permissions.dart';
 import 'package:kayan_assistant/app/secretary_app.dart';
 import 'package:kayan_assistant/app/theme.dart';
 import 'package:kayan_assistant/core/client.dart';
@@ -339,4 +340,24 @@ void main() {
     },
     skip: !_enabled,
   );
+  testWidgets('the first-run permission screen', (WidgetTester tester) async {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+      const MethodChannel('kayan/permissions'),
+      (MethodCall call) async {
+        if (call.method == 'status') {
+          return <String, bool>{
+            'notifications': false,
+            'fullScreen': true,
+            'battery': false,
+          };
+        }
+        return null;
+      },
+    );
+    await _size(tester, 390, 844);
+    await tester.pumpWidget(_shell(PermissionsScreen(onDone: () {})));
+    await _settle(tester, rounds: 8);
+    await _shot(tester, 'first-run-permissions');
+  });
 }

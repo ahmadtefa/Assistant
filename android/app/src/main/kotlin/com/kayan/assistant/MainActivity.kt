@@ -1,6 +1,7 @@
 package com.kayan.assistant
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -16,6 +17,7 @@ import android.media.ToneGenerator
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -41,6 +43,7 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        registerPermissionsChannel(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -67,6 +70,115 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    /// The phone's own settings that the bell depends on. Each one is a
+    /// setting the owner must allow, so the program asks and then reads back
+    /// the real state instead of guessing.
+    private fun registerPermissionsChannel(flutterEngine: FlutterEngine) {
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "kayan/permissions")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "status" -> result.success(permissionsStatus())
+                    "askNotifications" -> {
+                        askForNotificationPermission()
+                        result.success(null)
+                    }
+                    "openNotificationSettings" -> {
+                        openNotificationSettings()
+                        result.success(null)
+                    }
+                    "openFullScreenSettings" -> {
+                        openFullScreenSettings()
+                        result.success(null)
+                    }
+                    "askBattery" -> {
+                        askBatteryExemption()
+                        result.success(null)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+    }
+
+    private fun permissionsStatus(): Map<String, Boolean> {
+        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val notifications = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            manager.areNotificationsEnabled()
+        } else {
+            true
+        }
+        val fullScreen = if (Build.VERSION.SDK_INT >= 34) {
+            try {
+                manager.canUseFullScreenIntent()
+            } catch (_: Exception) {
+                true
+            }
+        } else {
+            true
+        }
+        val power = getSystemService(Context.POWER_SERVICE) as PowerManager
+        val battery = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            power.isIgnoringBatteryOptimizations(packageName)
+        } else {
+            true
+        }
+        return mapOf(
+            "notifications" to notifications,
+            "fullScreen" to fullScreen,
+            "battery" to battery,
+        )
+    }
+
+    private fun openNotificationSettings() {
+        try {
+            startActivity(
+                Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun openFullScreenSettings() {
+        if (Build.VERSION.SDK_INT >= 34) {
+            try {
+                startActivity(
+                    Intent(android.provider.Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT)
+                        .setData(Uri.parse("package:" + packageName))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                )
+                return
+            } catch (_: Exception) {
+            }
+        }
+        openNotificationSettings()
+    }
+
+    @SuppressLint("BatteryLife")
+    private fun askBatteryExemption() {
+        try {
+            val power = getSystemService(Context.POWER_SERVICE) as PowerManager
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
+                !power.isIgnoringBatteryOptimizations(packageName)
+            ) {
+                startActivity(
+                    Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
+                        .setData(Uri.parse("package:" + packageName))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                )
+                return
+            }
+        } catch (_: Exception) {
+        }
+        try {
+            startActivity(
+                Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        } catch (_: Exception) {
+        }
     }
 
     private fun createCallChannel() {

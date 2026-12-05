@@ -8,6 +8,7 @@ import '../core/models.dart';
 import '../core/server.dart';
 import '../core/store.dart';
 import 'alert_service.dart';
+import 'permissions.dart';
 import 'sounds.dart';
 import 'settings.dart';
 import 'theme.dart';
@@ -35,6 +36,9 @@ class _SecretaryAppState extends State<SecretaryApp> {
   String? _shownCallId;
   final TextEditingController _composer = TextEditingController();
   final ValueNotifier<int> _tick = ValueNotifier<int>(0);
+  AppSettings? _settings;
+  DevicePermissions? _perm;
+  bool _showPermissions = false;
 
   static const List<String> _phrases = <String>[
     'حاضر',
@@ -76,6 +80,7 @@ class _SecretaryAppState extends State<SecretaryApp> {
           Directory('${base.path}${Platform.pathSeparator}secretary');
       final Store store = await Store.open(data);
       final AppSettings settings = await AppSettings.load();
+      _settings = settings;
       final AssistantServer server = AssistantServer(
         store,
         selfId: settings.deviceId,
@@ -90,6 +95,14 @@ class _SecretaryAppState extends State<SecretaryApp> {
         _ready = true;
         _error = server.lastError;
       });
+      if (Platform.isAndroid) {
+        final DevicePermissions p = await PermissionsBridge.status();
+        if (!mounted) return;
+        setState(() {
+          _perm = p;
+          _showPermissions = !settings.permissionsSeen;
+        });
+      }
       _checkCall();
       if (!settings.named) {
         WidgetsBinding.instance
@@ -99,6 +112,20 @@ class _SecretaryAppState extends State<SecretaryApp> {
       if (!mounted) return;
       setState(() => _error = '$e');
     }
+  }
+
+  /// The permission screen is shown once, but the warning bar stays until the
+  /// phone really allows notifications.
+  Future<void> _finishPermissions() async {
+    _settings
+      ?..permissionsSeen = true
+      ..save();
+    final DevicePermissions p = await PermissionsBridge.status();
+    if (!mounted) return;
+    setState(() {
+      _showPermissions = false;
+      _perm = p;
+    });
   }
 
   /// The first time the program opens it asks what this secretariat is
@@ -203,6 +230,9 @@ class _SecretaryAppState extends State<SecretaryApp> {
         ),
       );
     }
+    if (_showPermissions) {
+      return PermissionsScreen(onDone: _finishPermissions);
+    }
     final AssistantServer server = _server!;
     final ServerState state = server.state;
     final CallRequest? open = state.openCall;
@@ -215,7 +245,7 @@ class _SecretaryAppState extends State<SecretaryApp> {
         actions: <Widget>[
           if (server.connectedDevices > 0)
             HeaderPill(
-              text: 'متوصل ${fmtDeviceCount(server.connectedDevices)}',
+              text: 'متصل ${fmtDeviceCount(server.connectedDevices)}',
               color: Brand.green,
               bg: Brand.greenSoft,
             )
@@ -232,6 +262,10 @@ class _SecretaryAppState extends State<SecretaryApp> {
         children: <Widget>[
           Column(
             children: <Widget>[
+              if (_perm != null && !_perm!.notifications)
+                PermissionsWarning(
+                  onOpen: () => setState(() => _showPermissions = true),
+                ),
               TopStrip(
                 online: server.connectedDevices > 0,
                 deviceCount: server.connectedDevices,
@@ -289,7 +323,7 @@ class _SecretaryAppState extends State<SecretaryApp> {
     if (others.isEmpty) {
       return const EmptyHint(
         icon: Icons.wifi_tethering,
-        title: 'لسه مفيش مدير متوصل',
+        title: 'لسه مفيش مدير متصل',
         hint: 'افتح برنامج المدير على جهاز تاني على نفس الشبكة الداخلية. '
             'هيلاقي البرنامج ده لوحده، من غير أي عنوان أو إعداد.',
       );
@@ -334,9 +368,9 @@ class _SecretaryAppState extends State<SecretaryApp> {
                         DeviceTile(
                           name: deviceLabel(d, others),
                           subtitle: _server!.onlineIds.contains(d.id)
-                              ? 'متوصل'
+                              ? 'متصل'
                               : (d.lastSeen == null
-                                  ? 'مش متوصل دلوقتي'
+                                  ? 'مش متصل دلوقتي'
                                   : 'آخر ظهور ${fmtWhen(d.lastSeen)}'),
                           online: _server!.onlineIds.contains(d.id),
                           unread:
@@ -376,7 +410,7 @@ class _SecretaryAppState extends State<SecretaryApp> {
                     ),
                     const SizedBox(width: 10),
                     if (_server!.onlineIds.contains(selected.id))
-                      StatusChip(text: 'متوصل', color: Brand.green),
+                      StatusChip(text: 'متصل', color: Brand.green),
                   ],
                 ),
               ),
@@ -966,9 +1000,9 @@ class _SecretaryAppState extends State<SecretaryApp> {
                       ),
                       Text(
                         _server!.onlineIds.contains(d.id)
-                            ? 'متوصل دلوقتي'
+                            ? 'متصل دلوقتي'
                             : (d.lastSeen == null
-                                ? 'مش متوصل'
+                                ? 'مش متصل'
                                 : 'آخر ظهور ${fmtWhen(d.lastSeen)}'),
                         style: const TextStyle(
                           fontSize: 12,

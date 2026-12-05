@@ -103,8 +103,8 @@ class TopStrip extends StatelessWidget {
           const SizedBox(width: 12),
           Text(
             online
-                ? '${fmtDeviceCount(deviceCount)} متوصل'
-                : '0 مدير متوصل',
+                ? '${fmtDeviceCount(deviceCount)} متصل'
+                : '0 مدير متصل',
             style: TextStyle(
               fontSize: 14,
               color: online ? Brand.textSecondary : Brand.mute,
@@ -1009,7 +1009,7 @@ class SecretaryCard extends StatelessWidget {
                           ),
                           const SizedBox(width: 5),
                           Text(
-                            online ? 'متوصل' : 'مش متوصل دلوقتي',
+                            online ? 'متصل' : 'مش متصل دلوقتي',
                             style: TextStyle(
                               fontSize: 12.5,
                               color: online ? Brand.green : Brand.mute,

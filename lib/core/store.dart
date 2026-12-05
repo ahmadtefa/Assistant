@@ -13,6 +13,10 @@ class Store {
   final Directory dir;
   ServerState state;
 
+  /// Set when the state file was damaged. The program then stops and asks,
+  /// instead of opening an empty office and looking as if nothing happened.
+  String? corruptCopy;
+
   static const int _maxMessages = 800;
   static const int _maxCalls = 300;
   static const int _maxLog = 800;
@@ -31,10 +35,17 @@ class Store {
           state = ServerState.fromJson(Map<String, dynamic>.from(raw));
         }
       } catch (_) {
-        // A damaged file must not stop the program: keep a copy, start clean.
+        // A damaged file is kept aside, and the program stops and asks the
+        // owner: an empty office that looks normal is the worse outcome.
+        String? copy;
         try {
-          await f.copy('${f.path}.broken-${DateTime.now().millisecondsSinceEpoch}');
+          final File broken =
+              await f.copy('${f.path}.broken-${DateTime.now().millisecondsSinceEpoch}');
+          copy = broken.path;
         } catch (_) {}
+        final Store store = Store._(dir, state);
+        store.corruptCopy = copy ?? f.path;
+        return store;
       }
     }
     return Store._(dir, state);

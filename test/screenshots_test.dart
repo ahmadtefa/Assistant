@@ -4,10 +4,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kayan_assistant/app/backup_page.dart';
 import 'package:kayan_assistant/app/manager_app.dart';
 import 'package:kayan_assistant/app/permissions.dart';
+import 'package:kayan_assistant/app/settings.dart';
 import 'package:kayan_assistant/app/secretary_app.dart';
 import 'package:kayan_assistant/app/theme.dart';
+import 'package:kayan_assistant/core/backup.dart';
 import 'package:kayan_assistant/core/client.dart';
 import 'package:kayan_assistant/core/models.dart';
 import 'package:kayan_assistant/core/protocol.dart';
@@ -359,5 +362,38 @@ void main() {
     await tester.pumpWidget(_shell(PermissionsScreen(onDone: () {})));
     await _settle(tester, rounds: 8);
     await _shot(tester, 'first-run-permissions');
+  }, skip: !_enabled);
+  testWidgets('the backup and restore page', (WidgetTester tester) async {
+    final Directory dir = await Directory.systemTemp.createTemp('shots_bk');
+    _mockDocuments(dir.path);
+    final Directory data =
+        Directory('${dir.path}${Platform.pathSeparator}secretary');
+    await data.create(recursive: true);
+    await File('${data.path}${Platform.pathSeparator}state.json')
+        .writeAsString('{"serverId":"srv-1"}');
+    final Directory folder = await BackupService.folder(data);
+    for (final String stamp in <String>[
+      '2026-12-04-030000',
+      '2026-12-05-030000',
+      '2026-12-06-030000',
+    ]) {
+      await File('${folder.path}${Platform.pathSeparator}'
+              'kayan-backup-$stamp.zip')
+          .writeAsBytes(<int>[0]);
+    }
+    await _size(tester, 1000, 780);
+    await tester.pumpWidget(
+      _shell(
+        Scaffold(
+          body: BackupPage(
+            dataDir: data,
+            settings: AppSettings(deviceId: 'dev-shot', name: 'منى'),
+            onRestored: () async {},
+          ),
+        ),
+      ),
+    );
+    await _settle(tester, rounds: 8);
+    await _shot(tester, 'secretary-backup');
   }, skip: !_enabled);
 }

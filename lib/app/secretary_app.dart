@@ -8,7 +8,9 @@ import '../core/format.dart';
 import '../core/models.dart';
 import '../core/server.dart';
 import '../core/store.dart';
+import '../core/backup.dart';
 import 'alert_service.dart';
+import 'backup_page.dart';
 import 'permissions.dart';
 import 'sounds.dart';
 import 'settings.dart';
@@ -39,6 +41,9 @@ class _SecretaryAppState extends State<SecretaryApp>
   final TextEditingController _composer = TextEditingController();
   final ValueNotifier<int> _tick = ValueNotifier<int>(0);
   AppSettings? _settings;
+  Directory? _dataDir;
+  String? _corruptPath;
+  Timer? _backupTimer;
   DevicePermissions? _perm;
   bool _showPermissions = false;
   Timer? _permTimer;
@@ -58,6 +63,7 @@ class _SecretaryAppState extends State<SecretaryApp>
     SideEntry('الزوار', Icons.people_outline),
     SideEntry('السجل', Icons.history),
     SideEntry('المديرون', Icons.admin_panel_settings_outlined),
+    SideEntry('الإعدادات', Icons.settings_outlined),
   ];
 
   @override
@@ -68,6 +74,7 @@ class _SecretaryAppState extends State<SecretaryApp>
 
   @override
   void dispose() {
+    _backupTimer?.cancel();
     _permTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _composer.dispose();
@@ -86,6 +93,18 @@ class _SecretaryAppState extends State<SecretaryApp>
       final Store store = await Store.open(data);
       final AppSettings settings = await AppSettings.load();
       _settings = settings;
+      _dataDir = data;
+      if (store.corruptCopy != null) {
+        // Stop and ask: an empty office that looks normal is worse than a
+        // question.
+        if (!mounted) return;
+        setState(() {
+          _store = store;
+          _corruptPath = store.corruptCopy;
+          _error = null;
+        });
+        return;
+      }
       final AssistantServer server = AssistantServer(
         store,
         selfId: settings.deviceId,
@@ -109,6 +128,7 @@ class _SecretaryAppState extends State<SecretaryApp>
         });
         _watchPermissions();
       }
+      _scheduleDailyBackup();
       _checkCall();
       if (!settings.named) {
         WidgetsBinding.instance
@@ -120,6 +140,47 @@ class _SecretaryAppState extends State<SecretaryApp>
     }
   }
 
+
+  /// One backup a day at 3 in the morning, and the seven newest are kept.
+  /// The timer is set for the next 3 am, so a program left running for days
+  /// still backs up every night.
+  void _scheduleDailyBackup() {
+    final DateTime now = DateTime.now();
+    DateTime next = DateTime(now.year, now.month, now.day, 3);
+    if (!next.isAfter(now)) next = next.add(const Duration(days: 1));
+    _backupTimer?.cancel();
+    _backupTimer = Timer(next.difference(now), () async {
+      await _runDailyBackup();
+      if (mounted) _scheduleDailyBackup();
+    });
+  }
+
+  Future<void> _runDailyBackup() async {
+    final Directory? data = _dataDir;
+    final AppSettings? settings = _settings;
+    if (data == null || settings == null) return;
+    try {
+      final Directory folder =
+          await BackupService.folder(data, chosen: settings.backupFolder);
+      await BackupService.make(data, folder);
+    } catch (_) {
+      // A missing flash drive or a locked folder must not stop the office;
+      // the next night tries again and the button stays available.
+    }
+  }
+
+  /// After a restore the program reads what is on disk again.
+  Future<void> _reloadAfterRestore() async {
+    await _server?.stop();
+    if (!mounted) return;
+    setState(() {
+      _server = null;
+      _store = null;
+      _ready = false;
+      _error = null;
+    });
+    await _boot();
+  }
 
   /// The phone's settings can change while the program is open, so the state
   /// is read again when the program comes back to the front and every few
@@ -244,6 +305,17 @@ class _SecretaryAppState extends State<SecretaryApp>
 
   @override
   Widget build(BuildContext context) {
+    if (_corruptPath != null) {
+      return RecoveryScreen(
+        dataDir: _dataDir!,
+        brokenPath: _corruptPath!,
+        settings: _settings!,
+        onDone: () async {
+          setState(() => _corruptPath = null);
+          await _reloadAfterRestore();
+        },
+      );
+    }
     if (!_ready) {
       return Scaffold(
         body: Center(
@@ -343,6 +415,12 @@ class _SecretaryAppState extends State<SecretaryApp>
         return _log(state);
       case 5:
         return _devices(state, selfId);
+      case 6:
+        return BackupPage(
+          dataDir: _dataDir!,
+          settings: _settings!,
+          onRestored: _reloadAfterRestore,
+        );
       default:
         return _messages(state, selfId, others);
     }

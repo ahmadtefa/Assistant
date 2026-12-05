@@ -12,6 +12,7 @@ class AppSettings {
     required this.name,
     this.named = false,
     this.permissionsSeen = false,
+    this.backupFolder,
   });
 
   String deviceId;
@@ -24,6 +25,10 @@ class AppSettings {
   /// Whether the phone's notification, full-screen and battery settings were
   /// already shown once. The warning bar inside the program stays either way.
   bool permissionsSeen;
+
+  /// Where the secretary program keeps its backups. Empty means the folder
+  /// beside the data.
+  String? backupFolder;
 
   static Future<Directory> dataDir() async {
     final Directory base = await getApplicationDocumentsDirectory();
@@ -62,6 +67,7 @@ class AppSettings {
               name: name.isEmpty ? defaultName() : name,
               named: (j['named'] as bool?) ?? false,
               permissionsSeen: (j['permissionsSeen'] as bool?) ?? false,
+              backupFolder: j['backupFolder'] as String?,
             );
           }
         }
@@ -82,6 +88,7 @@ class AppSettings {
         'name': name,
         'named': named,
         'permissionsSeen': permissionsSeen,
+        'backupFolder': backupFolder,
       }),
       flush: true,
     );

@@ -8,6 +8,7 @@ import '../core/models.dart';
 import '../core/server.dart';
 import '../core/store.dart';
 import 'alert_service.dart';
+import 'conversation.dart';
 import 'settings.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -28,10 +29,12 @@ class _SecretaryAppState extends State<SecretaryApp> {
   String? _error;
   String _ip = '';
   int _tab = 0;
-  String? _selectedManager;
   String? _shownCallId;
   int _visitorsSegment = 0;
   final TextEditingController _composer = TextEditingController();
+
+  /// Bumped on every change so a conversation that is open redraws itself.
+  final ValueNotifier<int> _tick = ValueNotifier<int>(0);
 
   static const List<String> _phrases = <String>[
     'حاضر',
@@ -50,6 +53,7 @@ class _SecretaryAppState extends State<SecretaryApp> {
   @override
   void dispose() {
     _composer.dispose();
+    _tick.dispose();
     _server?.stop();
     super.dispose();
   }
@@ -62,7 +66,12 @@ class _SecretaryAppState extends State<SecretaryApp> {
       final Directory data =
           Directory('${base.path}${Platform.pathSeparator}secretary');
       final Store store = await Store.open(data);
-      final AssistantServer server = AssistantServer(store);
+      final AppSettings settings = await AppSettings.load();
+      final AssistantServer server = AssistantServer(
+        store,
+        selfId: settings.deviceId,
+        selfName: store.state.secretaryName,
+      );
       server.onEvent = _onEvent;
       await server.start();
       final String ip = await _localIp();
@@ -100,6 +109,7 @@ class _SecretaryAppState extends State<SecretaryApp> {
     if (!mounted) return;
     _checkCall();
     setState(() {});
+    _tick.value++;
   }
 
   /// Shows the bell alert once per call, and clears it when it is answered.
@@ -169,10 +179,10 @@ class _SecretaryAppState extends State<SecretaryApp> {
         ),
         actions: <Widget>[
           ConnectionPill(
-            label: _server!.connectedManagers > 0
-                ? 'متوصل ${_server!.connectedManagers}'
+            label: _server!.connectedDevices > 0
+                ? 'متوصل ${_server!.connectedDevices}'
                 : 'الاتصال مقطوع',
-            color: _server!.connectedManagers > 0 ? Brand.green : Brand.danger,
+            color: _server!.connectedDevices > 0 ? Brand.green : Brand.danger,
           ),
           const SizedBox(width: 12),
         ],
@@ -212,8 +222,8 @@ class _SecretaryAppState extends State<SecretaryApp> {
               destinations: <Widget>[
                 NavigationDestination(
                   icon: Badge(
-                    isLabelVisible: state.unreadForSecretary() > 0,
-                    label: Text('${state.unreadForSecretary()}'),
+                    isLabelVisible: state.unreadFor(_server!.selfId) > 0,
+                    label: Text('${state.unreadFor(_server!.selfId)}'),
                     child: const Icon(Icons.chat_bubble_outline),
                   ),
                   label: 'الرسائل',
@@ -240,7 +250,7 @@ class _SecretaryAppState extends State<SecretaryApp> {
   }
 
   List<NavigationRailDestination> _railDestinations(ServerState state) {
-    final int unread = state.unreadForSecretary();
+    final int unread = state.unreadFor(_server!.selfId);
     return <NavigationRailDestination>[
       NavigationRailDestination(
         icon: Badge(
@@ -290,121 +300,114 @@ class _SecretaryAppState extends State<SecretaryApp> {
   // -------------------------------------------------------------- messages
 
   Widget _messagesTab(ServerState state) {
-    if (state.managers.isEmpty) {
-      return const EmptyHint(
-        icon: Icons.wifi_tethering,
-        title: 'لسه مفيش مدير اتوصل',
-        hint:
-            'افتح برنامج المدير على جهاز تاني على نفس الشبكة الداخلية. هو هيلاقي البرنامج ده لوحده، من غير أي عنوان أو إعداد.',
-      );
-    }
-    final String selectedId = _selectedManager ?? state.managers.first.id;
-    final ManagerDevice selected =
-        state.managerById(selectedId) ?? state.managers.first;
-    final List<ChatMessage> thread = state.messages
-        .where((ChatMessage m) => m.managerId == selected.id)
-        .toList();
-    return Column(
+    final String selfId = _server!.selfId;
+    final List<Device> devices = state.othersOf(selfId);
+    return ListView(
+      padding: const EdgeInsets.all(12),
       children: <Widget>[
-        SizedBox(
-          height: 60,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            itemCount: state.managers.length,
-            separatorBuilder: (BuildContext c, int i) =>
-                const SizedBox(width: 8),
-            itemBuilder: (BuildContext c, int i) {
-              final ManagerDevice m = state.managers[i];
-              final int unread = state.messages
-                  .where((ChatMessage x) =>
-                      x.managerId == m.id && x.fromManager && !x.read)
-                  .length;
-              final bool active = m.id == selected.id;
-              return ChoiceChip(
-                selected: active,
-                onSelected: (_) {
-                  setState(() => _selectedManager = m.id);
-                  _server!.markReadForSecretary(m.id);
-                },
-                avatar: Icon(
-                  Icons.person,
-                  size: 18,
-                  color: active ? Colors.white : Brand.navy,
-                ),
-                label: Text(
-                  unread > 0 ? '${m.name} ($unread)' : m.name,
-                  style: TextStyle(
-                    fontWeight: FontWeight.w700,
-                    color: active ? Colors.white : Brand.navy,
-                  ),
-                ),
-                selectedColor: Brand.primary,
-                backgroundColor: Brand.soft,
-              );
-            },
+        Card(
+          child: ListTile(
+            leading: const CircleAvatar(
+              backgroundColor: Brand.soft,
+              child: Icon(Icons.campaign_outlined, color: Brand.navy),
+            ),
+            title: const Text(
+              'إعلانات عامة',
+              style: TextStyle(fontWeight: FontWeight.w700),
+            ),
+            subtitle: const Text('بتوصل لكل الأجهزة، ومحدش يرد جواها'),
+            trailing: _unreadBadge(state.unreadIn(selfId, announcementsId)),
+            onTap: () => _openAnnouncements(),
           ),
         ),
-        const Divider(height: 1),
-        Expanded(
-          child: thread.isEmpty
-              ? EmptyHint(
-                  icon: Icons.forum_outlined,
-                  title: 'مفيش رسائل مع ${selected.name}',
-                  hint: 'ابعتيله رسالة أو استخدمي عبارة جاهزة من تحت.',
-                )
-              : ListView.builder(
-                  reverse: true,
-                  padding: const EdgeInsets.all(12),
-                  itemCount: thread.length,
-                  itemBuilder: (BuildContext c, int i) =>
-                      _bubble(thread[thread.length - 1 - i]),
+        const SizedBox(height: 10),
+        if (devices.isEmpty)
+          const EmptyHint(
+            icon: Icons.wifi_tethering,
+            title: 'لسه مفيش أجهزة على الشبكة',
+            hint: 'افتح البرنامج على جهاز تاني على نفس الشبكة الداخلية. '
+                'الأجهزة بتلاقي بعضها لوحدها، من غير أي عنوان أو إعداد.',
+          )
+        else
+          for (final Device d in devices)
+            Card(
+              child: ListTile(
+                leading: CircleAvatar(
+                  backgroundColor: Brand.soft,
+                  child: Icon(
+                    d.isSecretary ? Icons.badge_outlined : Icons.person_outline,
+                    color: Brand.navy,
+                  ),
                 ),
-        ),
-        _composerFor(
-          hint: 'رد على ${selected.name}',
-          onSend: (String text) async {
-            await _server!.sendMessageFromSecretary(selected.id, text: text);
-          },
-          onAttach: () => _attachAsSecretary(selected.id),
-        ),
+                title: Text(
+                  d.name,
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+                subtitle: Text(
+                  d.isSecretary
+                      ? 'السكرتيرة'
+                      : (_server!.onlineIds.contains(d.id)
+                          ? 'متوصل'
+                          : 'مش متوصل دلوقتي'),
+                ),
+                trailing: _unreadBadge(
+                  state.unreadIn(selfId, conversationIdFor(selfId, d.id)),
+                ),
+                onTap: () => _openConversation(d),
+              ),
+            ),
       ],
     );
   }
 
-  Widget _bubble(ChatMessage m) {
-    final bool mine = !m.fromManager;
-    return Align(
-      alignment: mine ? Alignment.centerLeft : Alignment.centerRight,
-      child: Container(
-        margin: const EdgeInsets.symmetric(vertical: 4),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-        constraints: const BoxConstraints(maxWidth: 520),
-        decoration: BoxDecoration(
-          color: mine ? Brand.soft : Colors.white,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: Brand.hair),
+  Widget _unreadBadge(int count) {
+    if (count <= 0) {
+      return const Icon(Icons.chevron_left, color: Brand.mute);
+    }
+    return Badge(
+      label: Text('$count'),
+      child: const Icon(Icons.chevron_left, color: Brand.mute),
+    );
+  }
+
+  void _openConversation(Device other) {
+    final String selfId = _server!.selfId;
+    final String conversationId = conversationIdFor(selfId, other.id);
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (BuildContext context) => ConversationScreen(
+          title: other.name,
+          subtitle: other.isSecretary ? 'السكرتيرة' : 'جهاز على الشبكة',
+          listenable: _tick,
+          messages: () => _store!.state.messagesIn(conversationId),
+          selfId: selfId,
+          onOpen: () => _server!.markRead(selfId, conversationId),
+          onSend: (String text) =>
+              _server!.sendMessageFromSecretary(other.id, text: text),
+          onAttach: () => _attachAsSecretary(other.id),
+          onOpenFile: (ChatMessage m) => _openStoredFile(m),
+          phrases: _phrases,
+          hint: 'اكتب رسالة لـ ${other.name}...',
         ),
-        child: Column(
-          crossAxisAlignment:
-              mine ? CrossAxisAlignment.start : CrossAxisAlignment.end,
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            if (m.text.isNotEmpty)
-              Text(m.text, style: const TextStyle(fontSize: 15)),
-            if (m.hasFile) ...<Widget>[
-              const SizedBox(height: 6),
-              AttachmentRow(
-                message: m,
-                onOpen: () => _openStoredFile(m),
-              ),
-            ],
-            const SizedBox(height: 4),
-            Text(
-              fmtTime(m.at),
-              style: const TextStyle(fontSize: 11, color: Brand.mute),
-            ),
-          ],
+      ),
+    );
+  }
+
+  void _openAnnouncements() {
+    final String selfId = _server!.selfId;
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (BuildContext context) => ConversationScreen(
+          title: 'إعلانات عامة',
+          subtitle: 'بتوصل لكل الأجهزة',
+          listenable: _tick,
+          messages: () => _store!.state.messagesIn(announcementsId),
+          selfId: selfId,
+          showSenderNames: true,
+          onOpen: () => _server!.markRead(selfId, announcementsId),
+          onSend: (String text) => _server!.announceFromSecretary(text: text),
+          onOpenFile: (ChatMessage m) => _openStoredFile(m),
+          hint: 'اكتب إعلان لكل الأجهزة...',
         ),
       ),
     );
@@ -422,58 +425,6 @@ class _SecretaryAppState extends State<SecretaryApp> {
         SnackBar(content: Text('الملف محفوظ في ${f.path}')),
       );
     }
-  }
-
-  Widget _composerFor({
-    required String hint,
-    required Future<void> Function(String text) onSend,
-    required Future<void> Function() onAttach,
-  }) {
-    return Container(
-      color: Colors.white,
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          QuickChips(
-            phrases: _phrases,
-            onTap: (String p) => _composer.text = p,
-          ),
-          const SizedBox(height: 6),
-          Row(
-            children: <Widget>[
-              IconButton(
-                tooltip: 'ملف أو صورة',
-                onPressed: () => onAttach(),
-                icon: const Icon(Icons.attach_file),
-              ),
-              Expanded(
-                child: TextField(
-                  controller: _composer,
-                  textInputAction: TextInputAction.send,
-                  onSubmitted: (String v) {
-                    if (v.trim().isEmpty) return;
-                    onSend(v);
-                    _composer.clear();
-                  },
-                  decoration: InputDecoration(hintText: hint),
-                ),
-              ),
-              const SizedBox(width: 8),
-              FilledButton(
-                onPressed: () {
-                  final String text = _composer.text;
-                  if (text.trim().isEmpty) return;
-                  onSend(text);
-                  _composer.clear();
-                },
-                child: const Text('إرسال'),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
   }
 
   Future<void> _attachAsSecretary(String managerId) async {
@@ -824,9 +775,10 @@ class _SecretaryAppState extends State<SecretaryApp> {
                     const SizedBox(height: 6),
                     Wrap(
                       spacing: 8,
-                      children: state.managers
+                      children: state.devices
+                          .where((Device d) => !d.isSecretary)
                           .map(
-                            (ManagerDevice m) => ChoiceChip(
+                            (Device m) => ChoiceChip(
                               label: Text(m.name),
                               selected: hostId == m.id,
                               onSelected: (_) =>
@@ -846,8 +798,8 @@ class _SecretaryAppState extends State<SecretaryApp> {
                 FilledButton(
                   onPressed: () async {
                     if (name.text.trim().isEmpty) return;
-                    final ManagerDevice? host =
-                        hostId == null ? null : state.managerById(hostId!);
+                    final Device? host =
+                        hostId == null ? null : state.deviceById(hostId!);
                     await _server!.addVisitor(
                       name: name.text,
                       phone: phone.text,
@@ -1098,15 +1050,15 @@ class _SecretaryAppState extends State<SecretaryApp> {
           ),
         ),
         const SizedBox(height: 12),
-        if (state.managers.isEmpty)
+        if (state.devices.isEmpty)
           const SectionCard(
             child: Text(
               'مفيش مديرين متوصلين لسه. أول ما برنامج المدير يفتح على الشبكة هيظهر هنا.',
             ),
           )
         else
-          ...state.managers.map(
-            (ManagerDevice m) => Padding(
+          ...state.devices.map(
+            (Device m) => Padding(
               padding: const EdgeInsets.only(bottom: 10),
               child: SectionCard(
                 child: Row(
@@ -1144,13 +1096,13 @@ class _SecretaryAppState extends State<SecretaryApp> {
                       ),
                     ),
                     TextButton(
-                      onPressed: () => _renameManager(m),
+                      onPressed: () => _renameDevice(m),
                       child: const Text('تغيير الاسم'),
                     ),
                     Switch(
                       value: !m.blocked,
                       onChanged: (bool allowed) =>
-                          _server!.setManagerBlocked(m.id, !allowed),
+                          _server!.setDeviceBlocked(m.id, !allowed),
                     ),
                   ],
                 ),
@@ -1186,7 +1138,7 @@ class _SecretaryAppState extends State<SecretaryApp> {
     c.dispose();
   }
 
-  Future<void> _renameManager(ManagerDevice m) async {
+  Future<void> _renameDevice(Device m) async {
     final TextEditingController c = TextEditingController(text: m.name);
     await showDialog<void>(
       context: context,
@@ -1200,7 +1152,7 @@ class _SecretaryAppState extends State<SecretaryApp> {
           ),
           FilledButton(
             onPressed: () {
-              _server!.renameManager(m.id, c.text);
+              _server!.renameDevice(m.id, c.text);
               Navigator.of(ctx).pop();
             },
             child: const Text('حفظ'),

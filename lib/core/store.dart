@@ -95,7 +95,7 @@ class Store {
     if (state.messages.length > _maxMessages) {
       int excess = state.messages.length - _maxMessages;
       for (int i = 0; i < state.messages.length && excess > 0;) {
-        if (state.messages[i].read) {
+        if (state.fullySeen(state.messages[i])) {
           state.messages.removeAt(i);
           excess--;
         } else {

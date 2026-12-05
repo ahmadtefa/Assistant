@@ -29,28 +29,38 @@ SecretaryStatus secretaryStatusFromKey(Object? key) {
   return SecretaryStatus.available;
 }
 
-/// One manager program that has connected. Kept so the secretary knows who is
-/// who between runs, and so the owner can block a device.
-class ManagerDevice {
-  ManagerDevice({
+/// One program on the network: a manager's device or the secretary's.
+///
+/// Every device has its own id and the name its owner gave it, and the list of
+/// devices is what both programs show so a person can pick who to talk to.
+class Device {
+  Device({
     required this.id,
     required this.name,
-    required this.device,
+    this.role = roleManager,
+    this.device = '',
     this.blocked = false,
     required this.addedAt,
     this.lastSeen,
   });
 
+  static const String roleManager = 'manager';
+  static const String roleSecretary = 'secretary';
+
   final String id;
   final String name;
+  final String role;
   final String device;
   final bool blocked;
   final String addedAt;
   final String? lastSeen;
 
-  factory ManagerDevice.fromJson(Map<String, dynamic> j) => ManagerDevice(
+  bool get isSecretary => role == roleSecretary;
+
+  factory Device.fromJson(Map<String, dynamic> j) => Device(
         id: (j['id'] as String?) ?? '',
-        name: (j['name'] as String?) ?? 'مدير',
+        name: (j['name'] as String?) ?? 'جهاز',
+        role: (j['role'] as String?) ?? roleManager,
         device: (j['device'] as String?) ?? '',
         blocked: (j['blocked'] as bool?) ?? false,
         addedAt: (j['addedAt'] as String?) ?? nowIso(),
@@ -60,16 +70,23 @@ class ManagerDevice {
   Map<String, dynamic> toJson() => <String, dynamic>{
         'id': id,
         'name': name,
+        'role': role,
         'device': device,
         'blocked': blocked,
         'addedAt': addedAt,
         'lastSeen': lastSeen,
       };
 
-  ManagerDevice copyWith({String? name, bool? blocked, String? lastSeen}) =>
-      ManagerDevice(
+  Device copyWith({
+    String? name,
+    String? role,
+    bool? blocked,
+    String? lastSeen,
+  }) =>
+      Device(
         id: id,
         name: name ?? this.name,
+        role: role ?? this.role,
         device: device,
         blocked: blocked ?? this.blocked,
         addedAt: addedAt,
@@ -77,72 +94,128 @@ class ManagerDevice {
       );
 }
 
-/// A message between one manager and the secretary. A message may carry one
-/// attached file or photo.
+/// The one conversation that every device sees: general announcements.
+const String announcementsId = 'announcements';
+
+/// The id of the private conversation between two devices.
+///
+/// The two ids are sorted, so both sides always work out the same id without
+/// asking anybody. A conversation is private: only those two devices ever see
+/// what is in it.
+String conversationIdFor(String a, String b) {
+  if (a == b) return 'self:$a';
+  return a.compareTo(b) < 0 ? '$a|$b' : '$b|$a';
+}
+
+/// Whether a device is one of the two sides of a conversation. Everyone is a
+/// side of the announcements conversation.
+bool conversationHas(String conversationId, String deviceId) {
+  if (conversationId == announcementsId) return true;
+  final int cut = conversationId.indexOf('|');
+  if (cut < 0) {
+    if (conversationId == 'self:$deviceId') return true;
+    return conversationId == deviceId;
+  }
+  return conversationId.substring(0, cut) == deviceId ||
+      conversationId.substring(cut + 1) == deviceId;
+}
+
+/// The other device in a private conversation, or null for announcements.
+String? otherSideOf(String conversationId, String deviceId) {
+  if (conversationId == announcementsId) return null;
+  final int cut = conversationId.indexOf('|');
+  if (cut < 0) return null;
+  final String a = conversationId.substring(0, cut);
+  final String b = conversationId.substring(cut + 1);
+  if (a == deviceId) return b;
+  if (b == deviceId) return a;
+  return null;
+}
+
+/// One message in a conversation. A message may carry one attached file or
+/// photo.
 class ChatMessage {
   ChatMessage({
     required this.id,
-    required this.managerId,
-    required this.fromManager,
+    required this.conversationId,
+    required this.fromId,
+    required this.fromName,
     required this.text,
     required this.at,
     this.fileId,
     this.fileName,
     this.fileMime,
     this.fileSize,
-    this.read = false,
-  });
+    List<String>? readBy,
+  }) : readBy = readBy ?? <String>[];
 
   final String id;
-  final String managerId;
-  final bool fromManager;
+  final String conversationId;
+  final String fromId;
+  final String fromName;
   final String text;
   final String at;
   final String? fileId;
   final String? fileName;
   final String? fileMime;
   final int? fileSize;
-  final bool read;
+
+  /// The devices that have already seen this message. The sender counts as
+  /// having seen his own message without being in the list.
+  final List<String> readBy;
 
   bool get hasFile => fileId != null && fileId!.isNotEmpty;
 
+  bool get isAnnouncement => conversationId == announcementsId;
+
+  /// Announcements are read for everyone except the sender, and a private
+  /// message is read for the other device once it opens the conversation.
+  bool seenBy(String deviceId) =>
+      fromId == deviceId || readBy.contains(deviceId);
+
   factory ChatMessage.fromJson(Map<String, dynamic> j) => ChatMessage(
         id: (j['id'] as String?) ?? '',
-        managerId: (j['managerId'] as String?) ?? '',
-        fromManager: (j['fromManager'] as bool?) ?? false,
+        conversationId: (j['conversationId'] as String?) ?? announcementsId,
+        fromId: (j['fromId'] as String?) ?? '',
+        fromName: (j['fromName'] as String?) ?? '',
         text: (j['text'] as String?) ?? '',
         at: (j['at'] as String?) ?? nowIso(),
         fileId: j['fileId'] as String?,
         fileName: j['fileName'] as String?,
         fileMime: j['fileMime'] as String?,
         fileSize: (j['fileSize'] as num?)?.toInt(),
-        read: (j['read'] as bool?) ?? false,
+        readBy: <String>[
+          for (final Object? id in (j['readBy'] is List ? j['readBy'] as List : const <Object>[]))
+            if (id is String) id,
+        ],
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
         'id': id,
-        'managerId': managerId,
-        'fromManager': fromManager,
+        'conversationId': conversationId,
+        'fromId': fromId,
+        'fromName': fromName,
         'text': text,
         'at': at,
         'fileId': fileId,
         'fileName': fileName,
         'fileMime': fileMime,
         'fileSize': fileSize,
-        'read': read,
+        'readBy': readBy,
       };
 
-  ChatMessage copyWith({bool? read}) => ChatMessage(
+  ChatMessage copyWith({List<String>? readBy}) => ChatMessage(
         id: id,
-        managerId: managerId,
-        fromManager: fromManager,
+        conversationId: conversationId,
+        fromId: fromId,
+        fromName: fromName,
         text: text,
         at: at,
         fileId: fileId,
         fileName: fileName,
         fileMime: fileMime,
         fileSize: fileSize,
-        read: read ?? this.read,
+        readBy: readBy ?? this.readBy,
       );
 }
 
@@ -450,14 +523,14 @@ class LogEntry {
       };
 }
 
-/// Everything the secretary program owns and shares with the managers.
+/// Everything the program that listens owns and shares with the devices.
 class ServerState {
   ServerState({
     required this.serverId,
     required this.secretaryName,
     this.status = SecretaryStatus.available,
     String? statusAt,
-    List<ManagerDevice>? managers,
+    List<Device>? devices,
     List<ChatMessage>? messages,
     List<CallRequest>? calls,
     List<WorkTask>? tasks,
@@ -465,7 +538,7 @@ class ServerState {
     List<Appointment>? appointments,
     List<LogEntry>? log,
   })  : statusAt = statusAt ?? nowIso(),
-        managers = managers ?? <ManagerDevice>[],
+        devices = devices ?? <Device>[],
         messages = messages ?? <ChatMessage>[],
         calls = calls ?? <CallRequest>[],
         tasks = tasks ?? <WorkTask>[],
@@ -477,7 +550,7 @@ class ServerState {
   String secretaryName;
   SecretaryStatus status;
   String statusAt;
-  List<ManagerDevice> managers;
+  List<Device> devices;
   List<ChatMessage> messages;
   List<CallRequest> calls;
   List<WorkTask> tasks;
@@ -495,7 +568,7 @@ class ServerState {
         secretaryName: (j['secretaryName'] as String?) ?? 'السكرتيرة',
         status: secretaryStatusFromKey(j['status']),
         statusAt: (j['statusAt'] as String?) ?? nowIso(),
-        managers: _list(j['managers'], ManagerDevice.fromJson),
+        devices: _list(j['devices'], Device.fromJson),
         messages: _list(j['messages'], ChatMessage.fromJson),
         calls: _list(j['calls'], CallRequest.fromJson),
         tasks: _list(j['tasks'], WorkTask.fromJson),
@@ -509,7 +582,7 @@ class ServerState {
         'secretaryName': secretaryName,
         'status': status.name,
         'statusAt': statusAt,
-        'managers': managers.map((ManagerDevice m) => m.toJson()).toList(),
+        'devices': devices.map((Device d) => d.toJson()).toList(),
         'messages': messages.map((ChatMessage m) => m.toJson()).toList(),
         'calls': calls.map((CallRequest c) => c.toJson()).toList(),
         'tasks': tasks.map((WorkTask t) => t.toJson()).toList(),
@@ -518,11 +591,65 @@ class ServerState {
         'log': log.map((LogEntry e) => e.toJson()).toList(),
       };
 
-  ManagerDevice? managerById(String id) {
-    for (final ManagerDevice m in managers) {
-      if (m.id == id) return m;
+  Device? deviceById(String id) {
+    for (final Device d in devices) {
+      if (d.id == id) return d;
     }
     return null;
+  }
+
+  /// Every device another device may pick from: all of them except the one
+  /// looking, and except the ones the owner has blocked.
+  List<Device> othersOf(String deviceId) => devices
+      .where((Device d) => d.id != deviceId && !d.blocked)
+      .toList();
+
+  /// The messages of one conversation, oldest first.
+  List<ChatMessage> messagesIn(String conversationId) => messages
+      .where((ChatMessage m) => m.conversationId == conversationId)
+      .toList();
+
+  /// How many messages in one conversation this device has not seen yet.
+  int unreadIn(String deviceId, String conversationId) => messages
+      .where((ChatMessage m) =>
+          m.conversationId == conversationId &&
+          m.fromId != deviceId &&
+          !m.readBy.contains(deviceId))
+      .length;
+
+  /// Everything this device has not seen yet: its private conversations plus
+  /// the general announcements.
+  int unreadFor(String deviceId) => messages
+      .where((ChatMessage m) =>
+          conversationHas(m.conversationId, deviceId) &&
+          m.fromId != deviceId &&
+          !m.readBy.contains(deviceId))
+      .length;
+
+  /// Whether everybody who should see a message already has.
+  ///
+  /// The oldest seen messages are the first ones the store is allowed to drop,
+  /// so a device that was switched off for two days still finds its unread
+  /// messages when it comes back.
+  bool fullySeen(ChatMessage m) {
+    if (m.conversationId == announcementsId) {
+      final int others =
+          devices.where((Device d) => d.id != m.fromId && !d.blocked).length;
+      return m.readBy.length >= others;
+    }
+    final String? other = otherSideOf(m.conversationId, m.fromId);
+    if (other == null) return m.readBy.isNotEmpty;
+    return m.readBy.contains(other);
+  }
+
+  /// The newest message in a conversation, or null when it is still empty.
+  ChatMessage? lastIn(String conversationId) {
+    ChatMessage? last;
+    for (final ChatMessage m in messages) {
+      if (m.conversationId != conversationId) continue;
+      if (last == null || m.at.compareTo(last.at) >= 0) last = m;
+    }
+    return last;
   }
 
   /// The oldest call that nobody answered yet, if any: it is the one the
@@ -534,20 +661,13 @@ class ServerState {
     return null;
   }
 
-  /// The call still waiting for an answer from this manager, if any.
-  CallRequest? openCallOf(String managerId) {
+  /// The call still waiting for an answer from this device, if any.
+  CallRequest? openCallOf(String deviceId) {
     for (final CallRequest c in calls) {
-      if (c.isOpen && c.managerId == managerId) return c;
+      if (c.isOpen && c.managerId == deviceId) return c;
     }
     return null;
   }
-
-  int unreadForSecretary() =>
-      messages.where((ChatMessage m) => m.fromManager && !m.read).length;
-
-  int unreadForManager(String managerId) => messages
-      .where((ChatMessage m) => m.managerId == managerId && !m.fromManager && !m.read)
-      .length;
 }
 
 List<T> _list<T>(Object? raw, T Function(Map<String, dynamic>) fromJson) {

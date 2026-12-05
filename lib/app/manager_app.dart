@@ -8,6 +8,7 @@ import '../core/discovery.dart';
 import '../core/format.dart';
 import '../core/models.dart';
 import 'alert_service.dart';
+import 'conversation.dart';
 import 'settings.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -128,16 +129,13 @@ class _ManagerAppState extends State<ManagerApp> {
         index: _tab,
         children: <Widget>[
           _home(client),
-          _chat(client),
+          _messagesTab(client),
           _tasks(client),
         ],
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tab,
-        onDestinationSelected: (int i) {
-          setState(() => _tab = i);
-          if (i == 1) client.markRead();
-        },
+        onDestinationSelected: (int i) => setState(() => _tab = i),
         destinations: <Widget>[
           const NavigationDestination(
             icon: Icon(Icons.notifications_active_outlined),
@@ -165,7 +163,7 @@ class _ManagerAppState extends State<ManagerApp> {
   String _phaseLabel(String phase) {
     switch (phase) {
       case 'online':
-        return 'متوصل بالسكرتيرة';
+        return 'متوصل';
       case 'connecting':
         return 'بيتوصل...';
       case 'blocked':
@@ -375,125 +373,129 @@ class _ManagerAppState extends State<ManagerApp> {
     );
   }
 
-  // ------------------------------------------------------------------ chat
+  // -------------------------------------------------------------- messages
 
-  Widget _chat(ManagerClient client) {
-    final List<ChatMessage> messages = client.myMessages;
-    return Column(
+  Widget _messagesTab(ManagerClient client) {
+    final List<Device> devices = client.otherDevices;
+    return ListView(
+      padding: const EdgeInsets.all(12),
       children: <Widget>[
-        Expanded(
-          child: messages.isEmpty
-              ? const EmptyHint(
-                  icon: Icons.forum_outlined,
-                  title: 'مفيش رسائل',
-                  hint: 'ابعت رسالة للسكرتيرة، أو استخدم عبارة جاهزة من تحت.',
-                )
-              : ListView.builder(
-                  reverse: true,
-                  padding: const EdgeInsets.all(12),
-                  itemCount: messages.length,
-                  itemBuilder: (BuildContext c, int i) {
-                    final ChatMessage m = messages[messages.length - 1 - i];
-                    final bool mine = m.fromManager;
-                    return Align(
-                      alignment:
-                          mine ? Alignment.centerLeft : Alignment.centerRight,
-                      child: Container(
-                        margin: const EdgeInsets.symmetric(vertical: 4),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 9,
-                        ),
-                        constraints: const BoxConstraints(maxWidth: 520),
-                        decoration: BoxDecoration(
-                          color: mine ? Brand.soft : Colors.white,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: Brand.hair),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: mine
-                              ? CrossAxisAlignment.start
-                              : CrossAxisAlignment.end,
-                          mainAxisSize: MainAxisSize.min,
-                          children: <Widget>[
-                            if (m.text.isNotEmpty)
-                              Text(m.text, style: const TextStyle(fontSize: 15)),
-                            if (m.hasFile) ...<Widget>[
-                              const SizedBox(height: 6),
-                              AttachmentRow(
-                                message: m,
-                                onOpen: () => _download(client, m),
-                              ),
-                            ],
-                            const SizedBox(height: 4),
-                            Text(
-                              fmtTime(m.at),
-                              style: const TextStyle(
-                                fontSize: 11,
-                                color: Brand.mute,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    );
-                  },
-                ),
-        ),
-        Container(
-          color: Colors.white,
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              QuickChips(
-                phrases: _phrases,
-                onTap: (String p) => _composer.text = p,
-              ),
-              const SizedBox(height: 6),
-              Row(
-                children: <Widget>[
-                  IconButton(
-                    tooltip: 'ملف أو صورة',
-                    onPressed: () => _attach(client),
-                    icon: const Icon(Icons.attach_file),
-                  ),
-                  Expanded(
-                    child: TextField(
-                      controller: _composer,
-                      textInputAction: TextInputAction.send,
-                      onSubmitted: (String v) {
-                        if (v.trim().isEmpty) return;
-                        client.sendMessage(text: v);
-                        _composer.clear();
-                      },
-                      decoration: const InputDecoration(
-                        hintText: 'اكتب رسالة للسكرتيرة...',
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  FilledButton(
-                    onPressed: () {
-                      final String text = _composer.text;
-                      if (text.trim().isEmpty) return;
-                      client.sendMessage(text: text);
-                      _composer.clear();
-                    },
-                    child: const Text('إرسال'),
-                  ),
-                ],
-              ),
-            ],
+        if (client.phase != 'online') ...<Widget>[
+          const SectionCard(
+            child: Text(
+              'الاتصال مقطوع. البرنامج بيدور على أي جهاز على الشبكة الداخلية، '
+              'وأول ما يلاقي واحد هيتوصل بيه لوحده.',
+              style: TextStyle(fontSize: 13.5, color: Brand.danger),
+            ),
+          ),
+          const SizedBox(height: 10),
+        ],
+        Card(
+          child: ListTile(
+            leading: const CircleAvatar(
+              backgroundColor: Brand.soft,
+              child: Icon(Icons.campaign_outlined, color: Brand.navy),
+            ),
+            title: const Text(
+              'إعلانات عامة',
+              style: TextStyle(fontWeight: FontWeight.w700),
+            ),
+            subtitle: const Text('بتوصل لكل الأجهزة، ومحدش يرد جواها'),
+            trailing: _unreadBadge(client.unreadAnnouncements),
+            onTap: () => _openAnnouncements(client),
           ),
         ),
+        const SizedBox(height: 10),
+        if (devices.isEmpty)
+          const EmptyHint(
+            icon: Icons.wifi_tethering,
+            title: 'مفيش أجهزة على الشبكة',
+            hint: 'افتح البرنامج على جهاز تاني على نفس الشبكة الداخلية. '
+                'الأجهزة بتلاقي بعضها لوحدها، من غير أي عنوان أو إعداد.',
+          )
+        else
+          for (final Device d in devices)
+            Card(
+              child: ListTile(
+                leading: CircleAvatar(
+                  backgroundColor: Brand.soft,
+                  child: Icon(
+                    d.isSecretary ? Icons.badge_outlined : Icons.person_outline,
+                    color: Brand.navy,
+                  ),
+                ),
+                title: Text(
+                  d.name,
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+                subtitle: Text(
+                  d.isSecretary
+                      ? 'السكرتيرة'
+                      : (client.isOnline(d.id) ? 'متوصل' : 'مش متوصل دلوقتي'),
+                ),
+                trailing: _unreadBadge(client.unreadWith(d.id)),
+                onTap: () => _openConversation(client, d),
+              ),
+            ),
       ],
     );
   }
 
-  Future<void> _attach(ManagerClient client) async {
+  Widget _unreadBadge(int count) {
+    if (count <= 0) {
+      return const Icon(Icons.chevron_left, color: Brand.mute);
+    }
+    return Badge(
+      label: Text('$count'),
+      child: const Icon(Icons.chevron_left, color: Brand.mute),
+    );
+  }
+
+  void _openConversation(ManagerClient client, Device other) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (BuildContext context) => ConversationScreen(
+          title: other.name,
+          subtitle: other.isSecretary ? 'السكرتيرة' : 'جهاز على الشبكة',
+          listenable: client,
+          messages: () => client.messagesWith(other.id),
+          selfId: client.deviceId,
+          online: client.online,
+          onOpen: () =>
+              client.markRead(conversationIdFor(client.deviceId, other.id)),
+          onSend: (String text) => client.sendTo(other.id, text: text),
+          onAttach: () => _attachTo(client, other.id),
+          onOpenFile: (ChatMessage m) => _download(client, m),
+          phrases: _phrases,
+          hint: 'اكتب رسالة لـ ${other.name}...',
+        ),
+      ),
+    );
+  }
+
+  void _openAnnouncements(ManagerClient client) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (BuildContext context) => ConversationScreen(
+          title: 'إعلانات عامة',
+          subtitle: 'بتوصل لكل الأجهزة',
+          listenable: client,
+          messages: () => client.announcements,
+          selfId: client.deviceId,
+          online: client.online,
+          showSenderNames: true,
+          onOpen: () => client.markRead(announcementsId),
+          onSend: (String text) => client.announce(text: text),
+          onOpenFile: (ChatMessage m) => _download(client, m),
+          hint: 'اكتب إعلان لكل الأجهزة...',
+        ),
+      ),
+    );
+  }
+
+  Future<void> _attachTo(ManagerClient client, String toId) async {
     if (!client.online) {
-      _toast('مش متوصل بالسكرتيرة لسه');
+      _toast('الاتصال مقطوع. جرب تاني أول ما يرجع.');
       return;
     }
     final List<PlatformFile> picked = await FilePicker.pickFiles();
@@ -513,7 +515,8 @@ class _ManagerAppState extends State<ManagerApp> {
       _toast('مش قادر أبعت الملف، جرب تاني');
       return;
     }
-    await client.sendMessage(
+    await client.sendTo(
+      toId,
       text: '',
       fileId: uploaded['id'] as String?,
       fileName: uploaded['name'] as String?,

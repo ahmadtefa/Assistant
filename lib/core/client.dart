@@ -33,6 +33,9 @@ class ManagerClient extends ChangeNotifier {
   bool blocked = false;
   final List<DiscoveredServer> servers = <DiscoveredServer>[];
 
+  /// The devices the program that listens says are connected right now.
+  final Set<String> onlineIds = <String>{};
+
   final DiscoveryScanner _scanner = DiscoveryScanner();
   WebSocket? _ws;
   Timer? _retry;
@@ -78,7 +81,7 @@ class ManagerClient extends ChangeNotifier {
     name = clean;
     _send(<String, dynamic>{
       't': 'cmd',
-      'op': 'manager.rename',
+      'op': 'device.rename',
       'data': <String, dynamic>{'name': clean},
     });
     notifyListeners();
@@ -156,6 +159,7 @@ class ManagerClient extends ChangeNotifier {
         'deviceId': deviceId,
         'name': name,
         'device': device,
+        'role': Device.roleManager,
       }, queue: false, force: true);
       problem = null;
       // Only a real answer from the secretary counts as connected.
@@ -295,11 +299,16 @@ class ManagerClient extends ChangeNotifier {
         }
         break;
       case 'messages.read':
-        final String managerId = (data['managerId'] as String?) ?? '';
+        final String conversationId = (data['conversationId'] as String?) ?? '';
+        final String readerId = (data['deviceId'] as String?) ?? '';
+        if (conversationId.isEmpty || readerId.isEmpty) break;
         for (int i = 0; i < s.messages.length; i++) {
-          if (s.messages[i].managerId == managerId && !s.messages[i].fromManager) {
-            s.messages[i] = s.messages[i].copyWith(read: true);
-          }
+          final ChatMessage m = s.messages[i];
+          if (m.conversationId != conversationId) continue;
+          if (m.readBy.contains(readerId)) continue;
+          s.messages[i] = m.copyWith(
+            readBy: <String>[...m.readBy, readerId],
+          );
         }
         break;
       case 'call.placed':
@@ -351,12 +360,20 @@ class ManagerClient extends ChangeNotifier {
           }
         }
         break;
-      case 'managers.changed':
-        if (data['managers'] is List) {
-          s.managers = <ManagerDevice>[
-            for (final Object? item in data['managers'] as List)
-              if (item is Map) ManagerDevice.fromJson(Map<String, dynamic>.from(item)),
+      case 'devices.changed':
+        if (data['devices'] is List) {
+          s.devices = <Device>[
+            for (final Object? item in data['devices'] as List)
+              if (item is Map) Device.fromJson(Map<String, dynamic>.from(item)),
           ];
+        }
+        if (data['online'] is List) {
+          onlineIds
+            ..clear()
+            ..addAll(<String>[
+              for (final Object? id in data['online'] as List)
+                if (id is String) id,
+            ]);
         }
         break;
       default:
@@ -402,7 +419,9 @@ class ManagerClient extends ChangeNotifier {
 
   // ------------------------------------------------------------- commands
 
-  Future<void> sendMessage({
+  /// Sends a private message to one device on the network.
+  Future<void> sendTo(
+    String toId, {
     required String text,
     String? fileId,
     String? fileName,
@@ -412,6 +431,28 @@ class ManagerClient extends ChangeNotifier {
     _send(<String, dynamic>{
       't': 'cmd',
       'op': 'message.send',
+      'data': <String, dynamic>{
+        'toId': toId,
+        'text': text,
+        'fileId': fileId,
+        'fileName': fileName,
+        'fileMime': fileMime,
+        'fileSize': fileSize,
+      },
+    });
+  }
+
+  /// Posts in the general announcements that every device sees.
+  Future<void> announce({
+    required String text,
+    String? fileId,
+    String? fileName,
+    String? fileMime,
+    int? fileSize,
+  }) async {
+    _send(<String, dynamic>{
+      't': 'cmd',
+      'op': 'announce.send',
       'data': <String, dynamic>{
         'text': text,
         'fileId': fileId,
@@ -442,8 +483,22 @@ class ManagerClient extends ChangeNotifier {
     });
   }
 
-  void markRead() {
-    _send(<String, dynamic>{'t': 'cmd', 'op': 'messages.read', 'data': <String, dynamic>{}});
+  /// Everything in one conversation is seen now.
+  void markRead(String conversationId) {
+    _send(<String, dynamic>{
+      't': 'cmd',
+      'op': 'messages.read',
+      'data': <String, dynamic>{'conversationId': conversationId},
+    });
+  }
+
+  /// Everything this device has waiting, in every conversation.
+  void markAllRead() {
+    _send(<String, dynamic>{
+      't': 'cmd',
+      'op': 'messages.readAll',
+      'data': <String, dynamic>{},
+    });
   }
 
   // ---------------------------------------------------------------- files
@@ -524,20 +579,44 @@ class ManagerClient extends ChangeNotifier {
 
   // -------------------------------------------------------------- helpers
 
-  List<ChatMessage> get myMessages {
+  /// The other devices on the network: who this device can talk to.
+  List<Device> get otherDevices {
     final ServerState? s = state;
-    if (s == null) return <ChatMessage>[];
-    return s.messages
-        .where((ChatMessage m) => m.managerId == deviceId)
-        .toList();
+    if (s == null) return <Device>[];
+    return s.othersOf(deviceId);
   }
 
+  bool isOnline(String id) => onlineIds.contains(id);
+
+  List<ChatMessage> messagesWith(String otherId) {
+    final ServerState? s = state;
+    if (s == null) return <ChatMessage>[];
+    return s.messagesIn(conversationIdFor(deviceId, otherId));
+  }
+
+  List<ChatMessage> get announcements {
+    final ServerState? s = state;
+    if (s == null) return <ChatMessage>[];
+    return s.messagesIn(announcementsId);
+  }
+
+  int unreadWith(String otherId) {
+    final ServerState? s = state;
+    if (s == null) return 0;
+    return s.unreadIn(deviceId, conversationIdFor(deviceId, otherId));
+  }
+
+  int get unreadAnnouncements {
+    final ServerState? s = state;
+    if (s == null) return 0;
+    return s.unreadIn(deviceId, announcementsId);
+  }
+
+  /// Everything waiting for this device, for the badge on the tab.
   int get myUnread {
     final ServerState? s = state;
     if (s == null) return 0;
-    return s.messages
-        .where((ChatMessage m) => m.managerId == deviceId && !m.fromManager && !m.read)
-        .length;
+    return s.unreadFor(deviceId);
   }
 
   List<WorkTask> get myTasks {

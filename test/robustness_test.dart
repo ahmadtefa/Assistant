@@ -24,7 +24,7 @@ void main() {
   setUp(() async {
     dir = await Directory.systemTemp.createTemp('assistant_robust');
     final Store store = await Store.open(Directory('${dir.path}/server'));
-    server = AssistantServer(store);
+    server = AssistantServer(store, selfId: 'sec-dev', selfName: 'منى');
     await server.start(preferredPort: 0);
   });
 
@@ -42,7 +42,7 @@ void main() {
       name: 'مدير',
       device: 'pc',
     );
-    await client.sendMessage(text: 'وصلت؟');
+    await client.sendTo('sec-dev', text: 'وصلت؟');
     expect(client.waiting, 1);
 
     await client.connectDirect('127.0.0.1', server.port);
@@ -86,7 +86,7 @@ void main() {
     );
     await a.connectDirect('127.0.0.1', server.port);
     await waitFor(() => a.online);
-    await server.sendMessageFromManager('dev-a', text: 'سري');
+    await server.sendMessageFrom('dev-a', 'sec-dev', text: 'سري');
     await server.createTask('dev-a', title: 'مهمة أ');
     await server.addVisitor(name: 'زائر');
 
@@ -112,7 +112,7 @@ void main() {
     await first.connectDirect('127.0.0.1', server.port);
     await waitFor(() => first.online);
 
-    await server.setManagerBlocked('dev-old', true);
+    await server.setDeviceBlocked('dev-old', true);
     await waitFor(() => first.phase == 'blocked');
     await first.stop();
 

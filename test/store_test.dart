@@ -12,8 +12,9 @@ void main() {
     store.state.secretaryName = 'منى';
     store.state.messages.add(ChatMessage(
       id: 'm1',
-      managerId: 'dev-1',
-      fromManager: true,
+      conversationId: conversationIdFor('dev-1', 'sec'),
+      fromId: 'dev-1',
+      fromName: 'مدير',
       text: 'سلام',
       at: nowIso(),
     ));
@@ -49,11 +50,14 @@ void main() {
     for (int i = 0; i < 900; i++) {
       store.state.messages.add(ChatMessage(
         id: 'm$i',
-        managerId: 'dev-1',
-        fromManager: i.isEven,
+        conversationId: conversationIdFor('dev-1', 'sec'),
+        fromId: i.isEven ? 'dev-1' : 'sec',
+        fromName: 'طرف',
         text: 'سطر $i',
         at: nowIso(),
-        read: i < 850,
+        readBy: i < 850
+            ? <String>[i.isEven ? 'sec' : 'dev-1']
+            : <String>[],
       ));
     }
     store.trim();
@@ -75,7 +79,7 @@ void main() {
     await Store.stateFile(dir).writeAsString('{ this is not json');
     final Store store = await Store.open(dir);
 
-    expect(store.state.managers, isEmpty);
+    expect(store.state.devices, isEmpty);
     final List<FileSystemEntity> files = dir.listSync();
     expect(
       files.where((FileSystemEntity f) => f.path.contains('.broken-')).length,

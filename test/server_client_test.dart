@@ -23,10 +23,16 @@ void main() {
   late AssistantServer server;
   late ManagerClient client;
 
+  const String secretaryId = 'dev-secretary';
+
   setUp(() async {
     dir = await Directory.systemTemp.createTemp('assistant_net_test');
     final Store store = await Store.open(Directory('${dir.path}/server'));
-    server = AssistantServer(store);
+    server = AssistantServer(
+      store,
+      selfId: secretaryId,
+      selfName: 'منى',
+    );
     await server.start(preferredPort: 0);
     client = ManagerClient(
       deviceId: 'dev-test',
@@ -45,27 +51,39 @@ void main() {
     } catch (_) {}
   });
 
-  test('the manager finds the secretary and is registered by itself',
+  test('a device that opens the program shows up by name on the network',
       () async {
-    expect(server.state.managers.single.name, 'مدير الاختبار');
+    final Device? me = server.state.deviceById('dev-test');
+    expect(me, isNotNull);
+    expect(me!.name, 'مدير الاختبار');
     expect(client.state, isNotNull);
+    expect(
+      client.otherDevices.map((Device d) => d.name),
+      contains('منى'),
+    );
   });
 
-  test('a message from the manager reaches the secretary', () async {
-    await client.sendMessage(text: 'القهوة لو سمحتي');
+  test('a private message from one device reaches the other one', () async {
+    await client.sendTo(secretaryId, text: 'القهوة لو سمحتي');
     await waitFor(() => server.state.messages.isNotEmpty);
 
-    expect(server.state.messages.single.text, 'القهوة لو سمحتي');
-    expect(server.state.messages.single.fromManager, isTrue);
-    expect(server.state.unreadForSecretary(), 1);
+    final ChatMessage message = server.state.messages.single;
+    expect(message.text, 'القهوة لو سمحتي');
+    expect(message.fromId, 'dev-test');
+    expect(message.conversationId, conversationIdFor('dev-test', secretaryId));
+    expect(server.state.unreadFor(secretaryId), 1);
   });
 
-  test('a reply from the secretary reaches the manager', () async {
+  test('a reply reaches the manager and shows as unread until he opens it',
+      () async {
     await server.sendMessageFromSecretary('dev-test', text: 'حاضر');
-    await waitFor(() => client.myMessages.isNotEmpty);
+    await waitFor(() => client.messagesWith(secretaryId).isNotEmpty);
 
-    expect(client.myMessages.single.text, 'حاضر');
+    expect(client.messagesWith(secretaryId).single.text, 'حاضر');
     expect(client.myUnread, 1);
+
+    client.markRead(conversationIdFor('dev-test', secretaryId));
+    await waitFor(() => client.myUnread == 0);
   });
 
   test('the bell call carries the manager name and the answer comes back',
@@ -93,8 +111,57 @@ void main() {
     expect(server.state.tasks.single.managerName, 'مدير الاختبار');
   });
 
-  test('a blocked manager is refused', () async {
-    await server.setManagerBlocked('dev-test', true);
+  test('a blocked device is refused', () async {
+    await server.setDeviceBlocked('dev-test', true);
     await waitFor(() => client.phase == 'blocked');
+  });
+
+  test('an announcement reaches every device on the network', () async {
+    final ManagerClient second = ManagerClient(
+      deviceId: 'dev-two',
+      name: 'مدير تاني',
+      device: 'pc-2',
+    );
+    await second.connectDirect('127.0.0.1', server.port);
+    await waitFor(() => second.online);
+
+    await client.announce(text: 'اجتماع الساعة ١٠');
+    await waitFor(() => second.announcements.isNotEmpty);
+
+    expect(second.announcements.single.text, 'اجتماع الساعة ١٠');
+    expect(second.announcements.single.fromId, 'dev-test');
+    // The sender does not see it as unread; everybody else does.
+    expect(client.unreadAnnouncements, 0);
+    expect(second.unreadAnnouncements, 1);
+    expect(server.state.unreadFor(secretaryId), 1);
+
+    await second.stop();
+  });
+
+  test('two managers talk privately and the third one sees nothing',
+      () async {
+    final ManagerClient second = ManagerClient(
+      deviceId: 'dev-two',
+      name: 'مدير تاني',
+      device: 'pc-2',
+    );
+    await second.connectDirect('127.0.0.1', server.port);
+    await waitFor(() => second.online);
+
+    await client.sendTo('dev-two', text: 'كلام بيننا');
+    await waitFor(() => second.messagesWith('dev-test').isNotEmpty);
+
+    expect(second.messagesWith('dev-test').single.text, 'كلام بيننا');
+    // The secretary is not part of that conversation.
+    expect(server.state.messagesIn(conversationIdFor('dev-test', secretaryId)),
+        isEmpty);
+    expect(
+      server.snapshotFor(secretaryId)['messages'],
+      isEmpty,
+    );
+    // And neither manager sees the other's talk with the secretary.
+    expect(client.messagesWith(secretaryId), isEmpty);
+
+    await second.stop();
   });
 }

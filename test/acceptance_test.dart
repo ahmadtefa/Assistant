@@ -35,7 +35,7 @@ void main() {
       name: name,
       device: 'android',
     );
-    await c.connectDirect('127.0.0.1', server.port);
+    await c.connectDirect('127.0.0.1', server.port, code: server.state.pairingCode);
     await waitFor(() => c.online);
     return c;
   }
@@ -159,7 +159,7 @@ void main() {
     expect(manager.blocked, isTrue);
 
     await server.setDeviceBlocked('dev-mahmoud', false);
-    await manager.connectDirect('127.0.0.1', server.port);
+    await manager.connectDirect('127.0.0.1', server.port, code: server.state.pairingCode);
     await waitFor(() => manager.online);
   });
 
@@ -184,7 +184,7 @@ void main() {
     await manager.sendTo(secretaryId, text: 'وصلت بعد القطع؟');
     expect(manager.waiting, 1);
 
-    await manager.connectDirect('127.0.0.1', server.port);
+    await manager.connectDirect('127.0.0.1', server.port, code: server.state.pairingCode);
     await waitFor(() => server.state.messages.isNotEmpty);
     expect(server.state.messages.single.text, 'وصلت بعد القطع؟');
     expect(manager.waiting, 0);

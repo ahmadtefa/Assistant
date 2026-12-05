@@ -10,6 +10,7 @@ import '../core/models.dart';
 import 'alert_service.dart';
 import 'conversation.dart';
 import 'sounds.dart';
+import 'pairing.dart';
 import 'permissions.dart';
 import 'settings.dart';
 import 'theme.dart';
@@ -175,6 +176,12 @@ class _ManagerAppState extends State<ManagerApp>
     }
     if (_showPermissions) {
       return PermissionsScreen(onDone: _finishPermissions);
+    }
+    if (client.needsPairing) {
+      return PairingScreen(
+        secretaryName: client.state?.secretaryName,
+        onSubmit: client.pairWith,
+      );
     }
     return Scaffold(
       appBar: AppBar(

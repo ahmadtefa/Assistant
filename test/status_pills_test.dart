@@ -43,7 +43,7 @@ void main() {
       name: 'أحمد',
       device: 'test',
     );
-    await client.connectDirect('127.0.0.1', server.port);
+    await client.connectDirect('127.0.0.1', server.port, code: server.state.pairingCode);
     await waitFor(() => client.online);
   });
 
@@ -79,7 +79,7 @@ void main() {
       name: 'محمد',
       device: 'test',
     );
-    await again.connectDirect('127.0.0.1', server.port);
+    await again.connectDirect('127.0.0.1', server.port, code: server.state.pairingCode);
     await waitFor(() => again.online);
     expect(again.state!.status, SecretaryStatus.meeting);
     await again.stop();

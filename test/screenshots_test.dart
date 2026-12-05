@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -6,6 +7,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kayan_assistant/app/backup_page.dart';
 import 'package:kayan_assistant/app/manager_app.dart';
+import 'package:kayan_assistant/app/pairing.dart';
 import 'package:kayan_assistant/app/permissions.dart';
 import 'package:kayan_assistant/app/settings.dart';
 import 'package:kayan_assistant/app/secretary_app.dart';
@@ -213,7 +215,25 @@ void main() {
         name: 'أحمد',
         device: 'Android',
       );
-      await manager.connectDirect('127.0.0.1', Protocol.tcpPort);
+      // The code the secretary program shows on its own screen, read from the
+      // state it just wrote.
+      String? code;
+      try {
+        final File stateFile = File(
+          '${dir.path}${Platform.pathSeparator}KayanAssistant'
+          '${Platform.pathSeparator}secretary'
+          '${Platform.pathSeparator}state.json',
+        );
+        final Map<String, dynamic> j = Map<String, dynamic>.from(
+          jsonDecode(await stateFile.readAsString()) as Map,
+        );
+        code = j['pairingCode'] as String?;
+      } catch (_) {}
+      await manager.connectDirect(
+        '127.0.0.1',
+        Protocol.tcpPort,
+        code: code,
+      );
       await _settle(tester);
       manager.sendTo('dev-secretary', text: 'القهوة لما تفضى');
       await _settle(tester);
@@ -431,5 +451,18 @@ void main() {
     );
     await _settle(tester, rounds: 6);
     await _shot(tester, 'manager-late-send');
+  }, skip: !_enabled);
+  testWidgets('the pairing code screen on a new manager', (WidgetTester tester) async {
+    await _size(tester, 390, 760);
+    await tester.pumpWidget(
+      _shell(
+        PairingScreen(
+          secretaryName: 'سكرتاريا كيان',
+          onSubmit: (String code) async {},
+        ),
+      ),
+    );
+    await _settle(tester, rounds: 6);
+    await _shot(tester, 'manager-pairing');
   }, skip: !_enabled);
 }

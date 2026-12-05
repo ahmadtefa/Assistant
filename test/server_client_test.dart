@@ -39,7 +39,7 @@ void main() {
       name: 'مدير الاختبار',
       device: 'test',
     );
-    await client.connectDirect('127.0.0.1', server.port);
+    await client.connectDirect('127.0.0.1', server.port, code: server.state.pairingCode);
     await waitFor(() => client.online);
   });
 
@@ -122,7 +122,7 @@ void main() {
       name: 'مدير تاني',
       device: 'pc-2',
     );
-    await second.connectDirect('127.0.0.1', server.port);
+    await second.connectDirect('127.0.0.1', server.port, code: server.state.pairingCode);
     await waitFor(() => second.online);
 
     await client.announce(text: 'اجتماع الساعة ١٠');
@@ -145,7 +145,7 @@ void main() {
       name: 'مدير تاني',
       device: 'pc-2',
     );
-    await second.connectDirect('127.0.0.1', server.port);
+    await second.connectDirect('127.0.0.1', server.port, code: server.state.pairingCode);
     await waitFor(() => second.online);
 
     await client.sendTo('dev-two', text: 'كلام بيننا');

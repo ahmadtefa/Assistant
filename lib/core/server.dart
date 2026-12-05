@@ -336,6 +336,19 @@ class AssistantServer {
         : Device.roleManager;
     final int index =
         state.devices.indexWhere((Device m) => m.id == deviceId);
+    if (index < 0) {
+      // A device that has never been here needs the code the secretary reads
+      // out. A known device comes back without asking again.
+      final String code = ((j['code'] as String?) ?? '').trim();
+      if (code != state.pairingCode) {
+        _send(ws, <String, dynamic>{
+          't': 'pairing.required',
+          'name': state.secretaryName,
+        });
+        await ws.close();
+        return;
+      }
+    }
     Device manager;
     if (index >= 0) {
       manager = state.devices[index].copyWith(
@@ -640,6 +653,15 @@ class AssistantServer {
       <String, dynamic>{'message': message.toJson()},
     );
     return message;
+  }
+
+  /// A new code, when the old one was said out loud to the wrong person.
+  Future<String> regeneratePairingCode() async {
+    state.pairingCode = newPairingCode();
+    store.log('pairing', 'السكرتاريا', 'كود اقتران جديد');
+    await store.save();
+    _changed('pairing.changed', <String, dynamic>{'code': state.pairingCode});
+    return state.pairingCode;
   }
 
   /// The secretary's own machine sending to one manager.

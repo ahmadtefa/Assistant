@@ -42,8 +42,8 @@ void main() {
     ahmed = ManagerClient(deviceId: 'dev-ahmed', name: 'أحمد', device: 'test');
     mohamed =
         ManagerClient(deviceId: 'dev-mohamed', name: 'محمد', device: 'test');
-    await ahmed.connectDirect('127.0.0.1', server.port);
-    await mohamed.connectDirect('127.0.0.1', server.port);
+    await ahmed.connectDirect('127.0.0.1', server.port, code: server.state.pairingCode);
+    await mohamed.connectDirect('127.0.0.1', server.port, code: server.state.pairingCode);
     await waitFor(() => ahmed.online && mohamed.online, what: 'الاتصال');
   });
 
@@ -125,7 +125,7 @@ void main() {
 
     final ManagerClient back =
         ManagerClient(deviceId: 'dev-ahmed', name: 'أحمد', device: 'test');
-    await back.connectDirect('127.0.0.1', server.port);
+    await back.connectDirect('127.0.0.1', server.port, code: server.state.pairingCode);
     await waitFor(() => back.online, what: 'رجوع أحمد');
     final ChatMessage seen =
         back.state!.messages.firstWhere((ChatMessage m) => m.id == id);

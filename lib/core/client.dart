@@ -27,6 +27,12 @@ class ManagerClient extends ChangeNotifier {
   ServerState? state;
   String phase = 'searching';
   String? problem;
+
+  /// Set when the secretary asked for its pairing code.
+  bool needsPairing = false;
+
+  /// The code the owner typed, sent with every hello after that.
+  String? pairingCode;
   String? serverHost;
   int? serverPort;
   String? serverId;
@@ -173,6 +179,7 @@ class ManagerClient extends ChangeNotifier {
         'device': device,
         'role': Device.roleManager,
         'v': Protocol.version,
+        if (pairingCode != null) 'code': pairingCode,
       }, queue: false, force: true);
       // A version warning stays on screen until the two programs match.
       if (problem != Protocol.versionMismatchText) problem = null;
@@ -205,7 +212,8 @@ class ManagerClient extends ChangeNotifier {
   }
 
   /// Used by tests to skip the network search.
-  Future<void> connectDirect(String host, int port) async {
+  Future<void> connectDirect(String host, int port, {String? code}) async {
+    if (code != null) pairingCode = code;
     _running = true;
     _lastHost = host;
     _lastPort = port;
@@ -277,6 +285,11 @@ class ManagerClient extends ChangeNotifier {
         return;
       case 'pong':
         _lastPong = DateTime.now();
+        return;
+      case 'pairing.required':
+        needsPairing = true;
+        problem = 'اكتب كود الاقتران اللي على شاشة السكرتاريا';
+        _setPhase('pairing');
         return;
       case 'denied':
         if ((j['reason'] as String?) == 'version') {
@@ -452,6 +465,19 @@ class ManagerClient extends ChangeNotifier {
 
   /// How many commands are waiting for the connection to come back.
   int get waiting => _outbox.length;
+
+  /// The owner typed the code from the secretary's screen.
+  Future<void> pairWith(String code) async {
+    pairingCode = code.trim();
+    needsPairing = false;
+    problem = null;
+    final String? host = _lastHost;
+    final int? port = _lastPort;
+    if (host == null || port == null) return;
+    await _ws?.close();
+    _ws = null;
+    await _tryConnect(host, port);
+  }
 
   /// Tries the held commands right now, for the «جرب تاني» button.
   void flushNow() {

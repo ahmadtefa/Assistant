@@ -45,7 +45,7 @@ void main() {
     await client.sendTo('sec-dev', text: 'وصلت؟');
     expect(client.waiting, 1);
 
-    await client.connectDirect('127.0.0.1', server.port);
+    await client.connectDirect('127.0.0.1', server.port, code: server.state.pairingCode);
     await waitFor(() => server.state.messages.isNotEmpty);
     expect(server.state.messages.single.text, 'وصلت؟');
     expect(client.waiting, 0);
@@ -59,7 +59,7 @@ void main() {
       name: 'مدير',
       device: 'pc',
     );
-    await client.connectDirect('127.0.0.1', server.port);
+    await client.connectDirect('127.0.0.1', server.port, code: server.state.pairingCode);
     await waitFor(() => client.online);
 
     client.placeCall();
@@ -84,7 +84,7 @@ void main() {
       name: 'مدير أ',
       device: 'pc-a',
     );
-    await a.connectDirect('127.0.0.1', server.port);
+    await a.connectDirect('127.0.0.1', server.port, code: server.state.pairingCode);
     await waitFor(() => a.online);
     await server.sendMessageFrom('dev-a', 'sec-dev', text: 'سري');
     await server.createTask('dev-a', title: 'مهمة أ');
@@ -109,7 +109,7 @@ void main() {
       name: 'مدير',
       device: 'PC-OFFICE',
     );
-    await first.connectDirect('127.0.0.1', server.port);
+    await first.connectDirect('127.0.0.1', server.port, code: server.state.pairingCode);
     await waitFor(() => first.online);
 
     await server.setDeviceBlocked('dev-old', true);
@@ -121,7 +121,7 @@ void main() {
       name: 'مدير',
       device: 'PC-OFFICE',
     );
-    await again.connectDirect('127.0.0.1', server.port);
+    await again.connectDirect('127.0.0.1', server.port, code: server.state.pairingCode);
     await waitFor(() => again.phase == 'blocked');
 
     await again.stop();
@@ -134,7 +134,7 @@ void main() {
       name: 'مدير',
       device: 'pc',
     );
-    await client.connectDirect('127.0.0.1', server.port);
+    await client.connectDirect('127.0.0.1', server.port, code: server.state.pairingCode);
     await waitFor(() => client.online);
 
     final Directory uploads = Directory('${dir.path}/up');

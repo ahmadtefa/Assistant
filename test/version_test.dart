@@ -42,6 +42,7 @@ void main() {
       'device': 'pc',
       'role': 'manager',
       'v': v,
+      'code': server.state.pairingCode,
     }));
     final Map<String, dynamic> reply =
         await first.future.timeout(const Duration(seconds: 5));

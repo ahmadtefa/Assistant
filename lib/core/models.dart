@@ -3,6 +3,18 @@ import 'dart:math' as math;
 final math.Random _random = math.Random();
 
 /// Short unique id for a record. Time first so ids sort roughly by age.
+/// Six digits the secretary reads out to a new manager. Short enough to say
+/// on the phone, long enough that guessing it on the office network is not
+/// worth anyone's time.
+String newPairingCode() {
+  final math.Random random = math.Random.secure();
+  final StringBuffer out = StringBuffer();
+  for (int i = 0; i < 6; i++) {
+    out.write(random.nextInt(10));
+  }
+  return out.toString();
+}
+
 String newId(String prefix) {
   final String t = DateTime.now().microsecondsSinceEpoch.toRadixString(36);
   final String r =
@@ -561,6 +573,7 @@ class ServerState {
   ServerState({
     required this.serverId,
     required this.secretaryName,
+    String? pairingCode,
     this.status = SecretaryStatus.available,
     String? statusAt,
     List<Device>? devices,
@@ -570,7 +583,8 @@ class ServerState {
     List<Visitor>? visitors,
     List<Appointment>? appointments,
     List<LogEntry>? log,
-  })  : statusAt = statusAt ?? nowIso(),
+  })  : pairingCode = pairingCode ?? newPairingCode(),
+        statusAt = statusAt ?? nowIso(),
         devices = devices ?? <Device>[],
         messages = messages ?? <ChatMessage>[],
         calls = calls ?? <CallRequest>[],
@@ -581,6 +595,11 @@ class ServerState {
 
   String serverId;
   String secretaryName;
+
+  /// The code the secretary reads out to a new manager. A device that is not
+  /// already in the list cannot join without it, so nobody on the same
+  /// network can slip in.
+  String pairingCode;
   SecretaryStatus status;
   String statusAt;
   List<Device> devices;
@@ -599,6 +618,9 @@ class ServerState {
   factory ServerState.fromJson(Map<String, dynamic> j) => ServerState(
         serverId: (j['serverId'] as String?) ?? newId('srv'),
         secretaryName: (j['secretaryName'] as String?) ?? 'سكرتاريا كيان',
+        pairingCode: (j['pairingCode'] as String?)?.trim().isEmpty ?? true
+            ? null
+            : j['pairingCode'] as String?,
         status: secretaryStatusFromKey(j['status']),
         statusAt: (j['statusAt'] as String?) ?? nowIso(),
         devices: _list(j['devices'], Device.fromJson),
@@ -613,6 +635,7 @@ class ServerState {
   Map<String, dynamic> toJson() => <String, dynamic>{
         'serverId': serverId,
         'secretaryName': secretaryName,
+        'pairingCode': pairingCode,
         'status': status.name,
         'statusAt': statusAt,
         'devices': devices.map((Device d) => d.toJson()).toList(),

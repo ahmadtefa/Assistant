@@ -1075,6 +1075,50 @@ class _SecretaryAppState extends State<SecretaryApp>
     return ListView(
       padding: const EdgeInsets.all(16),
       children: <Widget>[
+        Container(
+          margin: const EdgeInsets.only(bottom: 14),
+          padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+          decoration: BoxDecoration(
+            color: Brand.soft,
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Row(
+            children: <Widget>[
+              const Icon(Icons.link, color: Brand.navy),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    const Text(
+                      'كود الاقتران',
+                      style: TextStyle(
+                          fontSize: 13, color: Brand.textSecondary),
+                    ),
+                    Text(
+                      state.pairingCode,
+                      style: const TextStyle(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 6,
+                        color: Brand.navy,
+                      ),
+                    ),
+                    const Text(
+                      'أي مدير جديد بيكتب الكود ده مرة واحدة.',
+                      style: TextStyle(
+                          fontSize: 12, color: Brand.textSecondary),
+                    ),
+                  ],
+                ),
+              ),
+              TextButton(
+                onPressed: () => _server?.regeneratePairingCode(),
+                child: const Text('كود جديد'),
+              ),
+            ],
+          ),
+        ),
         SectionTitle('المديرون'),
         for (final Device d in state.devices.where((Device d) => !d.isSecretary))
           Container(

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
@@ -28,7 +29,8 @@ class ManagerApp extends StatefulWidget {
   State<ManagerApp> createState() => _ManagerAppState();
 }
 
-class _ManagerAppState extends State<ManagerApp> {
+class _ManagerAppState extends State<ManagerApp>
+    with WidgetsBindingObserver {
   AppSettings? _settings;
   ManagerClient? _client;
   int _tab = 0;
@@ -37,6 +39,7 @@ class _ManagerAppState extends State<ManagerApp> {
   final TextEditingController _taskTitle = TextEditingController();
   DevicePermissions? _perm;
   bool _showPermissions = false;
+  Timer? _permTimer;
   final TextEditingController _taskDetails = TextEditingController();
   DateTime? _taskDue;
   bool _newTaskOpen = false;
@@ -56,6 +59,8 @@ class _ManagerAppState extends State<ManagerApp> {
 
   @override
   void dispose() {
+    _permTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
     _composer.dispose();
     _taskTitle.dispose();
     _taskDetails.dispose();
@@ -64,7 +69,7 @@ class _ManagerAppState extends State<ManagerApp> {
   }
 
   Future<void> _boot() async {
-    await AlertService.setWindowTitle('مدير كيان');
+    await AlertService.setWindowTitle('مدير المروه');
     final AppSettings settings = await AppSettings.load();
     final ManagerClient client = ManagerClient(
       deviceId: settings.deviceId,
@@ -85,6 +90,7 @@ class _ManagerAppState extends State<ManagerApp> {
           _perm = p;
           _showPermissions = !settings.permissionsSeen;
         });
+        _watchPermissions();
       }
     }
     final int? port = widget.connectPort;
@@ -172,7 +178,7 @@ class _ManagerAppState extends State<ManagerApp> {
     }
     return Scaffold(
       appBar: AppBar(
-        title: const Text('مدير كيان'),
+        title: const Text('مدير المروه'),
         actions: <Widget>[
           if (client.phase == 'online')
             HeaderPill(
@@ -237,6 +243,31 @@ class _ManagerAppState extends State<ManagerApp> {
 
   // ------------------------------------------------------------------ home
 
+
+  /// The phone's settings can change while the program is open, so the state
+  /// is read again when the program comes back to the front and every few
+  /// seconds. The warning bar disappears by itself; nobody restarts anything.
+  void _watchPermissions() {
+    if (!Platform.isAndroid) return;
+    WidgetsBinding.instance.addObserver(this);
+    _permTimer = Timer.periodic(
+      const Duration(seconds: 8),
+      (_) => _refreshPermissions(),
+    );
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _refreshPermissions();
+  }
+
+  Future<void> _refreshPermissions() async {
+    final DevicePermissions p = await PermissionsBridge.status();
+    if (!mounted) return;
+    if (p.sameAs(_perm)) return;
+    setState(() => _perm = p);
+  }
+
   Future<void> _finishPermissions() async {
     _settings
       ?..permissionsSeen = true
@@ -282,7 +313,7 @@ class _ManagerAppState extends State<ManagerApp> {
             onTap: () => _openConversation(client, secretary),
           )
         else if (client.phase == 'online')
-          const SecretaryCard(name: 'سكرتاريا كيان', online: false),
+          const SecretaryCard(name: 'سكرتاريا المروه', online: false),
         for (final Device d in rest) ...<Widget>[
           const SizedBox(height: 10),
           SecretaryCard(

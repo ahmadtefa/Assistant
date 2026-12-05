@@ -36,7 +36,7 @@ void main() {
     server = AssistantServer(
       store,
       selfId: secretaryId,
-      selfName: 'سكرتاريا كيان',
+      selfName: 'سكرتاريا المروه',
     );
     await server.start(preferredPort: 0);
     ahmed = ManagerClient(deviceId: 'dev-ahmed', name: 'أحمد', device: 'test');

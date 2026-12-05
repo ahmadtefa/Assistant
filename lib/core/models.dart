@@ -584,12 +584,20 @@ class ServerState {
 
   factory ServerState.fresh() => ServerState(
         serverId: newId('srv'),
-        secretaryName: 'سكرتاريا كيان',
+        secretaryName: 'سكرتاريا المروه',
       );
+
+  static String _officeName(String? stored) {
+    final String name = (stored ?? '').trim();
+    if (name.isEmpty || name == 'سكرتاريا كيان') return 'سكرتاريا المروه';
+    return name;
+  }
 
   factory ServerState.fromJson(Map<String, dynamic> j) => ServerState(
         serverId: (j['serverId'] as String?) ?? newId('srv'),
-        secretaryName: (j['secretaryName'] as String?) ?? 'سكرتاريا كيان',
+        // The office was called something else in the first builds; a device
+        // that already has the old name keeps working and gets the new one.
+        secretaryName: _officeName(j['secretaryName'] as String?),
         status: secretaryStatusFromKey(j['status']),
         statusAt: (j['statusAt'] as String?) ?? nowIso(),
         devices: _list(j['devices'], Device.fromJson),

@@ -9,14 +9,14 @@ void main() {
   runApp(const SecretaryProgram());
 }
 
-/// سكرتاريا كيان: البرنامج اللي بيشتغل على جهاز السكرتاريا.
+/// سكرتاريا المروه: البرنامج اللي بيشتغل على جهاز السكرتاريا.
 class SecretaryProgram extends StatelessWidget {
   const SecretaryProgram({super.key});
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'سكرتاريا كيان',
+      title: 'سكرتاريا المروه',
       debugShowCheckedModeBanner: false,
       theme: buildAssistantTheme(),
       locale: const Locale('ar'),

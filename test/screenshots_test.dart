@@ -136,7 +136,7 @@ void main() {
       final Store seed = await Store.open(
         Directory('${data.path}${Platform.pathSeparator}secretary'),
       );
-      seed.state.secretaryName = 'سكرتاريا كيان';
+      seed.state.secretaryName = 'سكرتاريا المروه';
       seed.state.visitors = <Visitor>[
         Visitor(
           id: 'v1',
@@ -188,7 +188,7 @@ void main() {
       final File settings =
           File('${data.path}${Platform.pathSeparator}settings.json');
       await settings.writeAsString(
-        '{"deviceId":"dev-secretary","name":"سكرتاريا كيان","named":true}',
+        '{"deviceId":"dev-secretary","name":"سكرتاريا المروه","named":true}',
       );
 
       await _size(tester, 1114, 1032);
@@ -267,13 +267,13 @@ void main() {
       final Store store = await Store.open(
         Directory('${data.path}${Platform.pathSeparator}server'),
       );
-      store.state.secretaryName = 'سكرتاريا كيان';
+      store.state.secretaryName = 'سكرتاريا المروه';
       store.state.status = SecretaryStatus.available;
       await store.save();
       final AssistantServer server = AssistantServer(
         store,
         selfId: 'dev-secretary',
-        selfName: 'سكرتاريا كيان',
+        selfName: 'سكرتاريا المروه',
       );
       await server.start();
       final File settings =
@@ -316,7 +316,7 @@ void main() {
       await _shot(tester, 'manager-home-busy');
 
       // The conversation with the secretariat, with the composer and the marks.
-      await tester.tap(find.text('سكرتاريا كيان').last);
+      await tester.tap(find.text('سكرتاريا المروه').last);
       await _settle(tester);
       await tester.enterText(
         find.byType(TextField).last,
@@ -359,5 +359,5 @@ void main() {
     await tester.pumpWidget(_shell(PermissionsScreen(onDone: () {})));
     await _settle(tester, rounds: 8);
     await _shot(tester, 'first-run-permissions');
-  });
+  }, skip: !_enabled);
 }

@@ -20,6 +20,12 @@ class DevicePermissions {
 
   bool get allGood => notifications && fullScreen && battery;
 
+  bool sameAs(DevicePermissions? other) =>
+      other != null &&
+      other.notifications == notifications &&
+      other.fullScreen == fullScreen &&
+      other.battery == battery;
+
   /// Windows has no such permissions, so nothing is ever blocked there.
   static const DevicePermissions fine = DevicePermissions(
     notifications: true,

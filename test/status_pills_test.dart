@@ -35,7 +35,7 @@ void main() {
     server = AssistantServer(
       store,
       selfId: secretaryId,
-      selfName: 'سكرتاريا كيان',
+      selfName: 'سكرتاريا المروه',
     );
     await server.start(preferredPort: 0);
     client = ManagerClient(
@@ -93,7 +93,7 @@ void main() {
     final AssistantServer restarted = AssistantServer(
       store,
       selfId: secretaryId,
-      selfName: 'سكرتاريا كيان',
+      selfName: 'سكرتاريا المروه',
     );
     expect(restarted.state.status, SecretaryStatus.away);
     await restarted.stop();

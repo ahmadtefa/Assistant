@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
@@ -25,7 +26,8 @@ class SecretaryApp extends StatefulWidget {
   State<SecretaryApp> createState() => _SecretaryAppState();
 }
 
-class _SecretaryAppState extends State<SecretaryApp> {
+class _SecretaryAppState extends State<SecretaryApp>
+    with WidgetsBindingObserver {
   Store? _store;
   AssistantServer? _server;
   bool _ready = false;
@@ -39,6 +41,7 @@ class _SecretaryAppState extends State<SecretaryApp> {
   AppSettings? _settings;
   DevicePermissions? _perm;
   bool _showPermissions = false;
+  Timer? _permTimer;
 
   static const List<String> _phrases = <String>[
     'حاضر',
@@ -65,6 +68,8 @@ class _SecretaryAppState extends State<SecretaryApp> {
 
   @override
   void dispose() {
+    _permTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
     _composer.dispose();
     _tick.dispose();
     _server?.stop();
@@ -74,7 +79,7 @@ class _SecretaryAppState extends State<SecretaryApp> {
   Future<void> _boot() async {
     try {
       await AlertService.init();
-      await AlertService.setWindowTitle('سكرتاريا كيان');
+      await AlertService.setWindowTitle('سكرتاريا المروه');
       final Directory base = await AppSettings.dataDir();
       final Directory data =
           Directory('${base.path}${Platform.pathSeparator}secretary');
@@ -102,6 +107,7 @@ class _SecretaryAppState extends State<SecretaryApp> {
           _perm = p;
           _showPermissions = !settings.permissionsSeen;
         });
+        _watchPermissions();
       }
       _checkCall();
       if (!settings.named) {
@@ -112,6 +118,31 @@ class _SecretaryAppState extends State<SecretaryApp> {
       if (!mounted) return;
       setState(() => _error = '$e');
     }
+  }
+
+
+  /// The phone's settings can change while the program is open, so the state
+  /// is read again when the program comes back to the front and every few
+  /// seconds. The warning bar disappears by itself; nobody restarts anything.
+  void _watchPermissions() {
+    if (!Platform.isAndroid) return;
+    WidgetsBinding.instance.addObserver(this);
+    _permTimer = Timer.periodic(
+      const Duration(seconds: 8),
+      (_) => _refreshPermissions(),
+    );
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _refreshPermissions();
+  }
+
+  Future<void> _refreshPermissions() async {
+    final DevicePermissions p = await PermissionsBridge.status();
+    if (!mounted) return;
+    if (p.sameAs(_perm)) return;
+    setState(() => _perm = p);
   }
 
   /// The permission screen is shown once, but the warning bar stays until the
@@ -133,7 +164,7 @@ class _SecretaryAppState extends State<SecretaryApp> {
   Future<void> _askFirstName(AppSettings settings) async {
     if (!mounted) return;
     final TextEditingController c =
-        TextEditingController(text: 'سكرتاريا كيان');
+        TextEditingController(text: 'سكرتاريا المروه');
     c.selection = TextSelection(baseOffset: 0, extentOffset: c.text.length);
     await showDialog<void>(
       context: context,
@@ -157,10 +188,10 @@ class _SecretaryAppState extends State<SecretaryApp> {
             onPressed: () {
               final String name = c.text.trim();
               _server!.setSecretaryName(
-                name.isEmpty ? 'سكرتاريا كيان' : name,
+                name.isEmpty ? 'سكرتاريا المروه' : name,
               );
               settings
-                ..name = name.isEmpty ? 'سكرتاريا كيان' : name
+                ..name = name.isEmpty ? 'سكرتاريا المروه' : name
                 ..named = true;
               settings.save();
               Navigator.of(ctx).pop();
@@ -241,7 +272,7 @@ class _SecretaryAppState extends State<SecretaryApp> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('سكرتاريا كيان'),
+        title: const Text('سكرتاريا المروه'),
         actions: <Widget>[
           if (server.connectedDevices > 0)
             HeaderPill(

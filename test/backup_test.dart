@@ -70,8 +70,12 @@ void main() {
     await BackupService.make(data, folder);
     final List<File> all = await BackupService.list(folder);
     expect(all.length, BackupService.keep);
-    // The newest is the one just written, and the oldest days are gone.
-    expect(all.any((File f) => f.path.contains('2026-12-06')), isTrue);
+    // The newest is the one just written, and the oldest days are gone. The
+    // date is read from the clock, because CI runs in another timezone.
+    final DateTime now = DateTime.now();
+    String two(int v) => v.toString().padLeft(2, '0');
+    final String today = '${now.year}-${two(now.month)}-${two(now.day)}';
+    expect(all.any((File f) => f.path.contains(today)), isTrue);
     expect(all.any((File f) => f.path.contains('2026-11-01')), isFalse);
   });
 

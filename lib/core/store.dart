@@ -68,9 +68,16 @@ class Store {
   Future<void> _writeNow() async {
     final File target = stateFile(dir);
     final File tmp = File('${target.path}.tmp');
-    await dir.create(recursive: true);
-    await tmp.writeAsString(jsonEncode(state.toJson()), flush: true);
-    await tmp.rename(target.path);
+    try {
+      await dir.create(recursive: true);
+      await tmp.writeAsString(jsonEncode(state.toJson()), flush: true);
+      await tmp.rename(target.path);
+    } on FileSystemException {
+      // The data folder can disappear under a write that was already on its
+      // way (the program is closing, or the folder was removed). There is
+      // nothing to save to any more, and that must not crash the program.
+      if (await dir.exists()) rethrow;
+    }
   }
 
   /// Adds one line to the log and keeps the log bounded.

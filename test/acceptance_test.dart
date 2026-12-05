@@ -51,6 +51,8 @@ void main() {
   tearDown(() async {
     await manager.stop();
     await server.stop();
+    // Let any write that was already on its way finish before the folder goes.
+    await Future<void>.delayed(const Duration(milliseconds: 150));
     try {
       await dir.delete(recursive: true);
     } catch (_) {}

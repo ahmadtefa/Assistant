@@ -11,7 +11,6 @@ import 'alert_service.dart';
 import 'conversation.dart';
 import 'sounds.dart';
 import 'permissions.dart';
-import 'shortcuts.dart';
 import 'settings.dart';
 import 'theme.dart';
 import 'views.dart';
@@ -70,8 +69,7 @@ class _ManagerAppState extends State<ManagerApp>
   }
 
   Future<void> _boot() async {
-    await AlertService.setWindowTitle('مدير المروه');
-    await AppShortcuts.ensure('مدير المروه');
+    await AlertService.setWindowTitle('مدير كيان');
     final AppSettings settings = await AppSettings.load();
     final ManagerClient client = ManagerClient(
       deviceId: settings.deviceId,
@@ -180,7 +178,7 @@ class _ManagerAppState extends State<ManagerApp>
     }
     return Scaffold(
       appBar: AppBar(
-        title: const Text('مدير المروه'),
+        title: const Text('مدير كيان'),
         actions: <Widget>[
           if (client.phase == 'online')
             HeaderPill(
@@ -315,7 +313,7 @@ class _ManagerAppState extends State<ManagerApp>
             onTap: () => _openConversation(client, secretary),
           )
         else if (client.phase == 'online')
-          const SecretaryCard(name: 'سكرتاريا المروه', online: false),
+          const SecretaryCard(name: 'سكرتاريا كيان', online: false),
         for (final Device d in rest) ...<Widget>[
           const SizedBox(height: 10),
           SecretaryCard(

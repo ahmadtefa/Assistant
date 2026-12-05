@@ -10,7 +10,6 @@ import '../core/server.dart';
 import '../core/store.dart';
 import 'alert_service.dart';
 import 'permissions.dart';
-import 'shortcuts.dart';
 import 'sounds.dart';
 import 'settings.dart';
 import 'theme.dart';
@@ -80,8 +79,7 @@ class _SecretaryAppState extends State<SecretaryApp>
   Future<void> _boot() async {
     try {
       await AlertService.init();
-      await AlertService.setWindowTitle('سكرتاريا المروه');
-      await AppShortcuts.ensure('سكرتاريا المروه');
+      await AlertService.setWindowTitle('سكرتاريا كيان');
       final Directory base = await AppSettings.dataDir();
       final Directory data =
           Directory('${base.path}${Platform.pathSeparator}secretary');
@@ -166,7 +164,7 @@ class _SecretaryAppState extends State<SecretaryApp>
   Future<void> _askFirstName(AppSettings settings) async {
     if (!mounted) return;
     final TextEditingController c =
-        TextEditingController(text: 'سكرتاريا المروه');
+        TextEditingController(text: 'سكرتاريا كيان');
     c.selection = TextSelection(baseOffset: 0, extentOffset: c.text.length);
     await showDialog<void>(
       context: context,
@@ -190,10 +188,10 @@ class _SecretaryAppState extends State<SecretaryApp>
             onPressed: () {
               final String name = c.text.trim();
               _server!.setSecretaryName(
-                name.isEmpty ? 'سكرتاريا المروه' : name,
+                name.isEmpty ? 'سكرتاريا كيان' : name,
               );
               settings
-                ..name = name.isEmpty ? 'سكرتاريا المروه' : name
+                ..name = name.isEmpty ? 'سكرتاريا كيان' : name
                 ..named = true;
               settings.save();
               Navigator.of(ctx).pop();
@@ -274,7 +272,7 @@ class _SecretaryAppState extends State<SecretaryApp>
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('سكرتاريا المروه'),
+        title: const Text('سكرتاريا كيان'),
         actions: <Widget>[
           if (server.connectedDevices > 0)
             HeaderPill(

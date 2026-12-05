@@ -27,7 +27,7 @@ class DiscoveredServer {
   factory DiscoveredServer.fromJson(Map<String, dynamic> j, String host) =>
       DiscoveredServer(
         id: (j['id'] as String?) ?? '',
-        name: (j['name'] as String?) ?? 'سكرتيرة',
+        name: (j['name'] as String?) ?? 'سكرتاريا',
         host: host,
         port: (j['port'] as num?)?.toInt() ?? Protocol.tcpPort,
         secretaryName: (j['secretary'] as String?) ?? '',

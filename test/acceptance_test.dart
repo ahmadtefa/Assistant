@@ -133,7 +133,7 @@ void main() {
     await waitFor(() => manager.myTasks.single.isDone);
   });
 
-  test('س7 — زائر وموعد على شاشة السكرتيرة', () async {
+  test('س7 — زائر وموعد على شاشة السكرتاريا', () async {
     await server.addVisitor(
       name: 'كريم منير',
       company: 'شركة النيل للتوريدات',
@@ -153,7 +153,7 @@ void main() {
     expect(server.snapshotFor('dev-mahmoud')['visitors'], isEmpty);
   });
 
-  test('س8 — حجب جهاز من شاشة السكرتيرة، وفكّه بعد كده', () async {
+  test('س8 — حجب جهاز من شاشة السكرتاريا، وفكّه بعد كده', () async {
     await server.setDeviceBlocked('dev-mahmoud', true);
     await waitFor(() => manager.phase == 'blocked');
     expect(manager.blocked, isTrue);

@@ -77,7 +77,7 @@ class AlertService {
   static Future<void> _releaseWindow() async {
     try {
       await windowManager.setAlwaysOnTop(false);
-      await windowManager.setTitle('سكرتيرة كيان');
+      await windowManager.setTitle('سكرتاريا كيان');
     } catch (_) {}
   }
 

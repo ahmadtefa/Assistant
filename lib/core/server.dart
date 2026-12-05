@@ -530,7 +530,7 @@ class AssistantServer {
   Future<void> setSecretaryStatus(SecretaryStatus status) async {
     state.status = status;
     state.statusAt = nowIso();
-    store.log('status', state.secretaryName, 'حالتها بقت ${secretaryStatusLabels[status]}');
+    store.log('status', state.secretaryName, 'الحالة بقت ${secretaryStatusLabels[status]}');
     await _changed('status.changed', <String, dynamic>{
       'status': status.name,
       'statusAt': state.statusAt,
@@ -653,7 +653,7 @@ class AssistantServer {
         at: nowIso(),
       );
       if (i >= 0) state.calls[i] = again;
-      store.log('call', manager.name, 'استدعى السكرتيرة تاني');
+      store.log('call', manager.name, 'استدعى السكرتاريا تاني');
       await _changedFor(
           managerId, 'call.placed', <String, dynamic>{'call': again.toJson()});
       return again;
@@ -665,7 +665,7 @@ class AssistantServer {
       at: nowIso(),
     );
     state.calls.add(call);
-    store.log('call', manager.name, 'استدعى السكرتيرة');
+    store.log('call', manager.name, 'استدعى السكرتاريا');
     await _changedFor(
         managerId, 'call.placed', <String, dynamic>{'call': call.toJson()});
     return call;
@@ -681,7 +681,7 @@ class AssistantServer {
     );
     state.calls[i] = updated;
     store.log('call', state.secretaryName,
-        'ردت على ${updated.managerName}: ${callAckLabels[ack]}');
+        'الرد على ${updated.managerName}: ${callAckLabels[ack]}');
     await _changedFor(
         updated.managerId, 'call.acked', <String, dynamic>{'call': updated.toJson()});
   }
@@ -754,7 +754,7 @@ class AssistantServer {
       note: note.trim(),
     );
     state.visitors.add(visitor);
-    store.log('visitor', state.secretaryName, 'سجلت زائر: ${visitor.name}');
+    store.log('visitor', state.secretaryName, 'سجّل زائر: ${visitor.name}');
     await _changedLocal(
         'visitor.changed', <String, dynamic>{'visitor': visitor.toJson()});
     return visitor;

@@ -2,17 +2,21 @@ import 'package:flutter/material.dart';
 
 /// KAYAN look: navy structure, one blue action colour, IBM Plex Sans Arabic.
 abstract final class Brand {
-  static const Color navy = Color(0xFF203B60);
-  static const Color navyDeep = Color(0xFF182D4B);
-  static const Color primary = Color(0xFF1D5CD6);
+  static const Color navy = Color(0xFF1E3A5F);
+  static const Color navyDeep = Color(0xFF16293F);
+  static const Color primary = Color(0xFF1E3A5F);
   static const Color accent = Color(0xFF3B82E0);
-  static const Color background = Color(0xFFF4F4F5);
+  static const Color background = Color(0xFFF5F7FA);
   static const Color soft = Color(0xFFE9F0FD);
-  static const Color amber = Color(0xFFF59E0B);
+  static const Color amber = Color(0xFFE08A00);
+  static const Color amberSoft = Color(0xFFFFF6E8);
+  static const Color amberLine = Color(0xFFF3C77B);
   static const Color green = Color(0xFF1B7F3B);
+  static const Color greenSoft = Color(0xFFE7F4EC);
   static const Color danger = Color(0xFFC62828);
+  static const Color dangerSoft = Color(0xFFFDE8E8);
   static const Color mute = Color(0xFF6B7280);
-  static const Color hair = Color(0xFFEEF1F5);
+  static const Color hair = Color(0xFFE6EAF0);
   static const Color textSecondary = Color(0xFF4B5563);
   static const String family = 'IBMPlexSansArabic';
 }

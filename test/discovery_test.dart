@@ -12,7 +12,7 @@ void main() {
         'app': Protocol.appId,
         'version': Protocol.version,
         'id': 'srv-test',
-        'name': 'السكرتيرة',
+        'name': 'السكرتاريا',
         'port': 47821,
         'secretary': 'منى',
         'status': 'available',

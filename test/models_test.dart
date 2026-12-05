@@ -48,7 +48,7 @@ void main() {
       at: nowIso(),
       kind: 'call',
       actor: 'مهندس أحمد',
-      text: 'استدعى السكرتيرة',
+      text: 'استدعى السكرتاريا',
     ));
 
     final ServerState back = ServerState.fromJson(state.toJson());
@@ -107,7 +107,7 @@ void main() {
       id: 'm2',
       conversationId: pair,
       fromId: 'sec',
-      fromName: 'السكرتيرة',
+      fromName: 'السكرتاريا',
       text: 'ب',
       at: nowIso(),
     ));

@@ -4,17 +4,17 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import '../core/client.dart';
-import '../core/discovery.dart';
 import '../core/format.dart';
 import '../core/models.dart';
 import 'alert_service.dart';
 import 'conversation.dart';
 import 'settings.dart';
 import 'theme.dart';
+import 'views.dart';
 import 'widgets.dart';
 
-/// The manager program. It finds the secretary program by itself on the local
-/// network, and its bell is one press.
+/// The manager program: a list of the devices on the office network, the bell,
+/// the tasks, and his own name.
 class ManagerApp extends StatefulWidget {
   const ManagerApp({super.key});
 
@@ -28,13 +28,16 @@ class _ManagerAppState extends State<ManagerApp> {
   int _tab = 0;
   String? _shownAck;
   final TextEditingController _composer = TextEditingController();
+  final TextEditingController _taskTitle = TextEditingController();
+  final TextEditingController _taskDetails = TextEditingController();
+  DateTime? _taskDue;
+  bool _newTaskOpen = false;
 
   static const List<String> _phrases = <String>[
+    'تعالي',
     'القهوة',
     'الملف',
     'اتصال',
-    'تعالي',
-    'تمام',
   ];
 
   @override
@@ -46,6 +49,8 @@ class _ManagerAppState extends State<ManagerApp> {
   @override
   void dispose() {
     _composer.dispose();
+    _taskTitle.dispose();
+    _taskDetails.dispose();
     _client?.stop();
     super.dispose();
   }
@@ -56,7 +61,7 @@ class _ManagerAppState extends State<ManagerApp> {
     final ManagerClient client = ManagerClient(
       deviceId: settings.deviceId,
       name: settings.name,
-      device: Platform.isWindows ? Platform.localHostname : 'أندرويد',
+      device: Platform.isWindows ? Platform.localHostname : 'Android',
     );
     client.addListener(_onChange);
     if (!mounted) return;
@@ -65,6 +70,53 @@ class _ManagerAppState extends State<ManagerApp> {
       _client = client;
     });
     client.start();
+    if (!settings.named) {
+      WidgetsBinding.instance
+          .addPostFrameCallback((_) => _askFirstName(settings, client));
+    }
+  }
+
+  /// The first time the program opens it asks what this phone or computer is
+  /// called, because the secretariat and the other managers see that name.
+  Future<void> _askFirstName(AppSettings settings, ManagerClient client) async {
+    if (!mounted) return;
+    final TextEditingController c = TextEditingController(text: settings.name);
+    c.selection = TextSelection(baseOffset: 0, extentOffset: c.text.length);
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (BuildContext ctx) => AlertDialog(
+        title: const Text('اسم الجهاز'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            const Text(
+              'الاسم ده هو اللي بيظهر للسكرتاريا وفي قايمة الأجهزة عند المديرين التانيين. تقدر تغيره في أي وقت من تاب «اسمي».',
+              style: TextStyle(fontSize: 13, color: Brand.textSecondary),
+            ),
+            const SizedBox(height: 10),
+            TextField(controller: c, autofocus: true),
+          ],
+        ),
+        actions: <Widget>[
+          FilledButton(
+            onPressed: () {
+              final String name = c.text.trim();
+              final String finalName = name.isEmpty ? settings.name : name;
+              client.setName(finalName);
+              settings
+                ..name = finalName
+                ..named = true;
+              settings.save();
+              Navigator.of(ctx).pop();
+            },
+            child: const Text('حفظ'),
+          ),
+        ],
+      ),
+    );
+    c.dispose();
   }
 
   void _onChange() {
@@ -75,9 +127,7 @@ class _ManagerAppState extends State<ManagerApp> {
       _shownAck = call.id;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
-        _toast(call.ack == CallAck.coming
-            ? 'السكرتيرة ردت: جاية'
-            : 'السكرتيرة ردت: مشغولة');
+        _toast(call.ack == CallAck.coming ? 'الرد: جاي' : 'الرد: مشغول');
       });
     }
   }
@@ -94,280 +144,184 @@ class _ManagerAppState extends State<ManagerApp> {
     if (client == null) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
-    final String secretaryName = client.state?.secretaryName ?? 'السكرتيرة';
     return Scaffold(
       appBar: AppBar(
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            const Text('مدير كيان'),
-            Text(
-              secretaryName,
-              style: const TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w400,
-                color: Color(0xFFCBD8EA),
-              ),
-            ),
-          ],
-        ),
+        title: const Text('مدير كيان'),
         actions: <Widget>[
-          ConnectionPill(
-            label: _phaseLabel(client.phase),
-            color: _phaseColor(client.phase),
-          ),
-          IconButton(
-            tooltip: 'اسمي',
-            onPressed: () => _editName(client),
-            icon: const Icon(Icons.badge_outlined),
-          ),
-          const SizedBox(width: 8),
+          if (client.phase == 'online')
+            HeaderPill(
+              text: 'متوصل بالسكرتاريا',
+              color: Brand.green,
+              bg: Brand.greenSoft,
+            )
+          else
+            HeaderPill(
+              text: 'مش متوصل بالسكرتاريا لسه',
+              color: Brand.danger,
+              bg: Brand.dangerSoft,
+            ),
+          const SizedBox(width: 12),
         ],
       ),
       body: IndexedStack(
         index: _tab,
         children: <Widget>[
           _home(client),
-          _messagesTab(client),
+          _announcements(client),
           _tasks(client),
+          _myName(client),
         ],
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tab,
         onDestinationSelected: (int i) => setState(() => _tab = i),
         destinations: <Widget>[
-          const NavigationDestination(
-            icon: Icon(Icons.notifications_active_outlined),
-            selectedIcon: Icon(Icons.notifications_active),
-            label: 'الجرس',
-          ),
           NavigationDestination(
             icon: Badge(
               isLabelVisible: client.myUnread > 0,
               label: Text('${client.myUnread}'),
               child: const Icon(Icons.chat_bubble_outline),
             ),
+            selectedIcon: const Icon(Icons.chat_bubble),
             label: 'الرسائل',
+          ),
+          NavigationDestination(
+            icon: Badge(
+              isLabelVisible: client.unreadAnnouncements > 0,
+              label: Text('${client.unreadAnnouncements}'),
+              child: const Icon(Icons.campaign_outlined),
+            ),
+            selectedIcon: const Icon(Icons.campaign),
+            label: 'الإعلانات',
           ),
           const NavigationDestination(
             icon: Icon(Icons.checklist_outlined),
             selectedIcon: Icon(Icons.checklist),
             label: 'المهام',
           ),
+          const NavigationDestination(
+            icon: Icon(Icons.person_outline),
+            selectedIcon: Icon(Icons.person),
+            label: 'اسمي',
+          ),
         ],
       ),
     );
-  }
-
-  String _phaseLabel(String phase) {
-    switch (phase) {
-      case 'online':
-        return 'متوصل';
-      case 'connecting':
-        return 'بيتوصل...';
-      case 'blocked':
-        return 'الجهاز موقوف';
-      default:
-        return 'الاتصال مقطوع';
-    }
-  }
-
-  Color _phaseColor(String phase) {
-    switch (phase) {
-      case 'online':
-        return Brand.green;
-      case 'connecting':
-        return Brand.amber;
-      case 'blocked':
-        return Brand.danger;
-      default:
-        return Brand.mute;
-    }
   }
 
   // ------------------------------------------------------------------ home
 
   Widget _home(ManagerClient client) {
     final ServerState? state = client.state;
+    final List<Device> others = client.otherDevices;
+    final Device? secretary = others.cast<Device?>().firstWhere(
+          (Device? d) => d?.isSecretary ?? false,
+          orElse: () => null,
+        );
+    final List<Device> rest =
+        others.where((Device d) => !d.isSecretary).toList();
     final CallRequest? call = client.myOpenCall;
+
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 20),
       children: <Widget>[
         if (client.phase != 'online')
-          SectionCard(
-            child: Row(
-              children: <Widget>[
-                const SizedBox(
-                  width: 22,
-                  height: 22,
-                  child: CircularProgressIndicator(strokeWidth: 2.5),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Text(
-                    client.blocked
-                        ? 'السكرتيرة موقفة الجهاز ده. كلمها تفكّه من شاشتها.'
-                        : 'الاتصال مقطوع. البرنامج بيدور على أي جهاز على '
-                            'الشبكة الداخلية... أول ما يلاقي واحد هيتوصل بيه '
-                            'لوحده.',
-                    style: const TextStyle(fontSize: 14),
-                  ),
-                ),
-              ],
-            ),
+          DisconnectedBanner(
+            title: 'الاتصال مقطوع',
+            subtitle: client.blocked
+                ? 'الجهاز ده موقوف من شاشة السكرتاريا.'
+                : 'بيدور على السكرتاريا على الشبكة الداخلية...',
           ),
-        if (client.phase != 'online') const SizedBox(height: 16),
-        if (state != null)
-          SectionCard(
-            child: Row(
-              children: <Widget>[
-                const Text(
-                  'حالة السكرتيرة',
-                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-                ),
-                const Spacer(),
-                ConnectionPill(
-                  label: secretaryStatusLabels[state.status] ?? '',
-                  color: statusColor(state.status.name),
-                ),
-              ],
-            ),
-          ),
-        if (client.servers.length > 1) ...<Widget>[
-          const SizedBox(height: 16),
-          SectionCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                const Text(
-                  'السكرتيرات اللي على الشبكة',
-                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-                ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: client.servers
-                      .map(
-                        (DiscoveredServer s) => ChoiceChip(
-                          label: Text(s.secretaryName.isEmpty
-                              ? s.name
-                              : s.secretaryName),
-                          selected: client.serverId == s.id,
-                          onSelected: (_) => client.connectTo(s),
-                        ),
-                      )
-                      .toList(),
-                ),
-              ],
-            ),
+        if (secretary != null)
+          SecretaryCard(
+            name: secretary.name,
+            online: client.isOnline(secretary.id),
+            onTap: () => _openConversation(client, secretary),
+          )
+        else if (client.phase == 'online')
+          const SecretaryCard(name: 'سكرتاريا كيان', online: false),
+        for (final Device d in rest) ...<Widget>[
+          const SizedBox(height: 10),
+          SecretaryCard(
+            name: d.name,
+            online: client.isOnline(d.id),
+            onTap: () => _openConversation(client, d),
           ),
         ],
-        const SizedBox(height: 20),
-        _bell(client),
-        const SizedBox(height: 20),
-        if (call != null)
-          SectionCard(
-            child: Column(
-              children: <Widget>[
-                Text(
-                  call.ack == CallAck.none
-                      ? 'تم الاستدعاء، مستني رد السكرتيرة'
-                      : call.ack == CallAck.coming
-                          ? 'السكرتيرة ردت: جاية'
-                          : 'السكرتيرة ردت: مشغولة',
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                    color: call.ack == CallAck.none
-                        ? Brand.navy
-                        : call.ack == CallAck.coming
-                            ? Brand.green
-                            : Brand.amber,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  'الاستدعاء ${fmtWhen(call.at)}',
-                  style: const TextStyle(
-                    fontSize: 12.5,
-                    color: Brand.textSecondary,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        const SizedBox(height: 16),
-        const SectionCard(
+        const SizedBox(height: 12),
+        if (call != null) ...<Widget>[
+          _callCard(call),
+          const SizedBox(height: 12),
+        ],
+        BellCard(
+          enabled: client.online,
+          waitingText: client.online ? null : 'مستني الاتصال بالسكرتاريا',
+          caption: client.online ? 'اضغط مرة واحدة' : 'أول ما الاتصال يرجع',
+          onTap: () {
+            client.placeCall();
+            _toast('تم الاستدعاء، اسمك ظهر على شاشة السكرتاريا');
+          },
+        ),
+        const SizedBox(height: 12),
+        const Padding(
+          padding: EdgeInsets.symmetric(horizontal: 4),
           child: Text(
-            'زرار الجرس بيوصل للسكرتيرة على طول، واسمك بيظهر على شاشتها. '
-            'الشغل كله على الشبكة الداخلية من غير إنترنت.',
+            'زرار الجرس بيوصل للسكرتاريا على طول، واسمك بيظهر على شاشتها.',
             style: TextStyle(fontSize: 13, color: Brand.textSecondary),
           ),
         ),
+        const SizedBox(height: 12),
+        if (state != null) SecretaryStatusCard(status: state.status),
       ],
     );
   }
 
-  Widget _bell(ManagerClient client) {
-    final bool enabled = client.online;
-    return Center(
+  Widget _callCard(CallRequest call) {
+    final bool waiting = call.ack == CallAck.none;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Brand.hair),
+      ),
       child: Column(
         children: <Widget>[
-          GestureDetector(
-            onTap: enabled
-                ? () {
-                    client.placeCall();
-                    _toast('تم الاستدعاء، اسمك ظهر على شاشة السكرتيرة');
-                  }
-                : null,
-            child: Container(
-              width: 230,
-              height: 230,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: LinearGradient(
-                  begin: Alignment.topRight,
-                  end: Alignment.bottomLeft,
-                  colors: enabled
-                      ? const <Color>[Color(0xFFE53935), Color(0xFFB71C1C)]
-                      : const <Color>[Color(0xFF9AA3AF), Color(0xFF6B7280)],
-                ),
-                boxShadow: <BoxShadow>[
-                  BoxShadow(
-                    color: (enabled ? Brand.danger : Brand.mute)
-                        .withValues(alpha: 0.35),
-                    blurRadius: 26,
-                    offset: const Offset(0, 10),
-                  ),
-                ],
-              ),
-              child: const Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: <Widget>[
-                  Icon(
-                    Icons.notifications_active,
-                    size: 86,
-                    color: Colors.white,
-                  ),
-                  SizedBox(height: 6),
-                  Text(
-                    'استدعاء',
-                    style: TextStyle(
-                      fontSize: 26,
-                      fontWeight: FontWeight.w700,
-                      color: Colors.white,
-                    ),
-                  ),
-                ],
-              ),
+          Container(
+            width: 84,
+            height: 84,
+            decoration: const BoxDecoration(
+              shape: BoxShape.circle,
+              color: Brand.navy,
+            ),
+            child: const Icon(
+              Icons.notifications_active,
+              size: 40,
+              color: Colors.white,
             ),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
           Text(
-            enabled ? 'اضغط مرة واحدة' : 'مستني الاتصال',
-            style: const TextStyle(fontSize: 13, color: Brand.textSecondary),
+            waiting
+                ? 'تم الاستدعاء - منتظر الرد'
+                : call.ack == CallAck.coming
+                    ? 'الرد: جاي'
+                    : 'الرد: مشغول',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 17,
+              fontWeight: FontWeight.w700,
+              color: waiting
+                  ? Brand.navy
+                  : call.ack == CallAck.coming
+                      ? Brand.green
+                      : Brand.amber,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'الاستدعاء ${fmtWhen(call.at)}',
+            style: const TextStyle(fontSize: 12, color: Brand.textSecondary),
           ),
         ],
       ),
@@ -376,88 +330,12 @@ class _ManagerAppState extends State<ManagerApp> {
 
   // -------------------------------------------------------------- messages
 
-  Widget _messagesTab(ManagerClient client) {
-    final List<Device> devices = client.otherDevices;
-    return ListView(
-      padding: const EdgeInsets.all(12),
-      children: <Widget>[
-        if (client.phase != 'online') ...<Widget>[
-          const SectionCard(
-            child: Text(
-              'الاتصال مقطوع. البرنامج بيدور على أي جهاز على الشبكة الداخلية، '
-              'وأول ما يلاقي واحد هيتوصل بيه لوحده.',
-              style: TextStyle(fontSize: 13.5, color: Brand.danger),
-            ),
-          ),
-          const SizedBox(height: 10),
-        ],
-        Card(
-          child: ListTile(
-            leading: const CircleAvatar(
-              backgroundColor: Brand.soft,
-              child: Icon(Icons.campaign_outlined, color: Brand.navy),
-            ),
-            title: const Text(
-              'إعلانات عامة',
-              style: TextStyle(fontWeight: FontWeight.w700),
-            ),
-            subtitle: const Text('بتوصل لكل الأجهزة، ومحدش يرد جواها'),
-            trailing: _unreadBadge(client.unreadAnnouncements),
-            onTap: () => _openAnnouncements(client),
-          ),
-        ),
-        const SizedBox(height: 10),
-        if (devices.isEmpty)
-          const EmptyHint(
-            icon: Icons.wifi_tethering,
-            title: 'مفيش أجهزة على الشبكة',
-            hint: 'افتح البرنامج على جهاز تاني على نفس الشبكة الداخلية. '
-                'الأجهزة بتلاقي بعضها لوحدها، من غير أي عنوان أو إعداد.',
-          )
-        else
-          for (final Device d in devices)
-            Card(
-              child: ListTile(
-                leading: CircleAvatar(
-                  backgroundColor: Brand.soft,
-                  child: Icon(
-                    d.isSecretary ? Icons.badge_outlined : Icons.person_outline,
-                    color: Brand.navy,
-                  ),
-                ),
-                title: Text(
-                  d.name,
-                  style: const TextStyle(fontWeight: FontWeight.w700),
-                ),
-                subtitle: Text(
-                  d.isSecretary
-                      ? 'السكرتيرة'
-                      : (client.isOnline(d.id) ? 'متوصل' : 'مش متوصل دلوقتي'),
-                ),
-                trailing: _unreadBadge(client.unreadWith(d.id)),
-                onTap: () => _openConversation(client, d),
-              ),
-            ),
-      ],
-    );
-  }
-
-  Widget _unreadBadge(int count) {
-    if (count <= 0) {
-      return const Icon(Icons.chevron_left, color: Brand.mute);
-    }
-    return Badge(
-      label: Text('$count'),
-      child: const Icon(Icons.chevron_left, color: Brand.mute),
-    );
-  }
-
   void _openConversation(ManagerClient client, Device other) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (BuildContext context) => ConversationScreen(
-          title: other.name,
-          subtitle: other.isSecretary ? 'السكرتيرة' : 'جهاز على الشبكة',
+          title: deviceLabel(other, client.otherDevices),
+          subtitle: other.isSecretary ? 'سكرتاريا' : 'جهاز على الشبكة',
           listenable: client,
           messages: () => client.messagesWith(other.id),
           selfId: client.deviceId,
@@ -468,31 +346,444 @@ class _ManagerAppState extends State<ManagerApp> {
           onAttach: () => _attachTo(client, other.id),
           onOpenFile: (ChatMessage m) => _download(client, m),
           phrases: _phrases,
-          hint: 'اكتب رسالة لـ ${other.name}...',
+          hint: 'اكتب رسالة للسكرتاريا...',
+          composer: _composer,
         ),
       ),
     );
   }
 
-  void _openAnnouncements(ManagerClient client) {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (BuildContext context) => ConversationScreen(
-          title: 'إعلانات عامة',
-          subtitle: 'بتوصل لكل الأجهزة',
-          listenable: client,
-          messages: () => client.announcements,
-          selfId: client.deviceId,
-          online: client.online,
-          showSenderNames: true,
-          onOpen: () => client.markRead(announcementsId),
-          onSend: (String text) => client.announce(text: text),
-          onOpenFile: (ChatMessage m) => _download(client, m),
-          hint: 'اكتب إعلان لكل الأجهزة...',
+  // ---------------------------------------------------------- announcements
+
+  Widget _announcements(ManagerClient client) {
+    final List<ChatMessage> messages = client.announcements;
+    return Column(
+      children: <Widget>[
+        Container(
+          color: Brand.amberSoft,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          child: Row(
+            children: <Widget>[
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: Brand.amber,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: const Icon(
+                  Icons.campaign,
+                  color: Colors.white,
+                  size: 20,
+                ),
+              ),
+              const SizedBox(width: 10),
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      'الإعلانات',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                        color: Brand.amber,
+                      ),
+                    ),
+                    Text(
+                      'الرسالة بتوصل لكل الأجهزة على الشبكة',
+                      style: TextStyle(fontSize: 12, color: Brand.textSecondary),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
+        Expanded(
+          child: messages.isEmpty
+              ? const EmptyHint(
+                  icon: Icons.campaign_outlined,
+                  title: 'مفيش إعلانات',
+                  hint: 'أول إعلان هيوصل لكل الأجهزة.',
+                )
+              : ListView.builder(
+                  reverse: true,
+                  padding: const EdgeInsets.all(12),
+                  itemCount: messages.length,
+                  itemBuilder: (BuildContext c, int i) {
+                    final ChatMessage m = messages[messages.length - 1 - i];
+                    return _announcementCard(client, m);
+                  },
+                ),
+        ),
+        Composer(
+          controller: _composer,
+          hint: 'اكتب إعلان...',
+          amber: true,
+          onSend: () {
+            final String text = _composer.text.trim();
+            if (text.isEmpty) return;
+            _composer.clear();
+            client.announce(text: text);
+          },
+          onAttach: () => _attachAnnouncement(client),
+        ),
+      ],
+    );
+  }
+
+  Widget _announcementCard(ManagerClient client, ChatMessage m) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+      decoration: BoxDecoration(
+        color: Brand.amberSoft,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: Brand.amberLine),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: Text(
+                  m.fromName,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: Brand.amber,
+                  ),
+                ),
+              ),
+              Text(
+                fmtTime(m.at),
+                style: const TextStyle(fontSize: 12, color: Brand.textSecondary),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            m.text,
+            style: const TextStyle(fontSize: 15, color: Brand.navy, height: 1.5),
+          ),
+          if (m.hasFile) ...<Widget>[
+            const SizedBox(height: 8),
+            FileRow(
+              name: m.fileName ?? 'ملف',
+              size: m.fileSize,
+              mime: m.fileMime,
+              onTap: () => _download(client, m),
+            ),
+          ],
+        ],
       ),
     );
   }
+
+  // ----------------------------------------------------------------- tasks
+
+  Widget _tasks(ManagerClient client) {
+    final List<WorkTask> tasks = client.myTasks;
+    return Column(
+      children: <Widget>[
+        Container(
+          color: Colors.white,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          child: const Row(
+            children: <Widget>[
+              Text(
+                'مهامك للسكرتاريا',
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  color: Brand.navy,
+                ),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.all(12),
+            children: <Widget>[
+              for (final WorkTask t in tasks) ...<Widget>[
+                _taskCard(t),
+                const SizedBox(height: 10),
+              ],
+              if (_newTaskOpen) _newTaskCard(client),
+              if (!_newTaskOpen)
+                FilledButton(
+                  onPressed: () => setState(() => _newTaskOpen = true),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: Brand.navy,
+                    minimumSize: const Size(double.infinity, 52),
+                  ),
+                  child: const Text('مهمة جديدة'),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _taskCard(WorkTask t) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Brand.hair),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: Text(
+                  t.title,
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    color: Brand.navy,
+                    decoration:
+                        t.isDone ? TextDecoration.lineThrough : null,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          if (t.details.isNotEmpty) ...<Widget>[
+            const SizedBox(height: 4),
+            Text(
+              t.details,
+              style: const TextStyle(fontSize: 13, color: Brand.textSecondary),
+            ),
+          ],
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: <Widget>[
+              StatusChip(
+                text: t.dueAt == null
+                    ? 'من غير موعد'
+                    : 'الساعة ${fmtTime(t.dueAt)}',
+                color: Brand.textSecondary,
+                bg: const Color(0xFFEDF1F6),
+              ),
+              if (t.isDone)
+                StatusChip(
+                  text: 'خلصت ${fmtWhen(t.doneAt)}',
+                  color: Brand.green,
+                  bg: Brand.greenSoft,
+                )
+              else
+                StatusChip(
+                  text: isOverdue(t.dueAt) ? 'فات موعدها' : 'منتظر',
+                  color: Brand.amber,
+                  bg: Brand.amberSoft,
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _newTaskCard(ManagerClient client) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Brand.hair),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              const Text(
+                'مهمة جديدة',
+                style: TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
+                  color: Brand.navy,
+                ),
+              ),
+              const Spacer(),
+              const Text(
+                'مهمة للسكرتاريا',
+                style: TextStyle(fontSize: 12, color: Brand.textSecondary),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _taskTitle,
+            autofocus: true,
+            decoration: const InputDecoration(hintText: 'المهمة'),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _taskDetails,
+            decoration: const InputDecoration(hintText: 'تفاصيل'),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () async {
+                    final DateTime? d = await showDatePicker(
+                      context: context,
+                      initialDate: _taskDue ?? DateTime.now(),
+                      firstDate: DateTime.now()
+                          .subtract(const Duration(days: 1)),
+                      lastDate: DateTime.now().add(const Duration(days: 730)),
+                    );
+                    if (d == null) return;
+                    setState(() => _taskDue = DateTime(
+                          d.year,
+                          d.month,
+                          d.day,
+                          _taskDue?.hour ?? 10,
+                          _taskDue?.minute ?? 0,
+                        ));
+                  },
+                  icon: const Icon(Icons.calendar_today, size: 18),
+                  label: Text(
+                    _taskDue == null
+                        ? 'الموعد'
+                        : fmtDate(_taskDue!.toIso8601String()),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () async {
+                    final TimeOfDay? t = await showTimePicker(
+                      context: context,
+                      initialTime: _taskDue == null
+                          ? const TimeOfDay(hour: 10, minute: 0)
+                          : TimeOfDay.fromDateTime(_taskDue!),
+                    );
+                    if (t == null) return;
+                    final DateTime base = _taskDue ?? DateTime.now();
+                    setState(() => _taskDue = DateTime(
+                          base.year,
+                          base.month,
+                          base.day,
+                          t.hour,
+                          t.minute,
+                        ));
+                  },
+                  icon: const Icon(Icons.schedule, size: 18),
+                  label: Text(
+                    _taskDue == null
+                        ? 'الساعة'
+                        : fmtTime(_taskDue!.toIso8601String()),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: <Widget>[
+              Expanded(
+                flex: 2,
+                child: FilledButton(
+                  onPressed: () {
+                    if (_taskTitle.text.trim().isEmpty) return;
+                    client.createTask(
+                      title: _taskTitle.text,
+                      details: _taskDetails.text,
+                      dueAt: _taskDue?.toIso8601String(),
+                    );
+                    _taskTitle.clear();
+                    _taskDetails.clear();
+                    setState(() {
+                      _taskDue = null;
+                      _newTaskOpen = false;
+                    });
+                  },
+                  style: FilledButton.styleFrom(backgroundColor: Brand.navy),
+                  child: const Text('حفظ'),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: () => setState(() {
+                    _newTaskOpen = false;
+                    _taskTitle.clear();
+                    _taskDetails.clear();
+                    _taskDue = null;
+                  }),
+                  child: const Text('إلغاء'),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ------------------------------------------------------------------ name
+
+  Widget _myName(ManagerClient client) {
+    final TextEditingController c =
+        TextEditingController(text: _settings?.name ?? client.name);
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: <Widget>[
+        const Text(
+          'اسمك عند السكرتاريا',
+          style: TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.w700,
+            color: Brand.navy,
+          ),
+        ),
+        const SizedBox(height: 6),
+        const Text(
+          'الاسم ده هو اللي بيظهر على شاشة السكرتاريا وفي قايمة الأجهزة.',
+          style: TextStyle(fontSize: 13, color: Brand.textSecondary),
+        ),
+        const SizedBox(height: 14),
+        TextField(
+          controller: c,
+          decoration: const InputDecoration(hintText: 'اسمك'),
+        ),
+        const SizedBox(height: 12),
+        FilledButton(
+          onPressed: () {
+            final String name = c.text.trim();
+            if (name.isEmpty) return;
+            client.setName(name);
+            final AppSettings? s = _settings;
+            if (s != null) {
+              s
+                ..name = name
+                ..named = true;
+              s.save();
+            }
+            _toast('الاسم اتغير');
+          },
+          style: FilledButton.styleFrom(backgroundColor: Brand.navy),
+          child: const Text('حفظ'),
+        ),
+      ],
+    );
+  }
+
+  // ---------------------------------------------------------------- files
 
   Future<void> _attachTo(ManagerClient client, String toId) async {
     if (!client.online) {
@@ -526,6 +817,37 @@ class _ManagerAppState extends State<ManagerApp> {
     );
   }
 
+  Future<void> _attachAnnouncement(ManagerClient client) async {
+    if (!client.online) {
+      _toast('الاتصال مقطوع. جرب تاني أول ما يرجع.');
+      return;
+    }
+    final List<PlatformFile> picked = await FilePicker.pickFiles();
+    if (picked.isEmpty) return;
+    final PlatformFile file = picked.first;
+    final String? path = file.path;
+    if (path == null) return;
+    final String mime = file.extension == null || file.extension!.isEmpty
+        ? 'application/octet-stream'
+        : 'application/${file.extension}';
+    final Map<String, dynamic>? uploaded = await client.uploadFile(
+      path: path,
+      name: file.name,
+      mime: mime,
+    );
+    if (uploaded == null) {
+      _toast('الملف مش اتبعت. اتأكد إن الاتصال شغال وجرب تاني.');
+      return;
+    }
+    await client.announce(
+      text: '',
+      fileId: uploaded['id'] as String?,
+      fileName: uploaded['name'] as String?,
+      fileMime: uploaded['mime'] as String?,
+      fileSize: (uploaded['size'] as num?)?.toInt(),
+    );
+  }
+
   Future<void> _download(ManagerClient client, ChatMessage m) async {
     final String? id = m.fileId;
     if (id == null) return;
@@ -540,253 +862,5 @@ class _ManagerAppState extends State<ManagerApp> {
     _toast(saved == null
         ? 'الملف مش اتنزل. جرب تاني، ولو المشكلة فضلت اتأكد إن الاتصال شغال.'
         : 'الملف اتحفظ في: $saved');
-  }
-
-  // ----------------------------------------------------------------- tasks
-
-  Widget _tasks(ManagerClient client) {
-    final List<WorkTask> tasks = client.myTasks.reversed.toList();
-    return Column(
-      children: <Widget>[
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
-          child: Row(
-            children: <Widget>[
-              const Expanded(
-                child: Text(
-                  'مهامك للسكرتيرة',
-                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
-                ),
-              ),
-              FilledButton.icon(
-                onPressed: () => _addTask(client),
-                icon: const Icon(Icons.add, size: 20),
-                label: const Text('مهمة جديدة'),
-              ),
-            ],
-          ),
-        ),
-        Expanded(
-          child: tasks.isEmpty
-              ? const EmptyHint(
-                  icon: Icons.checklist,
-                  title: 'مفيش مهام',
-                  hint: 'اكتب المهمة وموعدها. السكرتيرة بتعلّمها خلصت لما تخلص.',
-                )
-              : ListView.separated(
-                  padding: const EdgeInsets.all(12),
-                  itemCount: tasks.length,
-                  separatorBuilder: (BuildContext c, int i) =>
-                      const SizedBox(height: 10),
-                  itemBuilder: (BuildContext c, int i) {
-                    final WorkTask t = tasks[i];
-                    final bool overdue = !t.isDone && isOverdue(t.dueAt);
-                    return SectionCard(
-                      child: Row(
-                        children: <Widget>[
-                          Icon(
-                            t.isDone
-                                ? Icons.check_circle
-                                : Icons.radio_button_unchecked,
-                            color: t.isDone ? Brand.green : Brand.mute,
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: <Widget>[
-                                Text(
-                                  t.title,
-                                  style: TextStyle(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w700,
-                                    decoration: t.isDone
-                                        ? TextDecoration.lineThrough
-                                        : null,
-                                  ),
-                                ),
-                                if (t.details.isNotEmpty)
-                                  Text(
-                                    t.details,
-                                    style: const TextStyle(
-                                      fontSize: 13,
-                                      color: Brand.textSecondary,
-                                    ),
-                                  ),
-                                Text(
-                                  t.isDone
-                                      ? 'خلصت ${fmtWhen(t.doneAt)}'
-                                      : t.dueAt == null
-                                          ? 'من غير موعد'
-                                          : fmtDue(t.dueAt),
-                                  style: TextStyle(
-                                    fontSize: 12.5,
-                                    color: t.isDone
-                                        ? Brand.green
-                                        : overdue
-                                            ? Brand.danger
-                                            : Brand.textSecondary,
-                                    fontWeight: overdue
-                                        ? FontWeight.w700
-                                        : FontWeight.w400,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    );
-                  },
-                ),
-        ),
-      ],
-    );
-  }
-
-  Future<void> _addTask(ManagerClient client) async {
-    final TextEditingController title = TextEditingController();
-    final TextEditingController details = TextEditingController();
-    DateTime? due;
-    await showDialog<void>(
-      context: context,
-      builder: (BuildContext ctx) {
-        return StatefulBuilder(
-          builder: (BuildContext ctx, StateSetter setLocal) {
-            return AlertDialog(
-              title: const Text('مهمة للسكرتيرة'),
-              content: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    TextField(
-                      controller: title,
-                      autofocus: true,
-                      decoration: const InputDecoration(labelText: 'المهمة'),
-                    ),
-                    const SizedBox(height: 10),
-                    TextField(
-                      controller: details,
-                      decoration: const InputDecoration(labelText: 'تفاصيل'),
-                    ),
-                    const SizedBox(height: 12),
-                    Row(
-                      children: <Widget>[
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            onPressed: () async {
-                              final DateTime? d = await showDatePicker(
-                                context: ctx,
-                                initialDate:
-                                    due ?? DateTime.now(),
-                                firstDate: DateTime.now()
-                                    .subtract(const Duration(days: 1)),
-                                lastDate: DateTime.now()
-                                    .add(const Duration(days: 730)),
-                              );
-                              if (d == null) return;
-                              setLocal(() => due = DateTime(
-                                    d.year,
-                                    d.month,
-                                    d.day,
-                                    due?.hour ?? 10,
-                                    due?.minute ?? 0,
-                                  ));
-                            },
-                            icon: const Icon(Icons.calendar_today, size: 18),
-                            label: Text(
-                              due == null ? 'الموعد' : fmtDate(due!.toIso8601String()),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            onPressed: () async {
-                              final TimeOfDay? t = await showTimePicker(
-                                context: ctx,
-                                initialTime: due == null
-                                    ? const TimeOfDay(hour: 10, minute: 0)
-                                    : TimeOfDay.fromDateTime(due!),
-                              );
-                              if (t == null) return;
-                              final DateTime base = due ?? DateTime.now();
-                              setLocal(() => due = DateTime(
-                                    base.year,
-                                    base.month,
-                                    base.day,
-                                    t.hour,
-                                    t.minute,
-                                  ));
-                            },
-                            icon: const Icon(Icons.schedule, size: 18),
-                            label: Text(
-                              due == null
-                                  ? 'الساعة'
-                                  : fmtTime(due!.toIso8601String()),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              actions: <Widget>[
-                TextButton(
-                  onPressed: () => Navigator.of(ctx).pop(),
-                  child: const Text('إلغاء'),
-                ),
-                FilledButton(
-                  onPressed: () {
-                    if (title.text.trim().isEmpty) return;
-                    client.createTask(
-                      title: title.text,
-                      details: details.text,
-                      dueAt: due?.toIso8601String(),
-                    );
-                    Navigator.of(ctx).pop();
-                  },
-                  child: const Text('إرسال'),
-                ),
-              ],
-            );
-          },
-        );
-      },
-    );
-    title.dispose();
-    details.dispose();
-  }
-
-  Future<void> _editName(ManagerClient client) async {
-    final TextEditingController c = TextEditingController(text: client.name);
-    await showDialog<void>(
-      context: context,
-      builder: (BuildContext ctx) => AlertDialog(
-        title: const Text('اسمك عند السكرتيرة'),
-        content: TextField(controller: c, autofocus: true),
-        actions: <Widget>[
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('إلغاء'),
-          ),
-          FilledButton(
-            onPressed: () {
-              final String name = c.text.trim();
-              client.setName(name);
-              final AppSettings? s = _settings;
-              if (s != null && name.isNotEmpty) {
-                s.name = name;
-                s.save();
-              }
-              Navigator.of(ctx).pop();
-            },
-            child: const Text('حفظ'),
-          ),
-        ],
-      ),
-    );
-    c.dispose();
   }
 }

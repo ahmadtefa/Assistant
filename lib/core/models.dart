@@ -12,14 +12,14 @@ String newId(String prefix) {
 
 String nowIso() => DateTime.now().toIso8601String();
 
-/// The four states the secretary sets for herself.
+/// The four states the secretariat sets for itself.
 enum SecretaryStatus { available, busy, meeting, away }
 
 const Map<SecretaryStatus, String> secretaryStatusLabels = {
-  SecretaryStatus.available: 'متاحة',
-  SecretaryStatus.busy: 'مشغولة',
+  SecretaryStatus.available: 'متاح',
+  SecretaryStatus.busy: 'مشغول',
   SecretaryStatus.meeting: 'في اجتماع',
-  SecretaryStatus.away: 'غايبة',
+  SecretaryStatus.away: 'غايب',
 };
 
 SecretaryStatus secretaryStatusFromKey(Object? key) {
@@ -224,8 +224,8 @@ enum CallAck { none, coming, busy }
 
 const Map<CallAck, String> callAckLabels = {
   CallAck.none: 'مستني رد',
-  CallAck.coming: 'جاية',
-  CallAck.busy: 'مشغولة',
+  CallAck.coming: 'جاي',
+  CallAck.busy: 'مشغول',
 };
 
 CallAck callAckFromKey(Object? key) {
@@ -560,12 +560,12 @@ class ServerState {
 
   factory ServerState.fresh() => ServerState(
         serverId: newId('srv'),
-        secretaryName: 'السكرتيرة',
+        secretaryName: 'سكرتاريا كيان',
       );
 
   factory ServerState.fromJson(Map<String, dynamic> j) => ServerState(
         serverId: (j['serverId'] as String?) ?? newId('srv'),
-        secretaryName: (j['secretaryName'] as String?) ?? 'السكرتيرة',
+        secretaryName: (j['secretaryName'] as String?) ?? 'سكرتاريا كيان',
         status: secretaryStatusFromKey(j['status']),
         statusAt: (j['statusAt'] as String?) ?? nowIso(),
         devices: _list(j['devices'], Device.fromJson),

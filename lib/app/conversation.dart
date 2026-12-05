@@ -3,14 +3,11 @@ import 'package:flutter/material.dart';
 import '../core/format.dart';
 import '../core/models.dart';
 import 'theme.dart';
+import 'views.dart';
 import 'widgets.dart';
 
-/// One conversation on its own screen.
-///
-/// The same screen is used for a private talk between two devices and for the
-/// general announcements that reach every device. The announcements are the
-/// only place where the sender's name is shown, because there everybody is
-/// talking to everybody.
+/// One conversation on its own screen: the talk between this device and one
+/// other device on the network.
 class ConversationScreen extends StatefulWidget {
   const ConversationScreen({
     super.key,
@@ -24,10 +21,9 @@ class ConversationScreen extends StatefulWidget {
     this.onOpenFile,
     this.onOpen,
     this.online = true,
-    this.readOnly = false,
-    this.showSenderNames = false,
     this.phrases = const <String>[],
     this.hint = 'اكتب رسالة...',
+    this.composer,
   });
 
   final String title;
@@ -40,20 +36,17 @@ class ConversationScreen extends StatefulWidget {
   final Future<void> Function(ChatMessage message)? onOpenFile;
   final VoidCallback? onOpen;
   final bool online;
-
-  /// The announcements take no replies: everybody may post, nobody answers
-  /// inside them.
-  final bool readOnly;
-  final bool showSenderNames;
   final List<String> phrases;
   final String hint;
+  final TextEditingController? composer;
 
   @override
   State<ConversationScreen> createState() => _ConversationScreenState();
 }
 
 class _ConversationScreenState extends State<ConversationScreen> {
-  final TextEditingController _composer = TextEditingController();
+  late final TextEditingController _composer =
+      widget.composer ?? TextEditingController();
 
   @override
   void initState() {
@@ -65,19 +58,17 @@ class _ConversationScreenState extends State<ConversationScreen> {
   @override
   void dispose() {
     widget.listenable.removeListener(_markRead);
-    _composer.dispose();
+    if (widget.composer == null) _composer.dispose();
     super.dispose();
   }
 
-  /// A message that arrives while the conversation is open is seen at once.
-  /// Marking again what is already marked does nothing.
   void _markRead() => widget.onOpen?.call();
 
-  Future<void> _send(String text) async {
-    final String clean = text.trim();
-    if (clean.isEmpty) return;
+  Future<void> _send() async {
+    final String text = _composer.text.trim();
+    if (text.isEmpty) return;
     _composer.clear();
-    await widget.onSend(clean);
+    await widget.onSend(text);
   }
 
   @override
@@ -107,25 +98,16 @@ class _ConversationScreenState extends State<ConversationScreen> {
           return Column(
             children: <Widget>[
               if (!widget.online)
-                Container(
-                  width: double.infinity,
-                  color: Brand.danger.withValues(alpha: 0.12),
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                  child: const Text(
-                    'الاتصال مقطوع. الرسائل بتتحفظ وهتتبعت لوحدها أول ما '
-                    'الاتصال يرجع.',
-                    style: TextStyle(fontSize: 13, color: Brand.danger),
-                  ),
+                const DisconnectedBanner(
+                  title: 'الاتصال مقطوع',
+                  subtitle: 'الرسائل بتتحفظ وهتتبعت لوحدها أول ما الاتصال يرجع.',
                 ),
               Expanded(
                 child: messages.isEmpty
-                    ? EmptyHint(
+                    ? const EmptyHint(
                         icon: Icons.forum_outlined,
                         title: 'مفيش رسائل',
-                        hint: widget.readOnly
-                            ? 'لسه محدش كتب إعلان. أول إعلان هيوصل لكل الأجهزة.'
-                            : 'ابعت أول رسالة.',
+                        hint: 'ابعت أول رسالة.',
                       )
                     : ListView.builder(
                         reverse: true,
@@ -134,105 +116,41 @@ class _ConversationScreenState extends State<ConversationScreen> {
                         itemBuilder: (BuildContext c, int i) {
                           final ChatMessage m =
                               messages[messages.length - 1 - i];
-                          return _bubble(m);
+                          final bool showDay = i == messages.length - 1 ||
+                              fmtDate(messages[messages.length - i - 1].at) !=
+                                  fmtDate(m.at);
+                          return Column(
+                            children: <Widget>[
+                              if (showDay)
+                                DateDivider('النهاردة ${fmtTime(m.at)}'),
+                              Bubble(
+                                message: m,
+                                mine: m.fromId == widget.selfId,
+                                onOpenFile: widget.onOpenFile == null
+                                    ? null
+                                    : () => widget.onOpenFile!(m),
+                              ),
+                            ],
+                          );
                         },
                       ),
               ),
-              if (!widget.readOnly)
-                Container(
-                  color: Colors.white,
-                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      if (widget.phrases.isNotEmpty)
-                        QuickChips(
-                          phrases: widget.phrases,
-                          onTap: (String p) => _composer.text = p,
-                        ),
-                      if (widget.phrases.isNotEmpty) const SizedBox(height: 6),
-                      Row(
-                        children: <Widget>[
-                          if (widget.onAttach != null)
-                            IconButton(
-                              tooltip: 'إرفاق ملف أو صورة',
-                              onPressed: () => widget.onAttach!(),
-                              icon: const Icon(Icons.attach_file),
-                            ),
-                          Expanded(
-                            child: TextField(
-                              controller: _composer,
-                              textInputAction: TextInputAction.send,
-                              onSubmitted: _send,
-                              decoration: InputDecoration(hintText: widget.hint),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          FilledButton(
-                            onPressed: () => _send(_composer.text),
-                            child: const Text('إرسال'),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
+              Composer(
+                controller: _composer,
+                hint: widget.hint,
+                phrases: widget.phrases,
+                onSend: _send,
+                onAttach: widget.onAttach == null
+                    ? null
+                    : () {
+                        widget.onAttach!();
+                      },
+              ),
             ],
           );
         },
       ),
-    );
-  }
-
-  Widget _bubble(ChatMessage m) {
-    final bool mine = m.fromId == widget.selfId;
-    return Align(
-      alignment: mine ? Alignment.centerLeft : Alignment.centerRight,
-      child: Container(
-        margin: const EdgeInsets.symmetric(vertical: 4),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-        constraints: const BoxConstraints(maxWidth: 520),
-        decoration: BoxDecoration(
-          color: mine ? Brand.soft : Colors.white,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: Brand.hair),
-        ),
-        child: Column(
-          crossAxisAlignment:
-              mine ? CrossAxisAlignment.start : CrossAxisAlignment.end,
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            if (widget.showSenderNames && !mine && m.fromName.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 4),
-                child: Text(
-                  m.fromName,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: Brand.navy,
-                  ),
-                ),
-              ),
-            if (m.text.isNotEmpty)
-              Text(m.text, style: const TextStyle(fontSize: 15)),
-            if (m.hasFile) ...<Widget>[
-              const SizedBox(height: 6),
-              AttachmentRow(
-                message: m,
-                onOpen: widget.onOpenFile == null
-                    ? null
-                    : () => widget.onOpenFile!(m),
-              ),
-            ],
-            const SizedBox(height: 4),
-            Text(
-              fmtTime(m.at),
-              style: const TextStyle(fontSize: 11, color: Brand.mute),
-            ),
-          ],
-        ),
-      ),
+      backgroundColor: Brand.background,
     );
   }
 }

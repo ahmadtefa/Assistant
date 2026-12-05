@@ -8,13 +8,14 @@ import '../core/models.dart';
 import '../core/server.dart';
 import '../core/store.dart';
 import 'alert_service.dart';
-import 'conversation.dart';
 import 'settings.dart';
 import 'theme.dart';
+import 'views.dart';
 import 'widgets.dart';
 
-/// The secretary program. It is the hub of the office: managers find it on the
-/// local network and everything passes through it.
+/// The secretary program: it is the one that listens on the office network,
+/// and it holds the conversations, the bell calls, the tasks, the visitors and
+/// the appointments.
 class SecretaryApp extends StatefulWidget {
   const SecretaryApp({super.key});
 
@@ -27,13 +28,11 @@ class _SecretaryAppState extends State<SecretaryApp> {
   AssistantServer? _server;
   bool _ready = false;
   String? _error;
-  String _ip = '';
   int _tab = 0;
-  String? _shownCallId;
   int _visitorsSegment = 0;
+  String? _selectedDevice;
+  String? _shownCallId;
   final TextEditingController _composer = TextEditingController();
-
-  /// Bumped on every change so a conversation that is open redraws itself.
   final ValueNotifier<int> _tick = ValueNotifier<int>(0);
 
   static const List<String> _phrases = <String>[
@@ -42,6 +41,15 @@ class _SecretaryAppState extends State<SecretaryApp> {
     'دقيقة',
     'تمام',
     'الملف جاهز',
+  ];
+
+  static const List<SideEntry> _side = <SideEntry>[
+    SideEntry('الرسائل', Icons.chat_bubble_outline),
+    SideEntry('الإعلانات', Icons.campaign_outlined),
+    SideEntry('المهام', Icons.checklist_outlined),
+    SideEntry('الزوار', Icons.people_outline),
+    SideEntry('السجل', Icons.history),
+    SideEntry('المديرون', Icons.admin_panel_settings_outlined),
   ];
 
   @override
@@ -61,7 +69,7 @@ class _SecretaryAppState extends State<SecretaryApp> {
   Future<void> _boot() async {
     try {
       await AlertService.init();
-      await AlertService.setWindowTitle('سكرتيرة كيان');
+      await AlertService.setWindowTitle('سكرتاريا كيان');
       final Directory base = await AppSettings.dataDir();
       final Directory data =
           Directory('${base.path}${Platform.pathSeparator}secretary');
@@ -74,35 +82,67 @@ class _SecretaryAppState extends State<SecretaryApp> {
       );
       server.onEvent = _onEvent;
       await server.start();
-      final String ip = await _localIp();
       if (!mounted) return;
       setState(() {
         _store = store;
         _server = server;
-        _ip = ip;
         _ready = true;
         _error = server.lastError;
       });
       _checkCall();
+      if (!settings.named) {
+        WidgetsBinding.instance
+            .addPostFrameCallback((_) => _askFirstName(settings));
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() => _error = '$e');
     }
   }
 
-  Future<String> _localIp() async {
-    try {
-      final List<NetworkInterface> list = await NetworkInterface.list(
-        type: InternetAddressType.IPv4,
-        includeLoopback: false,
-      );
-      for (final NetworkInterface ni in list) {
-        for (final InternetAddress a in ni.addresses) {
-          if (!a.isLoopback) return a.address;
-        }
-      }
-    } catch (_) {}
-    return '';
+  /// The first time the program opens it asks what this secretariat is
+  /// called, because managers see that name in their list.
+  Future<void> _askFirstName(AppSettings settings) async {
+    if (!mounted) return;
+    final TextEditingController c =
+        TextEditingController(text: 'سكرتاريا كيان');
+    c.selection = TextSelection(baseOffset: 0, extentOffset: c.text.length);
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (BuildContext ctx) => AlertDialog(
+        title: const Text('اسم الجهاز'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            const Text(
+              'الاسم ده هو اللي المديرين هيشوفوه في قايمة الأجهزة عندهم.',
+              style: TextStyle(fontSize: 13, color: Brand.textSecondary),
+            ),
+            const SizedBox(height: 10),
+            TextField(controller: c, autofocus: true),
+          ],
+        ),
+        actions: <Widget>[
+          FilledButton(
+            onPressed: () {
+              final String name = c.text.trim();
+              _server!.setSecretaryName(
+                name.isEmpty ? 'سكرتاريا كيان' : name,
+              );
+              settings
+                ..name = name.isEmpty ? 'سكرتاريا كيان' : name
+                ..named = true;
+              settings.save();
+              Navigator.of(ctx).pop();
+            },
+            child: const Text('حفظ'),
+          ),
+        ],
+      ),
+    );
+    c.dispose();
   }
 
   void _onEvent(String event, Map<String, dynamic> data) {
@@ -112,7 +152,6 @@ class _SecretaryAppState extends State<SecretaryApp> {
     _tick.value++;
   }
 
-  /// Shows the bell alert once per call, and clears it when it is answered.
   void _checkCall() {
     final ServerState? state = _store?.state;
     if (state == null) return;
@@ -127,15 +166,8 @@ class _SecretaryAppState extends State<SecretaryApp> {
     }
     if (_shownCallId != open.id) {
       _shownCallId = open.id;
-      AlertService.callAlert(
-        managerName: open.managerName,
-        callId: open.id,
-      );
+      AlertService.callAlert(managerName: open.managerName, callId: open.id);
     }
-  }
-
-  Future<void> _ack(CallRequest call, CallAck ack) async {
-    await _server!.ackCall(call.id, ack);
   }
 
   @override
@@ -148,8 +180,8 @@ class _SecretaryAppState extends State<SecretaryApp> {
               : Padding(
                   padding: const EdgeInsets.all(24),
                   child: Text(
-                    'البرنامج مش قادر يبدأ. السبب: $_error. اقفلي البرنامج '
-                    'وافتحيه تاني، ولو الرسالة ظهرت تاني ابعتيها للمهندس زي ما هي.',
+                    'البرنامج مش قادر يبدأ. السبب: $_error. اقفل البرنامج '
+                    'وافتحه تاني، ولو الرسالة ظهرت تاني ابعتها للمهندس زي ما هي.',
                     textAlign: TextAlign.center,
                     style: const TextStyle(fontSize: 16),
                   ),
@@ -157,962 +189,849 @@ class _SecretaryAppState extends State<SecretaryApp> {
         ),
       );
     }
-    final ServerState state = _server!.state;
+    final AssistantServer server = _server!;
+    final ServerState state = server.state;
     final CallRequest? open = state.openCall;
-    final bool wide = MediaQuery.sizeOf(context).width >= 820;
+    final String selfId = server.selfId;
+    final List<Device> others = state.othersOf(selfId);
+
     return Scaffold(
       appBar: AppBar(
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            const Text('سكرتيرة كيان'),
-            Text(
-              'على الشبكة الداخلية، منفذ ${_server!.port}'
-              '${_ip.isEmpty ? '' : '، $_ip'}',
-              style: const TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w400,
-                color: Color(0xFFCBD8EA),
-              ),
-            ),
-          ],
-        ),
+        title: const Text('سكرتاريا كيان'),
         actions: <Widget>[
-          ConnectionPill(
-            label: _server!.connectedDevices > 0
-                ? 'متوصل ${fmtDeviceCount(_server!.connectedDevices)}'
-                : 'الاتصال مقطوع',
-            color: _server!.connectedDevices > 0 ? Brand.green : Brand.danger,
-          ),
+          if (server.connectedDevices > 0)
+            HeaderPill(
+              text: 'متوصل ${fmtDeviceCount(server.connectedDevices)}',
+              color: Brand.green,
+              bg: Brand.greenSoft,
+            )
+          else
+            HeaderPill(
+              text: 'الاتصال مقطوع',
+              color: Brand.danger,
+              bg: Brand.dangerSoft,
+            ),
           const SizedBox(width: 12),
         ],
       ),
       body: Stack(
         children: <Widget>[
-          wide
-              ? Row(
+          Column(
+            children: <Widget>[
+              TopStrip(
+                online: server.connectedDevices > 0,
+                deviceCount: server.connectedDevices,
+                status: state.status,
+                onStatus: (SecretaryStatus s) => server.setSecretaryStatus(s),
+              ),
+              const Divider(height: 1),
+              Expanded(
+                child: Row(
                   children: <Widget>[
-                    NavigationRail(
-                      extended: true,
-                      selectedIndex: _tab,
-                      onDestinationSelected: (int i) =>
-                          setState(() => _tab = i),
-                      labelType: NavigationRailLabelType.none,
-                      destinations: _railDestinations(state),
+                    SideBar(
+                      items: _side,
+                      index: _tab,
+                      onTap: (int i) => setState(() => _tab = i),
                     ),
                     const VerticalDivider(width: 1),
-                    Expanded(child: _body(state)),
+                    Expanded(child: _body(state, selfId, others)),
                   ],
-                )
-              : _body(state),
+                ),
+              ),
+            ],
+          ),
           if (open != null)
             Positioned.fill(
-              child: _CallOverlay(
-                call: open,
-                onAck: (CallAck ack) => _ack(open, ack),
+              child: CallOverlay(
+                name: open.managerName,
+                onComing: () => server.ackCall(open.id, CallAck.coming),
               ),
             ),
         ],
       ),
-      bottomNavigationBar: wide
-          ? null
-          : NavigationBar(
-              selectedIndex: _tab,
-              onDestinationSelected: (int i) => setState(() => _tab = i),
-              destinations: <Widget>[
-                NavigationDestination(
-                  icon: Badge(
-                    isLabelVisible: state.unreadFor(_server!.selfId) > 0,
-                    label: Text('${state.unreadFor(_server!.selfId)}'),
-                    child: const Icon(Icons.chat_bubble_outline),
-                  ),
-                  label: 'الرسائل',
-                ),
-                const NavigationDestination(
-                  icon: Icon(Icons.checklist_outlined),
-                  label: 'المهام',
-                ),
-                const NavigationDestination(
-                  icon: Icon(Icons.people_outline),
-                  label: 'الزوار',
-                ),
-                const NavigationDestination(
-                  icon: Icon(Icons.history),
-                  label: 'السجل',
-                ),
-                const NavigationDestination(
-                  icon: Icon(Icons.admin_panel_settings_outlined),
-                  label: 'المديرون',
-                ),
-              ],
-            ),
     );
   }
 
-  List<NavigationRailDestination> _railDestinations(ServerState state) {
-    final int unread = state.unreadFor(_server!.selfId);
-    return <NavigationRailDestination>[
-      NavigationRailDestination(
-        icon: Badge(
-          isLabelVisible: unread > 0,
-          label: Text('$unread'),
-          child: const Icon(Icons.chat_bubble_outline),
-        ),
-        selectedIcon: const Icon(Icons.chat_bubble),
-        label: const Text('الرسائل'),
-      ),
-      const NavigationRailDestination(
-        icon: Icon(Icons.checklist_outlined),
-        selectedIcon: Icon(Icons.checklist),
-        label: Text('المهام'),
-      ),
-      const NavigationRailDestination(
-        icon: Icon(Icons.people_outline),
-        selectedIcon: Icon(Icons.people),
-        label: Text('الزوار والمواعيد'),
-      ),
-      const NavigationRailDestination(
-        icon: Icon(Icons.history),
-        label: Text('السجل'),
-      ),
-      const NavigationRailDestination(
-        icon: Icon(Icons.admin_panel_settings_outlined),
-        label: Text('المديرون'),
-      ),
-    ];
-  }
-
-  Widget _body(ServerState state) {
+  Widget _body(ServerState state, String selfId, List<Device> others) {
     switch (_tab) {
-      case 0:
-        return _messagesTab(state);
       case 1:
-        return _tasksTab(state);
+        return _announcements(state, selfId);
       case 2:
-        return _visitorsTab(state);
+        return _tasks(state);
       case 3:
-        return _logTab(state);
+        return _visitors(state);
+      case 4:
+        return _log(state);
+      case 5:
+        return _devices(state, selfId);
       default:
-        return _managersTab(state);
+        return _messages(state, selfId, others);
     }
   }
 
   // -------------------------------------------------------------- messages
 
-  Widget _messagesTab(ServerState state) {
-    final String selfId = _server!.selfId;
-    final List<Device> devices = state.othersOf(selfId);
-    return ListView(
-      padding: const EdgeInsets.all(12),
+  Widget _messages(ServerState state, String selfId, List<Device> others) {
+    if (others.isEmpty) {
+      return const EmptyHint(
+        icon: Icons.wifi_tethering,
+        title: 'لسه مفيش مدير متوصل',
+        hint: 'افتح برنامج المدير على جهاز تاني على نفس الشبكة الداخلية. '
+            'هيلاقي البرنامج ده لوحده، من غير أي عنوان أو إعداد.',
+      );
+    }
+    final String selectedId = others.any((Device d) => d.id == _selectedDevice)
+        ? _selectedDevice!
+        : others.first.id;
+    final Device selected = state.deviceById(selectedId) ?? others.first;
+    final String conversationId = conversationIdFor(selfId, selected.id);
+    final List<ChatMessage> thread = state.messagesIn(conversationId);
+    final List<CallRequest> calls =
+        state.calls.where((CallRequest c) => c.managerId == selected.id).toList();
+
+    return Row(
       children: <Widget>[
-        Card(
-          child: ListTile(
-            leading: const CircleAvatar(
-              backgroundColor: Brand.soft,
-              child: Icon(Icons.campaign_outlined, color: Brand.navy),
-            ),
-            title: const Text(
-              'إعلانات عامة',
-              style: TextStyle(fontWeight: FontWeight.w700),
-            ),
-            subtitle: const Text('بتوصل لكل الأجهزة، ومحدش يرد جواها'),
-            trailing: _unreadBadge(state.unreadIn(selfId, announcementsId)),
-            onTap: () => _openAnnouncements(),
-          ),
-        ),
-        const SizedBox(height: 10),
-        if (devices.isEmpty)
-          const EmptyHint(
-            icon: Icons.wifi_tethering,
-            title: 'لسه مفيش أجهزة على الشبكة',
-            hint: 'افتح البرنامج على جهاز تاني على نفس الشبكة الداخلية. '
-                'الأجهزة بتلاقي بعضها لوحدها، من غير أي عنوان أو إعداد.',
-          )
-        else
-          for (final Device d in devices)
-            Card(
-              child: ListTile(
-                leading: CircleAvatar(
-                  backgroundColor: Brand.soft,
-                  child: Icon(
-                    d.isSecretary ? Icons.badge_outlined : Icons.person_outline,
-                    color: Brand.navy,
+        SizedBox(
+          width: 250,
+          child: Container(
+            color: Colors.white,
+            child: Column(
+              children: <Widget>[
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 12,
+                  ),
+                  alignment: Alignment.centerRight,
+                  child: const Text(
+                    'المديرون',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      color: Brand.textSecondary,
+                    ),
                   ),
                 ),
-                title: Text(
-                  d.name,
-                  style: const TextStyle(fontWeight: FontWeight.w700),
+                const Divider(height: 1),
+                Expanded(
+                  child: ListView(
+                    children: <Widget>[
+                      for (final Device d in others)
+                        DeviceTile(
+                          name: deviceLabel(d, others),
+                          subtitle: _server!.onlineIds.contains(d.id)
+                              ? 'متوصل'
+                              : (d.lastSeen == null
+                                  ? 'مش متوصل دلوقتي'
+                                  : 'آخر ظهور ${fmtWhen(d.lastSeen)}'),
+                          online: _server!.onlineIds.contains(d.id),
+                          unread:
+                              state.unreadIn(selfId, conversationIdFor(selfId, d.id)),
+                          selected: d.id == selectedId,
+                          letter: deviceNameIsShared(d, others) ? 'م' : null,
+                          onTap: () {
+                            setState(() => _selectedDevice = d.id);
+                            _server!
+                                .markRead(selfId, conversationIdFor(selfId, d.id));
+                          },
+                        ),
+                    ],
+                  ),
                 ),
-                subtitle: Text(
-                  d.isSecretary
-                      ? 'السكرتيرة'
-                      : (_server!.onlineIds.contains(d.id)
-                          ? 'متوصل'
-                          : 'مش متوصل دلوقتي'),
-                ),
-                trailing: _unreadBadge(
-                  state.unreadIn(selfId, conversationIdFor(selfId, d.id)),
-                ),
-                onTap: () => _openConversation(d),
-              ),
+              ],
             ),
+          ),
+        ),
+        const VerticalDivider(width: 1),
+        Expanded(
+          child: Column(
+            children: <Widget>[
+              Container(
+                color: Colors.white,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                child: Row(
+                  children: <Widget>[
+                    Text(
+                      selected.name,
+                      style: const TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
+                        color: Brand.navy,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    if (_server!.onlineIds.contains(selected.id))
+                      StatusChip(text: 'متوصل', color: Brand.green),
+                  ],
+                ),
+              ),
+              const Divider(height: 1),
+              Expanded(
+                child: thread.isEmpty
+                    ? const EmptyHint(
+                        icon: Icons.forum_outlined,
+                        title: 'مفيش رسائل',
+                        hint: 'ابعت رسالة، أو استخدم عبارة جاهزة من تحت.',
+                      )
+                    : AnimatedBuilder(
+                        animation: _tick,
+                        builder: (BuildContext c, Widget? _) {
+                          final List<ChatMessage> list =
+                              state.messagesIn(conversationId);
+                          return ListView(
+                            reverse: true,
+                            padding: const EdgeInsets.all(12),
+                            children: _threadItems(
+                              list,
+                              calls,
+                              selected,
+                              selfId,
+                            ),
+                          );
+                        },
+                      ),
+              ),
+              Composer(
+                controller: _composer,
+                hint: 'رد على ${selected.name}',
+                phrases: _phrases,
+                onSend: () {
+                  final String text = _composer.text.trim();
+                  if (text.isEmpty) return;
+                  _composer.clear();
+                  _server!.sendMessageFromSecretary(selected.id, text: text);
+                },
+                onAttach: () => _attachAsSecretary(selected.id),
+              ),
+            ],
+          ),
+        ),
       ],
     );
   }
 
-  Widget _unreadBadge(int count) {
-    if (count <= 0) {
-      return const Icon(Icons.chevron_left, color: Brand.mute);
-    }
-    return Badge(
-      label: Text('$count'),
-      child: const Icon(Icons.chevron_left, color: Brand.mute),
-    );
-  }
-
-  void _openConversation(Device other) {
-    final String selfId = _server!.selfId;
-    final String conversationId = conversationIdFor(selfId, other.id);
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (BuildContext context) => ConversationScreen(
-          title: other.name,
-          subtitle: other.isSecretary ? 'السكرتيرة' : 'جهاز على الشبكة',
-          listenable: _tick,
-          messages: () => _store!.state.messagesIn(conversationId),
-          selfId: selfId,
-          onOpen: () => _server!.markRead(selfId, conversationId),
-          onSend: (String text) =>
-              _server!.sendMessageFromSecretary(other.id, text: text),
-          onAttach: () => _attachAsSecretary(other.id),
-          onOpenFile: (ChatMessage m) => _openStoredFile(m),
-          phrases: _phrases,
-          hint: 'اكتب رسالة لـ ${other.name}...',
+  /// The thread, newest last, with a day line before each day and a line for
+  /// every bell call.
+  List<Widget> _threadItems(
+    List<ChatMessage> messages,
+    List<CallRequest> calls,
+    Device selected,
+    String selfId,
+  ) {
+    final List<Widget> out = <Widget>[];
+    String? lastDay;
+    for (final ChatMessage m in messages) {
+      final String day = fmtDate(m.at);
+      if (day != lastDay) {
+        lastDay = day;
+        out.add(DateDivider('النهاردة ${fmtTime(m.at)}'));
+      }
+      out.add(
+        Bubble(
+          message: m,
+          mine: m.fromId == selfId,
+          onOpenFile: () => _openStoredFile(m),
         ),
-      ),
-    );
-  }
-
-  void _openAnnouncements() {
-    final String selfId = _server!.selfId;
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (BuildContext context) => ConversationScreen(
-          title: 'إعلانات عامة',
-          subtitle: 'بتوصل لكل الأجهزة',
-          listenable: _tick,
-          messages: () => _store!.state.messagesIn(announcementsId),
-          selfId: selfId,
-          showSenderNames: true,
-          onOpen: () => _server!.markRead(selfId, announcementsId),
-          onSend: (String text) => _server!.announceFromSecretary(text: text),
-          onOpenFile: (ChatMessage m) => _openStoredFile(m),
-          hint: 'اكتب إعلان لكل الأجهزة...',
-        ),
-      ),
-    );
-  }
-
-  Future<void> _openStoredFile(ChatMessage m) async {
-    final String? id = m.fileId;
-    if (id == null) return;
-    final File f = _store!.fileFor(id);
-    if (!await f.exists()) return;
-    if (Platform.isWindows) {
-      await Process.run('cmd', <String>['/c', 'start', '', f.path]);
-    } else if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('الملف اتحفظ في: ${f.path}')),
       );
     }
-  }
-
-  Future<void> _attachAsSecretary(String managerId) async {
-    final List<PlatformFile> picked = await FilePicker.pickFiles();
-    if (picked.isEmpty) return;
-    final PlatformFile file = picked.first;
-    List<int> bytes;
-    try {
-      bytes = await file.readAsBytes();
-    } catch (_) {
-      return;
-    }
-    final String id = newId('f');
-    await _store!.writeFile(id, bytes);
-    final String mime = file.extension == null || file.extension!.isEmpty
-        ? 'application/octet-stream'
-        : 'application/${file.extension}';
-    await _server!.sendMessageFromSecretary(
-      managerId,
-      text: '',
-      fileId: id,
-      fileName: file.name,
-      fileMime: mime,
-      fileSize: bytes.length,
-    );
-  }
-
-  // ----------------------------------------------------------------- tasks
-
-  Widget _tasksTab(ServerState state) {
-    final List<WorkTask> tasks = state.tasks.reversed.toList();
-    if (tasks.isEmpty) {
-      return const EmptyHint(
-        icon: Icons.checklist,
-        title: 'مفيش مهام',
-        hint: 'المدير بيبعت المهمة من برنامجه، وبتظهر هنا بموعدها.',
+    for (final CallRequest c in calls) {
+      out.add(
+        BellLine(
+          name: selected.name,
+          answer: c.ack == CallAck.coming
+              ? 'جاي'
+              : c.ack == CallAck.busy
+                  ? 'مشغول'
+                  : null,
+        ),
       );
     }
-    return ListView.separated(
-      padding: const EdgeInsets.all(12),
-      itemCount: tasks.length,
-      separatorBuilder: (BuildContext c, int i) => const SizedBox(height: 10),
-      itemBuilder: (BuildContext c, int i) {
-        final WorkTask t = tasks[i];
-        final bool overdue = !t.isDone && isOverdue(t.dueAt);
-        return SectionCard(
+    return out.reversed.toList();
+  }
+
+  // ---------------------------------------------------------- announcements
+
+  Widget _announcements(ServerState state, String selfId) {
+    final List<ChatMessage> messages = state.messagesIn(announcementsId);
+    return Column(
+      children: <Widget>[
+        Container(
+          color: Brand.amberSoft,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
           child: Row(
             children: <Widget>[
-              Checkbox(
-                value: t.isDone,
-                onChanged: (bool? v) =>
-                    _server!.setTaskDone(t.id, v ?? false),
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: Brand.amber,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child:
+                    const Icon(Icons.campaign, color: Colors.white, size: 20),
               ),
-              Expanded(
+              const SizedBox(width: 10),
+              const Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
                     Text(
-                      t.title,
+                      'الإعلانات',
                       style: TextStyle(
-                        fontSize: 16,
+                        fontSize: 18,
                         fontWeight: FontWeight.w700,
-                        decoration:
-                            t.isDone ? TextDecoration.lineThrough : null,
+                        color: Brand.amber,
                       ),
                     ),
-                    if (t.details.isNotEmpty)
-                      Text(
-                        t.details,
-                        style: const TextStyle(
-                          fontSize: 13,
-                          color: Brand.textSecondary,
-                        ),
-                      ),
-                    const SizedBox(height: 4),
-                    Wrap(
-                      spacing: 10,
-                      runSpacing: 4,
-                      children: <Widget>[
-                        Text(
-                          t.managerName,
-                          style: const TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w700,
-                            color: Brand.navy,
-                          ),
-                        ),
-                        Text(
-                          t.dueAt == null ? 'من غير موعد' : fmtDue(t.dueAt),
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            color: overdue ? Brand.danger : Brand.textSecondary,
-                            fontWeight:
-                                overdue ? FontWeight.w700 : FontWeight.w400,
-                          ),
-                        ),
-                        if (t.isDone)
-                          Text(
-                            'خلصت ${fmtWhen(t.doneAt)}',
-                            style: const TextStyle(
-                              fontSize: 12.5,
-                              color: Brand.green,
-                            ),
-                          ),
-                      ],
+                    Text(
+                      'الرسالة بتوصل لكل الأجهزة على الشبكة',
+                      style: TextStyle(fontSize: 12, color: Brand.textSecondary),
                     ),
                   ],
                 ),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
-  // ------------------------------------------------------ visitors & dates
-
-  Widget _visitorsTab(ServerState state) {
-    return Column(
-      children: <Widget>[
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
-          child: Row(
-            children: <Widget>[
-              Expanded(
-                child: SegmentedButton<int>(
-                  segments: const <ButtonSegment<int>>[
-                    ButtonSegment<int>(value: 0, label: Text('الزوار')),
-                    ButtonSegment<int>(value: 1, label: Text('المواعيد')),
-                  ],
-                  selected: <int>{_visitorsSegment},
-                  onSelectionChanged: (Set<int> s) =>
-                      setState(() => _visitorsSegment = s.first),
-                ),
-              ),
-              const SizedBox(width: 8),
-              IconButton.filled(
-                tooltip: _visitorsSegment == 0 ? 'زائر جديد' : 'موعد جديد',
-                onPressed: _visitorsSegment == 0
-                    ? _addVisitorDialog
-                    : _addAppointmentDialog,
-                icon: const Icon(Icons.add),
               ),
             ],
           ),
         ),
         Expanded(
-          child: _visitorsSegment == 0
-              ? _visitorsList(state)
-              : _appointmentsList(state),
+          child: messages.isEmpty
+              ? const EmptyHint(
+                  icon: Icons.campaign_outlined,
+                  title: 'مفيش إعلانات',
+                  hint: 'أول إعلان هيوصل لكل الأجهزة.',
+                )
+              : ListView.builder(
+                  reverse: true,
+                  padding: const EdgeInsets.all(12),
+                  itemCount: messages.length,
+                  itemBuilder: (BuildContext c, int i) {
+                    final ChatMessage m = messages[messages.length - 1 - i];
+                    return Container(
+                      margin: const EdgeInsets.only(bottom: 10),
+                      padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+                      decoration: BoxDecoration(
+                        color: Brand.amberSoft,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: Brand.amberLine),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Row(
+                            children: <Widget>[
+                              Expanded(
+                                child: Text(
+                                  m.fromName,
+                                  style: const TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w700,
+                                    color: Brand.amber,
+                                  ),
+                                ),
+                              ),
+                              Text(
+                                fmtTime(m.at),
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: Brand.textSecondary,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            m.text,
+                            style: const TextStyle(
+                              fontSize: 15,
+                              color: Brand.navy,
+                              height: 1.5,
+                            ),
+                          ),
+                          if (m.hasFile) ...<Widget>[
+                            const SizedBox(height: 8),
+                            FileRow(
+                              name: m.fileName ?? 'ملف',
+                              size: m.fileSize,
+                              mime: m.fileMime,
+                              onTap: () => _openStoredFile(m),
+                            ),
+                          ],
+                        ],
+                      ),
+                    );
+                  },
+                ),
+        ),
+        Composer(
+          controller: _composer,
+          hint: 'اكتب إعلان...',
+          amber: true,
+          onSend: () {
+            final String text = _composer.text.trim();
+            if (text.isEmpty) return;
+            _composer.clear();
+            _server!.announceFromSecretary(text: text);
+          },
+          onAttach: _attachAnnouncement,
         ),
       ],
     );
   }
 
-  Widget _visitorsList(ServerState state) {
-    final List<Visitor> visitors = state.visitors.reversed.toList();
-    if (visitors.isEmpty) {
-      return const EmptyHint(
-        icon: Icons.badge_outlined,
-        title: 'مفيش زوار',
-        hint: 'سجلي الزائر لما يوصل، وحددي المدير اللي جاي له.',
-      );
-    }
-    return ListView.separated(
-      padding: const EdgeInsets.all(12),
-      itemCount: visitors.length,
-      separatorBuilder: (BuildContext c, int i) => const SizedBox(height: 10),
-      itemBuilder: (BuildContext c, int i) {
-        final Visitor v = visitors[i];
-        return SectionCard(
-          child: Row(
+  // ----------------------------------------------------------------- tasks
+
+  Widget _tasks(ServerState state) {
+    return Column(
+      children: <Widget>[
+        Container(
+          color: Colors.white,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          child: const Row(
             children: <Widget>[
-              CircleAvatar(
-                backgroundColor: Brand.soft,
+              Text(
+                'المهام',
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  color: Brand.navy,
+                ),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: state.tasks.isEmpty
+              ? const EmptyHint(
+                  icon: Icons.checklist,
+                  title: 'مفيش مهام',
+                  hint: 'المدير بيبعت المهمة من برنامجه، وبتظهر هنا بموعدها.',
+                )
+              : ListView(
+                  padding: const EdgeInsets.all(12),
+                  children: <Widget>[
+                    for (final WorkTask t in state.tasks.reversed)
+                      Container(
+                        margin: const EdgeInsets.only(bottom: 10),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 14,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: Brand.hair),
+                        ),
+                        child: Row(
+                          children: <Widget>[
+                            IconButton(
+                              onPressed: () =>
+                                  _server!.setTaskDone(t.id, !t.isDone),
+                              icon: Icon(
+                                t.isDone
+                                    ? Icons.check_circle
+                                    : Icons.radio_button_unchecked,
+                                color: t.isDone ? Brand.green : Brand.mute,
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: <Widget>[
+                                  Text(
+                                    t.title,
+                                    style: TextStyle(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w700,
+                                      color: Brand.navy,
+                                      decoration: t.isDone
+                                          ? TextDecoration.lineThrough
+                                          : null,
+                                    ),
+                                  ),
+                                  if (t.details.isNotEmpty)
+                                    Text(
+                                      t.details,
+                                      style: const TextStyle(
+                                        fontSize: 13,
+                                        color: Brand.textSecondary,
+                                      ),
+                                    ),
+                                  const SizedBox(height: 6),
+                                  Wrap(
+                                    spacing: 8,
+                                    children: <Widget>[
+                                      StatusChip(
+                                        text: t.managerName,
+                                        color: Brand.navy,
+                                        bg: Brand.soft,
+                                      ),
+                                      StatusChip(
+                                        text: t.dueAt == null
+                                            ? 'من غير موعد'
+                                            : fmtDue(t.dueAt),
+                                        color: isOverdue(t.dueAt) && !t.isDone
+                                            ? Brand.danger
+                                            : Brand.textSecondary,
+                                        bg: const Color(0xFFEDF1F6),
+                                      ),
+                                      if (t.isDone)
+                                        StatusChip(
+                                          text: 'خلصت ${fmtWhen(t.doneAt)}',
+                                          color: Brand.green,
+                                          bg: Brand.greenSoft,
+                                        ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+        ),
+      ],
+    );
+  }
+
+  // ------------------------------------------------------ visitors & dates
+
+  Widget _visitors(ServerState state) {
+    final bool visitors = _visitorsSegment == 0;
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: <Widget>[
+        Row(
+          children: <Widget>[
+            Expanded(
+              child: Align(
+                alignment: Alignment.centerRight,
                 child: Text(
-                  v.name.isEmpty ? '؟' : v.name.substring(0, 1),
+                  'الزوار والمواعيد',
                   style: const TextStyle(
-                    color: Brand.navy,
+                    fontSize: 20,
                     fontWeight: FontWeight.w700,
+                    color: Brand.navy,
                   ),
                 ),
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text(
-                      v.name,
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    Text(
-                      <String>[
-                        if (v.company.isNotEmpty) v.company,
-                        if (v.purpose.isNotEmpty) v.purpose,
-                        if (v.hostManagerName != null)
-                          'جاي لـ ${v.hostManagerName}',
-                        fmtTime(v.at),
-                      ].join(' - '),
-                      style: const TextStyle(
-                        fontSize: 12.5,
-                        color: Brand.textSecondary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              DropdownButtonHideUnderline(
-                child: DropdownButton<VisitorStatus>(
-                  value: v.status,
-                  onChanged: (VisitorStatus? s) {
-                    if (s != null) _server!.setVisitorStatus(v.id, s);
-                  },
-                  items: VisitorStatus.values
-                      .map(
-                        (VisitorStatus s) => DropdownMenuItem<VisitorStatus>(
-                          value: s,
-                          child: Text(
-                            visitorStatusLabels[s] ?? '',
-                            style: const TextStyle(fontSize: 13),
-                          ),
-                        ),
-                      )
-                      .toList(),
-                ),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _appointmentsList(ServerState state) {
-    final List<Appointment> items = state.appointments.toList()
-      ..sort((Appointment a, Appointment b) => a.at.compareTo(b.at));
-    if (items.isEmpty) {
-      return const EmptyHint(
-        icon: Icons.event_outlined,
-        title: 'مفيش مواعيد',
-        hint: 'سجّلي المواعيد عشان تعرفي شكل اليوم.',
-      );
-    }
-    return ListView.separated(
-      padding: const EdgeInsets.all(12),
-      itemCount: items.length,
-      separatorBuilder: (BuildContext c, int i) => const SizedBox(height: 10),
-      itemBuilder: (BuildContext c, int i) {
-        final Appointment a = items[i];
-        final bool today = isToday(a.at);
-        return SectionCard(
-          child: Row(
-            children: <Widget>[
-              Checkbox(
-                value: a.done,
-                onChanged: (bool? v) =>
-                    _server!.setAppointmentDone(a.id, v ?? false),
-              ),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text(
-                      a.title,
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                        decoration:
-                            a.done ? TextDecoration.lineThrough : null,
-                      ),
-                    ),
-                    Text(
-                      <String>[
-                        if (a.withWhom.isNotEmpty) a.withWhom,
-                        if (a.managerName != null) a.managerName!,
-                        '${fmtDate(a.at)} - ${fmtTime(a.at)}',
-                        'المدة ${fmtDuration(a.minutes)}',
-                      ].join(' - '),
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        color: today ? Brand.primary : Brand.textSecondary,
-                        fontWeight: today ? FontWeight.w700 : FontWeight.w400,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
-  Future<void> _addVisitorDialog() async {
-    final TextEditingController name = TextEditingController();
-    final TextEditingController phone = TextEditingController();
-    final TextEditingController company = TextEditingController();
-    final TextEditingController purpose = TextEditingController();
-    String? hostId;
-    final ServerState state = _server!.state;
-    await showDialog<void>(
-      context: context,
-      builder: (BuildContext ctx) {
-        return StatefulBuilder(
-          builder: (BuildContext ctx, StateSetter setLocal) {
-            return AlertDialog(
-              title: const Text('زائر جديد'),
-              content: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    TextField(
-                      controller: name,
-                      decoration: const InputDecoration(labelText: 'الاسم'),
-                    ),
-                    const SizedBox(height: 10),
-                    TextField(
-                      controller: phone,
-                      keyboardType: TextInputType.phone,
-                      decoration: const InputDecoration(labelText: 'التليفون'),
-                    ),
-                    const SizedBox(height: 10),
-                    TextField(
-                      controller: company,
-                      decoration: const InputDecoration(labelText: 'الشركة'),
-                    ),
-                    const SizedBox(height: 10),
-                    TextField(
-                      controller: purpose,
-                      decoration: const InputDecoration(labelText: 'الغرض'),
-                    ),
-                    const SizedBox(height: 14),
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: Text(
-                        'جاي لمين؟',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w700,
-                          color: Brand.navy.withValues(alpha: 0.9),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Wrap(
-                      spacing: 8,
-                      children: state.devices
-                          .where((Device d) => !d.isSecretary)
-                          .map(
-                            (Device m) => ChoiceChip(
-                              label: Text(m.name),
-                              selected: hostId == m.id,
-                              onSelected: (_) =>
-                                  setLocal(() => hostId = m.id),
-                            ),
-                          )
-                          .toList(),
-                    ),
-                  ],
-                ),
-              ),
-              actions: <Widget>[
-                TextButton(
-                  onPressed: () => Navigator.of(ctx).pop(),
-                  child: const Text('إلغاء'),
-                ),
-                FilledButton(
-                  onPressed: () async {
-                    if (name.text.trim().isEmpty) return;
-                    final Device? host =
-                        hostId == null ? null : state.deviceById(hostId!);
-                    await _server!.addVisitor(
-                      name: name.text,
-                      phone: phone.text,
-                      company: company.text,
-                      purpose: purpose.text,
-                      hostManagerId: hostId,
-                      hostManagerName: host?.name,
-                    );
-                    if (ctx.mounted) Navigator.of(ctx).pop();
-                  },
-                  child: const Text('حفظ'),
-                ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: <Widget>[
+            FilledButton.icon(
+              onPressed: visitors ? _addVisitorDialog : _addAppointmentDialog,
+              icon: const Icon(Icons.add, size: 20),
+              label: Text(visitors ? 'زائر جديد' : 'موعد جديد'),
+              style: FilledButton.styleFrom(backgroundColor: Brand.navy),
+            ),
+            const SizedBox(width: 10),
+            OutlinedButton(
+              onPressed: visitors ? _addAppointmentDialog : _addVisitorDialog,
+              child: Text(visitors ? 'موعد جديد' : 'زائر جديد'),
+            ),
+            const Spacer(),
+            SegmentedButton<int>(
+              segments: const <ButtonSegment<int>>[
+                ButtonSegment<int>(value: 0, label: Text('الزوار')),
+                ButtonSegment<int>(value: 1, label: Text('المواعيد')),
               ],
-            );
-          },
-        );
-      },
-    );
-    name.dispose();
-    phone.dispose();
-    company.dispose();
-    purpose.dispose();
-  }
-
-  Future<void> _addAppointmentDialog() async {
-    final TextEditingController title = TextEditingController();
-    final TextEditingController withWhom = TextEditingController();
-    final TextEditingController notes = TextEditingController();
-    DateTime when = DateTime.now().add(const Duration(hours: 1));
-    int minutes = 30;
-    await showDialog<void>(
-      context: context,
-      builder: (BuildContext ctx) {
-        return StatefulBuilder(
-          builder: (BuildContext ctx, StateSetter setLocal) {
-            return AlertDialog(
-              title: const Text('موعد جديد'),
-              content: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    TextField(
-                      controller: title,
-                      decoration:
-                          const InputDecoration(labelText: 'الموعد'),
-                    ),
-                    const SizedBox(height: 10),
-                    TextField(
-                      controller: withWhom,
-                      decoration:
-                          const InputDecoration(labelText: 'مع مين'),
-                    ),
-                    const SizedBox(height: 10),
-                    TextField(
-                      controller: notes,
-                      decoration:
-                          const InputDecoration(labelText: 'ملاحظات'),
-                    ),
-                    const SizedBox(height: 12),
-                    Row(
-                      children: <Widget>[
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            onPressed: () async {
-                              final DateTime? d = await showDatePicker(
-                                context: ctx,
-                                initialDate: when,
-                                firstDate: DateTime.now()
-                                    .subtract(const Duration(days: 1)),
-                                lastDate: DateTime.now()
-                                    .add(const Duration(days: 730)),
-                              );
-                              if (d == null) return;
-                              setLocal(() => when = DateTime(
-                                    d.year,
-                                    d.month,
-                                    d.day,
-                                    when.hour,
-                                    when.minute,
-                                  ));
-                            },
-                            icon: const Icon(Icons.calendar_today, size: 18),
-                            label: Text(fmtDate(when.toIso8601String())),
-                          ),
+              selected: <int>{_visitorsSegment},
+              onSelectionChanged: (Set<int> s) =>
+                  setState(() => _visitorsSegment = s.first),
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        if (visitors) ...<Widget>[
+          SectionTitle('الزوار'),
+          state.visitors.isEmpty
+              ? const EmptyHint(
+                  icon: Icons.people_outline,
+                  title: 'مفيش زوار',
+                  hint: 'سجّل الزائر لما يوصل، وحدد المدير اللي جاي له.',
+                )
+              : SimpleTable(
+                  columns: const <TableColumn>[
+                    TableColumn('الاسم', 3),
+                    TableColumn('التليفون', 3),
+                    TableColumn('الشركة', 3),
+                    TableColumn('جاي لمين؟', 2),
+                    TableColumn('الحالة', 2),
+                  ],
+                  rows: <List<Widget>>[
+                    for (final Visitor v in state.visitors.reversed)
+                      <Widget>[
+                        Text(v.name, style: const TextStyle(fontSize: 13.5)),
+                        Text(
+                          v.phone.isEmpty ? '—' : v.phone,
+                          style: const TextStyle(fontSize: 13),
                         ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            onPressed: () async {
-                              final TimeOfDay? t = await showTimePicker(
-                                context: ctx,
-                                initialTime: TimeOfDay.fromDateTime(when),
-                              );
-                              if (t == null) return;
-                              setLocal(() => when = DateTime(
-                                    when.year,
-                                    when.month,
-                                    when.day,
-                                    t.hour,
-                                    t.minute,
-                                  ));
-                            },
-                            icon: const Icon(Icons.schedule, size: 18),
-                            label: Text(
-                              fmtTime(when.toIso8601String()),
-                            ),
+                        Text(
+                          v.company.isEmpty ? '—' : v.company,
+                          style: const TextStyle(fontSize: 13),
+                        ),
+                        Text(
+                          v.hostManagerName ?? '—',
+                          style: const TextStyle(fontSize: 13),
+                        ),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: StatusChip(
+                            text: visitorStatusLabels[v.status] ?? '',
+                            color: v.status == VisitorStatus.waiting
+                                ? Brand.amber
+                                : v.status == VisitorStatus.inside
+                                    ? Brand.accent
+                                    : Brand.mute,
+                            bg: v.status == VisitorStatus.waiting
+                                ? Brand.amberSoft
+                                : v.status == VisitorStatus.inside
+                                    ? Brand.soft
+                                    : const Color(0xFFEDF1F6),
                           ),
                         ),
                       ],
-                    ),
-                    const SizedBox(height: 10),
-                    Row(
-                      children: <Widget>[
-                        const Text('المدة'),
-                        const SizedBox(width: 8),
-                        DropdownButton<int>(
-                          value: minutes,
-                          items: const <int>[15, 30, 45, 60, 90]
-                              .map(
-                                (int m) => DropdownMenuItem<int>(
-                                  value: m,
-                                  child: Text(fmtDuration(m)),
-                                ),
-                              )
-                              .toList(),
-                          onChanged: (int? v) =>
-                              setLocal(() => minutes = v ?? 30),
-                        ),
-                      ],
-                    ),
                   ],
                 ),
-              ),
-              actions: <Widget>[
-                TextButton(
-                  onPressed: () => Navigator.of(ctx).pop(),
-                  child: const Text('إلغاء'),
+        ] else ...<Widget>[
+          SectionTitle('المواعيد'),
+          state.appointments.isEmpty
+              ? const EmptyHint(
+                  icon: Icons.event_outlined,
+                  title: 'مفيش مواعيد',
+                  hint: 'سجّل المواعيد عشان تعرف شكل اليوم.',
+                )
+              : SimpleTable(
+                  columns: const <TableColumn>[
+                    TableColumn('الموعد', 4),
+                    TableColumn('مع مين', 3),
+                    TableColumn('المدة', 2),
+                    TableColumn('ملاحظات', 3),
+                  ],
+                  rows: <List<Widget>>[
+                    for (final Appointment a in state.appointments.reversed)
+                      <Widget>[
+                        Text(
+                          '${fmtDate(a.at)} ${fmtTime(a.at)}',
+                          style: const TextStyle(fontSize: 13),
+                        ),
+                        Text(
+                          a.managerName ?? a.withWhom,
+                          style: const TextStyle(fontSize: 13),
+                        ),
+                        Text(
+                          fmtDuration(a.minutes),
+                          style: const TextStyle(fontSize: 13),
+                        ),
+                        Text(
+                          a.notes.isEmpty ? '—' : a.notes,
+                          style: const TextStyle(fontSize: 13),
+                        ),
+                      ],
+                  ],
                 ),
-                FilledButton(
-                  onPressed: () async {
-                    if (title.text.trim().isEmpty) return;
-                    await _server!.addAppointment(
-                      title: title.text,
-                      withWhom: withWhom.text,
-                      at: when.toIso8601String(),
-                      minutes: minutes,
-                      notes: notes.text,
-                    );
-                    if (ctx.mounted) Navigator.of(ctx).pop();
-                  },
-                  child: const Text('حفظ'),
-                ),
-              ],
-            );
-          },
-        );
-      },
+        ],
+      ],
     );
-    title.dispose();
-    withWhom.dispose();
-    notes.dispose();
   }
 
   // ------------------------------------------------------------------- log
 
-  Widget _logTab(ServerState state) {
-    final List<LogEntry> entries = state.log.reversed.toList();
-    if (entries.isEmpty) {
-      return const EmptyHint(
-        icon: Icons.history,
-        title: 'السجل فاضي',
-        hint: 'كل رسالة واستدعاء ومهمة بتتسجل هنا لوحدها.',
-      );
-    }
-    return ListView.separated(
-      padding: const EdgeInsets.all(12),
-      itemCount: entries.length,
-      separatorBuilder: (BuildContext c, int i) => const Divider(height: 1),
-      itemBuilder: (BuildContext c, int i) {
-        final LogEntry e = entries[i];
-        return ListTile(
-          dense: true,
-          leading: Icon(_logIcon(e.kind), color: Brand.navy),
-          title: Text(e.text, style: const TextStyle(fontSize: 14)),
-          subtitle: Text(
-            '${e.actor} - ${fmtWhen(e.at)}',
-            style: const TextStyle(fontSize: 12, color: Brand.mute),
-          ),
-        );
-      },
-    );
-  }
-
-  IconData _logIcon(String kind) {
-    switch (kind) {
-      case 'call':
-        return Icons.notifications_active_outlined;
-      case 'message':
-        return Icons.chat_bubble_outline;
-      case 'task':
-        return Icons.checklist;
-      case 'visitor':
-        return Icons.badge_outlined;
-      case 'appointment':
-        return Icons.event_outlined;
-      case 'status':
-        return Icons.circle_outlined;
-      default:
-        return Icons.info_outline;
-    }
-  }
-
-  // -------------------------------------------------------------- managers
-
-  Widget _managersTab(ServerState state) {
-    return ListView(
-      padding: const EdgeInsets.all(12),
+  Widget _log(ServerState state) {
+    return Column(
       children: <Widget>[
-        SectionCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+        Container(
+          color: Colors.white,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          child: const Row(
             children: <Widget>[
-              const Text(
-                'اسم السكرتيرة',
-                style: TextStyle(fontWeight: FontWeight.w700),
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: <Widget>[
-                  Expanded(
-                    child: TextFormField(
-                      initialValue: state.secretaryName,
-                      onFieldSubmitted: (String v) =>
-                          _server!.setSecretaryName(v),
-                      decoration: const InputDecoration(
-                        hintText: 'الاسم اللي المديرين هيشوفوه',
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  FilledButton(
-                    onPressed: () => _editSecretaryName(state.secretaryName),
-                    child: const Text('غيّري'),
-                  ),
-                ],
+              Text(
+                'السجل',
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  color: Brand.navy,
+                ),
               ),
             ],
           ),
         ),
-        const SizedBox(height: 12),
-        if (state.devices.isEmpty)
-          const SectionCard(
-            child: Text(
-              'مفيش أجهزة متوصلة لسه. أول ما برنامج تاني يفتح على نفس الشبكة هيظهر هنا.',
-            ),
-          )
-        else
-          ...state.devices.map(
-            (Device m) => Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: SectionCard(
-                child: Row(
-                  children: <Widget>[
-                    CircleAvatar(
-                      backgroundColor:
-                          m.blocked ? Brand.hair : Brand.soft,
-                      child: Icon(
-                        m.blocked ? Icons.block : Icons.person,
-                        color: m.blocked ? Brand.mute : Brand.navy,
+        Expanded(
+          child: state.log.isEmpty
+              ? const EmptyHint(
+                  icon: Icons.history,
+                  title: 'السجل فاضي',
+                  hint: 'كل رسالة واستدعاء ومهمة بتتسجل هنا لوحدها.',
+                )
+              : ListView.separated(
+                  padding: const EdgeInsets.all(12),
+                  itemCount: state.log.length,
+                  separatorBuilder: (BuildContext c, int i) =>
+                      const SizedBox(height: 6),
+                  itemBuilder: (BuildContext c, int i) {
+                    final LogEntry e = state.log[state.log.length - 1 - i];
+                    return Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 12,
                       ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: Brand.hair),
+                      ),
+                      child: Row(
                         children: <Widget>[
-                          Text(
-                            m.name,
-                            style: const TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w700,
+                          Expanded(
+                            child: Text(
+                              '${e.actor} — ${e.text}',
+                              style: const TextStyle(fontSize: 13.5),
                             ),
                           ),
                           Text(
-                            m.lastSeen == null
-                                ? m.device
-                                : '${m.device}، آخر ظهور ${fmtWhen(m.lastSeen)}',
+                            fmtWhen(e.at),
                             style: const TextStyle(
                               fontSize: 12,
-                              color: Brand.textSecondary,
+                              color: Brand.mute,
                             ),
                           ),
                         ],
                       ),
-                    ),
-                    TextButton(
-                      onPressed: () => _renameDevice(m),
-                      child: const Text('تغيير الاسم'),
-                    ),
-                    Switch(
-                      value: !m.blocked,
-                      onChanged: (bool allowed) =>
-                          _server!.setDeviceBlocked(m.id, !allowed),
-                    ),
-                  ],
+                    );
+                  },
                 ),
-              ),
-            ),
-          ),
+        ),
       ],
     );
+  }
+
+  // -------------------------------------------------------------- devices
+
+  Widget _devices(ServerState state, String selfId) {
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: <Widget>[
+        SectionTitle('المديرون'),
+        for (final Device d in state.devices.where((Device d) => !d.isSecretary))
+          Container(
+            margin: const EdgeInsets.only(bottom: 10),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: Brand.hair),
+            ),
+            child: Row(
+              children: <Widget>[
+                CircleAvatar(
+                  backgroundColor: d.blocked ? Brand.hair : Brand.soft,
+                  child: Icon(
+                    d.blocked ? Icons.block : Icons.person,
+                    color: d.blocked ? Brand.mute : Brand.navy,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        d.name,
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                          color: Brand.navy,
+                        ),
+                      ),
+                      Text(
+                        _server!.onlineIds.contains(d.id)
+                            ? 'متوصل دلوقتي'
+                            : (d.lastSeen == null
+                                ? 'مش متوصل'
+                                : 'آخر ظهور ${fmtWhen(d.lastSeen)}'),
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: Brand.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                TextButton(
+                  onPressed: () => _renameDevice(d),
+                  child: const Text('تغيير الاسم'),
+                ),
+                Switch(
+                  value: !d.blocked,
+                  onChanged: (bool allowed) =>
+                      _server!.setDeviceBlocked(d.id, !allowed),
+                ),
+              ],
+            ),
+          ),
+        const SizedBox(height: 10),
+        SectionTitle('اسم السكرتاريا'),
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: Brand.hair),
+          ),
+          child: Row(
+            children: <Widget>[
+              Expanded(
+                child: TextFormField(
+                  initialValue: state.secretaryName,
+                  onFieldSubmitted: (String v) => _server!.setSecretaryName(v),
+                  decoration: const InputDecoration(
+                    hintText: 'الاسم اللي المديرين هيشوفوه',
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              FilledButton(
+                onPressed: () => _editSecretaryName(state.secretaryName),
+                style: FilledButton.styleFrom(backgroundColor: Brand.navy),
+                child: const Text('غيّر'),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  // --------------------------------------------------------------- dialogs
+
+  Future<void> _renameDevice(Device d) async {
+    final TextEditingController c = TextEditingController(text: d.name);
+    await showDialog<void>(
+      context: context,
+      builder: (BuildContext ctx) => AlertDialog(
+        title: const Text('اسم المدير'),
+        content: TextField(controller: c, autofocus: true),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            onPressed: () {
+              _server!.renameDevice(d.id, c.text);
+              Navigator.of(ctx).pop();
+            },
+            child: const Text('حفظ'),
+          ),
+        ],
+      ),
+    );
+    c.dispose();
   }
 
   Future<void> _editSecretaryName(String current) async {
@@ -1120,7 +1039,7 @@ class _SecretaryAppState extends State<SecretaryApp> {
     await showDialog<void>(
       context: context,
       builder: (BuildContext ctx) => AlertDialog(
-        title: const Text('اسم السكرتيرة'),
+        title: const Text('اسم السكرتاريا'),
         content: TextField(controller: c, autofocus: true),
         actions: <Widget>[
           TextButton(
@@ -1140,110 +1059,365 @@ class _SecretaryAppState extends State<SecretaryApp> {
     c.dispose();
   }
 
-  Future<void> _renameDevice(Device m) async {
-    final TextEditingController c = TextEditingController(text: m.name);
+  Future<void> _addVisitorDialog() async {
+    final TextEditingController name = TextEditingController();
+    final TextEditingController phone = TextEditingController();
+    final TextEditingController company = TextEditingController();
+    final TextEditingController purpose = TextEditingController();
+    String? hostId;
     await showDialog<void>(
       context: context,
-      builder: (BuildContext ctx) => AlertDialog(
-        title: const Text('اسم المدير'),
-        content: TextField(controller: c, autofocus: true),
-        actions: <Widget>[
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('إلغاء'),
+      builder: (BuildContext ctx) => StatefulBuilder(
+        builder: (BuildContext ctx, StateSetter setLocal) => AlertDialog(
+          title: const Text('زائر جديد'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                TextField(
+                  controller: name,
+                  autofocus: true,
+                  decoration: const InputDecoration(labelText: 'الاسم'),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: phone,
+                  decoration: const InputDecoration(labelText: 'التليفون'),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: company,
+                  decoration: const InputDecoration(labelText: 'الشركة'),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: purpose,
+                  decoration: const InputDecoration(labelText: 'الغرض'),
+                ),
+                const SizedBox(height: 12),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: Text(
+                    'جاي لمين؟',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      color: Brand.navy.withValues(alpha: 0.9),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 8,
+                  children: _server!.state.devices
+                      .where((Device d) => !d.isSecretary)
+                      .map(
+                        (Device d) => ChoiceChip(
+                          label: Text(d.name),
+                          selected: hostId == d.id,
+                          onSelected: (_) => setLocal(() => hostId = d.id),
+                        ),
+                      )
+                      .toList(),
+                ),
+              ],
+            ),
           ),
-          FilledButton(
-            onPressed: () {
-              _server!.renameDevice(m.id, c.text);
-              Navigator.of(ctx).pop();
-            },
-            child: const Text('حفظ'),
-          ),
-        ],
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('إلغاء'),
+            ),
+            FilledButton(
+              onPressed: () async {
+                if (name.text.trim().isEmpty) return;
+                final Device? host =
+                    hostId == null ? null : _server!.state.deviceById(hostId!);
+                await _server!.addVisitor(
+                  name: name.text,
+                  phone: phone.text,
+                  company: company.text,
+                  purpose: purpose.text,
+                  hostManagerId: hostId,
+                  hostManagerName: host?.name,
+                );
+                if (ctx.mounted) Navigator.of(ctx).pop();
+              },
+              child: const Text('حفظ'),
+            ),
+          ],
+        ),
       ),
     );
-    c.dispose();
+    name.dispose();
+    phone.dispose();
+    company.dispose();
+    purpose.dispose();
+  }
+
+  Future<void> _addAppointmentDialog() async {
+    final TextEditingController title = TextEditingController();
+    final TextEditingController withWhom = TextEditingController();
+    final TextEditingController notes = TextEditingController();
+    DateTime when = DateTime.now().add(const Duration(hours: 1));
+    int minutes = 30;
+    await showDialog<void>(
+      context: context,
+      builder: (BuildContext ctx) => StatefulBuilder(
+        builder: (BuildContext ctx, StateSetter setLocal) => AlertDialog(
+          title: const Text('موعد جديد'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                TextField(
+                  controller: title,
+                  autofocus: true,
+                  decoration: const InputDecoration(labelText: 'الموعد'),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: withWhom,
+                  decoration: const InputDecoration(labelText: 'مع مين'),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: notes,
+                  decoration: const InputDecoration(labelText: 'ملاحظات'),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () async {
+                          final DateTime? d = await showDatePicker(
+                            context: ctx,
+                            initialDate: when,
+                            firstDate: DateTime.now()
+                                .subtract(const Duration(days: 1)),
+                            lastDate: DateTime.now()
+                                .add(const Duration(days: 730)),
+                          );
+                          if (d == null) return;
+                          setLocal(() => when = DateTime(
+                                d.year,
+                                d.month,
+                                d.day,
+                                when.hour,
+                                when.minute,
+                              ));
+                        },
+                        icon: const Icon(Icons.calendar_today, size: 18),
+                        label: Text(fmtDate(when.toIso8601String())),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () async {
+                          final TimeOfDay? t = await showTimePicker(
+                            context: ctx,
+                            initialTime: TimeOfDay.fromDateTime(when),
+                          );
+                          if (t == null) return;
+                          setLocal(() => when = DateTime(
+                                when.year,
+                                when.month,
+                                when.day,
+                                t.hour,
+                                t.minute,
+                              ));
+                        },
+                        icon: const Icon(Icons.schedule, size: 18),
+                        label: Text(fmtTime(when.toIso8601String())),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: <Widget>[
+                    const Text('المدة'),
+                    const SizedBox(width: 8),
+                    DropdownButton<int>(
+                      value: minutes,
+                      items: const <int>[15, 30, 45, 60, 90]
+                          .map(
+                            (int m) => DropdownMenuItem<int>(
+                              value: m,
+                              child: Text(fmtDuration(m)),
+                            ),
+                          )
+                          .toList(),
+                      onChanged: (int? v) => setLocal(() => minutes = v ?? 30),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('إلغاء'),
+            ),
+            FilledButton(
+              onPressed: () async {
+                if (title.text.trim().isEmpty) return;
+                await _server!.addAppointment(
+                  title: title.text,
+                  withWhom: withWhom.text,
+                  at: when.toIso8601String(),
+                  minutes: minutes,
+                  notes: notes.text,
+                );
+                if (ctx.mounted) Navigator.of(ctx).pop();
+              },
+              child: const Text('حفظ'),
+            ),
+          ],
+        ),
+      ),
+    );
+    title.dispose();
+    withWhom.dispose();
+    notes.dispose();
+  }
+
+  // ----------------------------------------------------------------- files
+
+  Future<void> _openStoredFile(ChatMessage m) async {
+    final String? id = m.fileId;
+    if (id == null) return;
+    final File f = _store!.fileFor(id);
+    if (!await f.exists()) return;
+    if (Platform.isWindows) {
+      await Process.run('cmd', <String>['/c', 'start', '', f.path]);
+    } else if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('الملف اتحفظ في: ${f.path}')),
+      );
+    }
+  }
+
+  Future<void> _attachAsSecretary(String deviceId) async {
+    final List<PlatformFile> picked = await FilePicker.pickFiles();
+    if (picked.isEmpty) return;
+    final PlatformFile file = picked.first;
+    List<int> bytes;
+    try {
+      bytes = await file.readAsBytes();
+    } catch (_) {
+      return;
+    }
+    final String id = newId('f');
+    await _store!.writeFile(id, bytes);
+    final String mime = file.extension == null || file.extension!.isEmpty
+        ? 'application/octet-stream'
+        : 'application/${file.extension}';
+    await _server!.sendMessageFromSecretary(
+      deviceId,
+      text: '',
+      fileId: id,
+      fileName: file.name,
+      fileMime: mime,
+      fileSize: bytes.length,
+    );
+  }
+
+  Future<void> _attachAnnouncement() async {
+    final List<PlatformFile> picked = await FilePicker.pickFiles();
+    if (picked.isEmpty) return;
+    final PlatformFile file = picked.first;
+    List<int> bytes;
+    try {
+      bytes = await file.readAsBytes();
+    } catch (_) {
+      return;
+    }
+    final String id = newId('f');
+    await _store!.writeFile(id, bytes);
+    final String mime = file.extension == null || file.extension!.isEmpty
+        ? 'application/octet-stream'
+        : 'application/${file.extension}';
+    await _server!.announceFromSecretary(
+      text: '',
+      fileId: id,
+      fileName: file.name,
+      fileMime: mime,
+      fileSize: bytes.length,
+    );
   }
 }
 
-/// The bell alert that covers the secretary's screen until she answers.
-class _CallOverlay extends StatelessWidget {
-  const _CallOverlay({required this.call, required this.onAck});
+/// The red screen that covers the secretary's window until the call is
+/// answered.
+class CallOverlay extends StatelessWidget {
+  const CallOverlay({super.key, required this.name, required this.onComing});
 
-  final CallRequest call;
-  final void Function(CallAck) onAck;
+  final String name;
+  final VoidCallback onComing;
 
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: Brand.navyDeep.withValues(alpha: 0.97),
+      color: const Color(0xFFC21F1F),
       child: Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
-              const Icon(
-                Icons.notifications_active,
-                size: 96,
-                color: Color(0xFFFBBF24),
+              Container(
+                width: 110,
+                height: 110,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Colors.white.withValues(alpha: 0.22),
+                ),
+                child: const Icon(
+                  Icons.notifications_active,
+                  size: 58,
+                  color: Colors.white,
+                ),
               ),
-              const SizedBox(height: 18),
+              const SizedBox(height: 22),
               const Text(
                 'استدعاء من',
-                style: TextStyle(fontSize: 22, color: Colors.white70),
+                style: TextStyle(fontSize: 24, color: Colors.white),
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 8),
               Text(
-                call.managerName,
+                name,
                 textAlign: TextAlign.center,
                 style: const TextStyle(
-                  fontSize: 46,
+                  fontSize: 54,
                   fontWeight: FontWeight.w700,
                   color: Colors.white,
                 ),
               ),
-              const SizedBox(height: 6),
-              Text(
-                fmtTime(call.at),
-                style: const TextStyle(fontSize: 18, color: Colors.white70),
+              const SizedBox(height: 30),
+              SizedBox(
+                width: 320,
+                height: 92,
+                child: FilledButton(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: Colors.white,
+                    foregroundColor: const Color(0xFFC21F1F),
+                    textStyle: const TextStyle(
+                      fontFamily: Brand.family,
+                      fontSize: 30,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  onPressed: onComing,
+                  child: const Text('جاية'),
+                ),
               ),
-              const SizedBox(height: 28),
-              Wrap(
-                spacing: 14,
-                runSpacing: 12,
-                alignment: WrapAlignment.center,
-                children: <Widget>[
-                  FilledButton.icon(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: Brand.green,
-                      minimumSize: const Size(200, 64),
-                      textStyle: const TextStyle(
-                        fontFamily: Brand.family,
-                        fontSize: 22,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    onPressed: () => onAck(CallAck.coming),
-                    icon: const Icon(Icons.directions_run, size: 26),
-                    label: const Text('جاية'),
-                  ),
-                  OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: Colors.white,
-                      side: const BorderSide(color: Colors.white54),
-                      minimumSize: const Size(180, 64),
-                      textStyle: const TextStyle(
-                        fontFamily: Brand.family,
-                        fontSize: 18,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    onPressed: () => onAck(CallAck.busy),
-                    icon: const Icon(Icons.do_not_disturb_on_outlined, size: 22),
-                    label: const Text('مشغولة'),
-                  ),
-                ],
+              const SizedBox(height: 22),
+              const Text(
+                'الشاشة دي بتظهر فوق أي برنامج مفتوح، ومعاها صوت',
+                style: TextStyle(fontSize: 14, color: Colors.white70),
               ),
             ],
           ),

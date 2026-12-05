@@ -7,10 +7,18 @@ import '../core/models.dart';
 
 /// What one installation remembers about itself: who it is on the network.
 class AppSettings {
-  AppSettings({required this.deviceId, required this.name});
+  AppSettings({
+    required this.deviceId,
+    required this.name,
+    this.named = false,
+  });
 
   String deviceId;
   String name;
+
+  /// Whether the owner already chose this device's name. Until they do, the
+  /// secretary program asks for it once.
+  bool named;
 
   static Future<Directory> dataDir() async {
     final Directory base = await getApplicationDocumentsDirectory();
@@ -23,12 +31,14 @@ class AppSettings {
   static File _file(Directory dir) =>
       File('${dir.path}${Platform.pathSeparator}settings.json');
 
+  /// The name a device starts with: the machine's own name, so two devices on
+  /// the same network are told apart from the first second.
   static String defaultName() {
-    if (Platform.isWindows) {
-      final String host = Platform.localHostname;
-      if (host.isNotEmpty) return 'مدير - $host';
-    }
-    return 'مدير';
+    try {
+      final String host = Platform.localHostname.trim();
+      if (host.isNotEmpty && host.toLowerCase() != 'localhost') return host;
+    } catch (_) {}
+    return Platform.isWindows ? 'جهاز المكتب' : 'جهاز الأندرويد';
   }
 
   static Future<AppSettings> load() async {
@@ -45,6 +55,7 @@ class AppSettings {
             return AppSettings(
               deviceId: id,
               name: name.isEmpty ? defaultName() : name,
+              named: (j['named'] as bool?) ?? false,
             );
           }
         }
@@ -60,7 +71,11 @@ class AppSettings {
     final Directory dir = await dataDir();
     final File f = _file(dir);
     await f.writeAsString(
-      jsonEncode(<String, dynamic>{'deviceId': deviceId, 'name': name}),
+      jsonEncode(<String, dynamic>{
+        'deviceId': deviceId,
+        'name': name,
+        'named': named,
+      }),
       flush: true,
     );
   }

@@ -31,6 +31,34 @@ class AssistantServer {
   bool get running => _http != null;
   int get connectedManagers => _socketManager.length;
 
+  /// What one manager may see: his own conversation and his own tasks only.
+  /// Not his colleagues' messages, not the visitors, not the log.
+  Map<String, dynamic> snapshotFor(String managerId) {
+    final ManagerDevice? me = state.managerById(managerId);
+    return <String, dynamic>{
+      'serverId': state.serverId,
+      'secretaryName': state.secretaryName,
+      'status': state.status.name,
+      'statusAt': state.statusAt,
+      'managers': me == null ? <Object>[] : <Object>[me.toJson()],
+      'messages': state.messages
+          .where((ChatMessage m) => m.managerId == managerId)
+          .map((ChatMessage m) => m.toJson())
+          .toList(),
+      'calls': state.calls
+          .where((CallRequest c) => c.managerId == managerId)
+          .map((CallRequest c) => c.toJson())
+          .toList(),
+      'tasks': state.tasks
+          .where((WorkTask t) => t.managerId == managerId)
+          .map((WorkTask t) => t.toJson())
+          .toList(),
+      'visitors': <Object>[],
+      'appointments': <Object>[],
+      'log': <Object>[],
+    };
+  }
+
   Map<String, dynamic> discoveryInfo() => <String, dynamic>{
         'app': Protocol.appId,
         'version': Protocol.version,
@@ -64,7 +92,11 @@ class AssistantServer {
       cancelOnError: false,
     );
     _discovery = DiscoveryResponder();
-    await _discovery!.start(info: discoveryInfo);
+    final bool listening = await _discovery!.start(info: discoveryInfo);
+    if (!listening) {
+      lastError = 'التعارف التلقائي مش شغال: منفذ UDP '
+          '${Protocol.udpPort} مشغول ببرنامج تاني.';
+    }
   }
 
   Future<void> stop() async {
@@ -95,11 +127,22 @@ class AssistantServer {
         return;
       }
       if (path == '/files' && req.method == 'POST') {
+        const int maxBytes = 25 * 1024 * 1024;
+        if (req.contentLength > maxBytes) {
+          req.response.statusCode = HttpStatus.requestEntityTooLarge;
+          await req.response.close();
+          return;
+        }
         final BytesBuilder builder = BytesBuilder(copy: false);
         await for (final List<int> chunk in req) {
           builder.add(chunk);
         }
         final List<int> bytes = builder.takeBytes();
+        if (bytes.length > maxBytes) {
+          req.response.statusCode = HttpStatus.requestEntityTooLarge;
+          await req.response.close();
+          return;
+        }
         final String name =
             req.uri.queryParameters['name'] ?? 'file';
         final String mime =
@@ -197,7 +240,7 @@ class AssistantServer {
     }
     final String type = (j['t'] as String?) ?? '';
     if (type == 'hello') {
-      await _onHello(connId, j);
+      _enqueue(() => _onHello(connId, j));
       return;
     }
     if (type == 'cmd') {
@@ -205,8 +248,16 @@ class AssistantServer {
       final Map<String, dynamic> data = j['data'] is Map
           ? Map<String, dynamic>.from(j['data'] as Map)
           : <String, dynamic>{};
-      await _onCommand(connId, op, data);
+      _enqueue(() => _onCommand(connId, op, data));
     }
+  }
+
+  Future<void> _queue = Future<void>.value();
+
+  /// Commands are handled one at a time, in the order they arrived, so two
+  /// messages from the same manager can never swap places.
+  void _enqueue(Future<void> Function() task) {
+    _queue = _queue.then((_) => task()).catchError((Object _) {});
   }
 
   Future<void> _onHello(String connId, Map<String, dynamic> j) async {
@@ -230,10 +281,15 @@ class AssistantServer {
       );
       state.managers[index] = manager;
     } else {
+      // A blocked machine stays blocked even if the program is reinstalled
+      // and shows up with a new id.
+      final bool sameMachineBlocked = device.isNotEmpty &&
+          state.managers.any((ManagerDevice m) => m.blocked && m.device == device);
       manager = ManagerDevice(
         id: deviceId,
         name: wantedName.isEmpty ? 'مدير' : wantedName,
         device: device,
+        blocked: sameMachineBlocked,
         addedAt: nowIso(),
         lastSeen: nowIso(),
       );
@@ -246,13 +302,15 @@ class AssistantServer {
       await ws.close();
       return;
     }
+    // Register the connection before anything is written to disk: a message
+    // sent right behind the hello must not be dropped while the save runs.
     _socketManager[connId] = deviceId;
     await store.save();
     _send(ws, <String, dynamic>{
       't': 'hello.ok',
       'server': discoveryInfo(),
       'self': <String, dynamic>{'managerId': deviceId},
-      'snapshot': state.toJson(),
+      'snapshot': snapshotFor(deviceId),
     });
     _changed('managers.changed',
         <String, dynamic>{'managers': _managersJson(), 'online': _onlineIds()});
@@ -338,6 +396,37 @@ class AssistantServer {
     onEvent?.call(event, data);
   }
 
+  /// An event only one manager may see.
+  Future<void> _changedFor(
+    String managerId,
+    String event,
+    Map<String, dynamic> data,
+  ) async {
+    store.trim();
+    await store.save();
+    final String payload = jsonEncode(<String, dynamic>{
+      't': 'event',
+      'name': event,
+      'data': data,
+    });
+    for (final String connId in _socketManager.keys.toList()) {
+      if (_socketManager[connId] != managerId) continue;
+      final WebSocket? ws = _sockets[connId];
+      if (ws == null) continue;
+      try {
+        ws.add(payload);
+      } catch (_) {}
+    }
+    onEvent?.call(event, data);
+  }
+
+  /// An event for the secretary's own screen only (visitors, appointments).
+  Future<void> _changedLocal(String event, Map<String, dynamic> data) async {
+    store.trim();
+    await store.save();
+    onEvent?.call(event, data);
+  }
+
   // ------------------------------------------------------------- commands
 
   Future<void> setSecretaryStatus(SecretaryStatus status) async {
@@ -383,7 +472,8 @@ class AssistantServer {
     state.messages.add(message);
     store.log('message', manager.name,
         clean.isEmpty ? 'بعت ملف ${fileName ?? ''}' : clean);
-    await _changed('message.new', <String, dynamic>{'message': message.toJson()});
+    await _changedFor(managerId, 'message.new',
+        <String, dynamic>{'message': message.toJson()});
     return message;
   }
 
@@ -411,16 +501,31 @@ class AssistantServer {
     state.messages.add(message);
     store.log('message', state.secretaryName,
         clean.isEmpty ? 'بعتت ملف ${fileName ?? ''}' : clean);
-    await _changed('message.new', <String, dynamic>{'message': message.toJson()});
+    await _changedFor(managerId, 'message.new',
+        <String, dynamic>{'message': message.toJson()});
     return message;
   }
 
   Future<CallRequest?> placeCall(String managerId) async {
     final ManagerDevice? manager = state.managerById(managerId);
     if (manager == null || manager.blocked) return null;
-    // One open call per manager: pressing the bell twice refreshes the same call.
-    final CallRequest? open = state.openCall;
-    if (open != null && open.managerId == managerId) return open;
+    // One open call per manager: pressing the bell again refreshes the same
+    // call and rings the secretary again instead of disappearing.
+    final CallRequest? open = state.openCallOf(managerId);
+    if (open != null) {
+      final int i = state.calls.indexWhere((CallRequest c) => c.id == open.id);
+      final CallRequest again = CallRequest(
+        id: open.id,
+        managerId: managerId,
+        managerName: manager.name,
+        at: nowIso(),
+      );
+      if (i >= 0) state.calls[i] = again;
+      store.log('call', manager.name, 'استدعى السكرتيرة تاني');
+      await _changedFor(
+          managerId, 'call.placed', <String, dynamic>{'call': again.toJson()});
+      return again;
+    }
     final CallRequest call = CallRequest(
       id: newId('call'),
       managerId: managerId,
@@ -429,7 +534,8 @@ class AssistantServer {
     );
     state.calls.add(call);
     store.log('call', manager.name, 'استدعى السكرتيرة');
-    await _changed('call.placed', <String, dynamic>{'call': call.toJson()});
+    await _changedFor(
+        managerId, 'call.placed', <String, dynamic>{'call': call.toJson()});
     return call;
   }
 
@@ -444,7 +550,8 @@ class AssistantServer {
     state.calls[i] = updated;
     store.log('call', state.secretaryName,
         'ردت على ${updated.managerName}: ${callAckLabels[ack]}');
-    await _changed('call.acked', <String, dynamic>{'call': updated.toJson()});
+    await _changedFor(
+        updated.managerId, 'call.acked', <String, dynamic>{'call': updated.toJson()});
   }
 
   Future<WorkTask?> createTask(
@@ -468,7 +575,8 @@ class AssistantServer {
     );
     state.tasks.add(task);
     store.log('task', manager.name, 'طلب مهمة: $clean');
-    await _changed('task.changed', <String, dynamic>{'task': task.toJson()});
+    await _changedFor(
+        managerId, 'task.changed', <String, dynamic>{'task': task.toJson()});
     return task;
   }
 
@@ -489,7 +597,7 @@ class AssistantServer {
     );
     store.log('task', state.secretaryName,
         '${done ? 'خلصت' : 'رجعت'} مهمة: ${updated.title}');
-    await _changed('task.changed',
+    await _changedFor(state.tasks[i].managerId, 'task.changed',
         <String, dynamic>{'task': state.tasks[i].toJson()});
   }
 
@@ -515,8 +623,8 @@ class AssistantServer {
     );
     state.visitors.add(visitor);
     store.log('visitor', state.secretaryName, 'سجلت زائر: ${visitor.name}');
-    await _changed('visitor.changed',
-        <String, dynamic>{'visitor': visitor.toJson()});
+    await _changedLocal(
+        'visitor.changed', <String, dynamic>{'visitor': visitor.toJson()});
     return visitor;
   }
 
@@ -526,8 +634,8 @@ class AssistantServer {
     state.visitors[i] = state.visitors[i].copyWith(status: status);
     store.log('visitor', state.secretaryName,
         '${state.visitors[i].name}: ${visitorStatusLabels[status]}');
-    await _changed('visitor.changed',
-        <String, dynamic>{'visitor': state.visitors[i].toJson()});
+    await _changedLocal(
+        'visitor.changed', <String, dynamic>{'visitor': state.visitors[i].toJson()});
   }
 
   Future<Appointment> addAppointment({
@@ -552,7 +660,7 @@ class AssistantServer {
     state.appointments.add(appointment);
     store.log('appointment', state.secretaryName,
         'موعد: ${appointment.title}');
-    await _changed('appointment.changed',
+    await _changedLocal('appointment.changed',
         <String, dynamic>{'appointment': appointment.toJson()});
     return appointment;
   }
@@ -561,7 +669,7 @@ class AssistantServer {
     final int i = state.appointments.indexWhere((Appointment a) => a.id == id);
     if (i < 0) return;
     state.appointments[i] = state.appointments[i].copyWith(done: done);
-    await _changed('appointment.changed',
+    await _changedLocal('appointment.changed',
         <String, dynamic>{'appointment': state.appointments[i].toJson()});
   }
 
@@ -610,7 +718,8 @@ class AssistantServer {
       }
     }
     if (changed) {
-      await _changed('messages.read', <String, dynamic>{'managerId': managerId});
+      await _changedFor(
+          managerId, 'messages.read', <String, dynamic>{'managerId': managerId});
     }
   }
 
@@ -624,7 +733,8 @@ class AssistantServer {
       }
     }
     if (changed) {
-      await _changed('messages.read', <String, dynamic>{'managerId': managerId});
+      await _changedFor(
+          managerId, 'messages.read', <String, dynamic>{'managerId': managerId});
     }
   }
 }

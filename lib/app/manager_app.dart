@@ -4,6 +4,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import '../core/client.dart';
+import '../core/discovery.dart';
 import '../core/format.dart';
 import '../core/models.dart';
 import 'alert_service.dart';
@@ -170,7 +171,7 @@ class _ManagerAppState extends State<ManagerApp> {
       case 'blocked':
         return 'موقوف';
       default:
-        return 'بيدور على السكرتيرة';
+        return 'الاتصال مقطوع';
     }
   }
 
@@ -208,9 +209,9 @@ class _ManagerAppState extends State<ManagerApp> {
                 Expanded(
                   child: Text(
                     client.blocked
-                        ? 'السكرتيرة موقفة الجهاز ده. كلميها تفكّه من شاشتها.'
-                        : 'بيدور على برنامج السكرتيرة على الشبكة الداخلية... '
-                            'أول ما يلاقيه هيتوصل لوحده.',
+                        ? 'السكرتيرة موقفة الجهاز ده. كلمها تفكّه من شاشتها.'
+                        : 'الاتصال مقطوع. بيدور على السكرتيرة على الشبكة '
+                            'الداخلية... أول ما تلاقي واحدة هيتوصل بيها لوحده.',
                     style: const TextStyle(fontSize: 14),
                   ),
                 ),
@@ -234,6 +235,36 @@ class _ManagerAppState extends State<ManagerApp> {
               ],
             ),
           ),
+        if (client.servers.length > 1) ...<Widget>[
+          const SizedBox(height: 16),
+          SectionCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                const Text(
+                  'السكرتيرات اللي على الشبكة',
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: client.servers
+                      .map(
+                        (DiscoveredServer s) => ChoiceChip(
+                          label: Text(s.secretaryName.isEmpty
+                              ? s.name
+                              : s.secretaryName),
+                          selected: client.serverId == s.id,
+                          onSelected: (_) => client.connectTo(s),
+                        ),
+                      )
+                      .toList(),
+                ),
+              ],
+            ),
+          ),
+        ],
         const SizedBox(height: 20),
         _bell(client),
         const SizedBox(height: 20),

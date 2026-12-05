@@ -27,15 +27,15 @@ android {
     // different name under the icon.
     flavorDimensions += "role"
     productFlavors {
+        // The name under the icon lives in each flavor's own strings.xml
+        // (android/app/src/<flavor>/res/values/strings.xml).
         create("secretary") {
             dimension = "role"
             applicationId = "com.kayan.assistant.secretary"
-            resValue("string", "app_name", "سكرتيرة كيان")
         }
         create("manager") {
             dimension = "role"
             applicationId = "com.kayan.assistant.manager"
-            resValue("string", "app_name", "مدير كيان")
         }
     }
 

@@ -37,6 +37,10 @@ class ManagerClient extends ChangeNotifier {
   WebSocket? _ws;
   Timer? _retry;
   Timer? _helloTimeout;
+  Timer? _heartbeat;
+  DateTime? _lastPong;
+  final List<Map<String, dynamic>> _outbox = <Map<String, dynamic>>[];
+  static const int _maxOutbox = 100;
   bool _connecting = false;
   bool _running = false;
   String? _lastHost;
@@ -81,11 +85,52 @@ class ManagerClient extends ChangeNotifier {
   }
 
   void _onFound(DiscoveredServer server) {
-    servers.clear();
-    servers.add(server);
-    if (online || _connecting) return;
-    if (blocked) return;
+    // Keep every secretary that answered, by name: the manager picks the one
+    // he is talking to.
+    final int i = servers.indexWhere((DiscoveredServer s) => s.id == server.id);
+    if (i >= 0) {
+      servers[i] = server;
+    } else {
+      servers.add(server);
+    }
+    servers.removeWhere((DiscoveredServer s) => s.seenAt != null &&
+        DateTime.now().difference(s.seenAt!).inSeconds > 60);
+    // Keep the address the network just gave us, so a retry never keeps
+    // knocking on an address the secretary no longer has.
+    _lastHost = server.host;
+    _lastPort = server.port;
+    if (online || _connecting || blocked) return;
     _tryConnect(server.host, server.port);
+  }
+
+  /// Asks the secretary every few seconds whether the line is still alive.
+  /// Without this a dead Wi-Fi connection still looks connected.
+  void _startHeartbeat() {
+    _heartbeat?.cancel();
+    _lastPong = DateTime.now();
+    _heartbeat = Timer.periodic(const Duration(seconds: 10), (_) {
+      final DateTime? last = _lastPong;
+      if (last == null || DateTime.now().difference(last).inSeconds > 25) {
+        _onClosed();
+        return;
+      }
+      _send(<String, dynamic>{
+        't': 'cmd',
+        'op': 'ping',
+        'data': <String, dynamic>{},
+      }, queue: false);
+    });
+  }
+
+  void _flushOutbox() {
+    if (_outbox.isEmpty) return;
+    final List<Map<String, dynamic>> pending =
+        List<Map<String, dynamic>>.from(_outbox);
+    _outbox.clear();
+    for (final Map<String, dynamic> message in pending) {
+      _send(message, queue: false);
+    }
+    notifyListeners();
   }
 
   Future<void> _tryConnect(String host, int port) async {
@@ -111,7 +156,7 @@ class ManagerClient extends ChangeNotifier {
         'deviceId': deviceId,
         'name': name,
         'device': device,
-      });
+      }, queue: false, force: true);
       problem = null;
       // Only a real answer from the secretary counts as connected.
       _helloTimeout?.cancel();
@@ -128,6 +173,19 @@ class ManagerClient extends ChangeNotifier {
     }
   }
 
+  /// Connects to the secretary the manager picked from the list.
+  Future<void> connectTo(DiscoveredServer server) async {
+    _running = true;
+    _lastHost = server.host;
+    _lastPort = server.port;
+    if (online) {
+      await _ws?.close();
+      _ws = null;
+      phase = 'searching';
+    }
+    await _tryConnect(server.host, server.port);
+  }
+
   /// Used by tests to skip the network search.
   Future<void> connectDirect(String host, int port) async {
     _running = true;
@@ -138,6 +196,10 @@ class ManagerClient extends ChangeNotifier {
 
   void _onClosed() {
     _ws = null;
+    _helloTimeout?.cancel();
+    _helloTimeout = null;
+    _heartbeat?.cancel();
+    _heartbeat = null;
     if (blocked) {
       _setPhase('blocked');
       return;
@@ -175,12 +237,20 @@ class ManagerClient extends ChangeNotifier {
       case 'hello.ok':
         _helloTimeout?.cancel();
         final Object? snapshot = j['snapshot'];
-        if (snapshot is Map) {
-          state = ServerState.fromJson(Map<String, dynamic>.from(snapshot));
+        if (snapshot is! Map) {
+          // A hello without a snapshot is not a connection: try again.
+          _onClosed();
+          return;
         }
+        state = ServerState.fromJson(Map<String, dynamic>.from(snapshot));
         serverId = ((j['server'] as Map?)?['id'] as String?) ?? serverId;
         blocked = false;
+        _startHeartbeat();
         _setPhase('online');
+        _flushOutbox();
+        return;
+      case 'pong':
+        _lastPong = DateTime.now();
         return;
       case 'denied':
         blocked = (j['reason'] as String?) == 'blocked';
@@ -300,13 +370,35 @@ class ManagerClient extends ChangeNotifier {
     notifyListeners();
   }
 
-  void _send(Map<String, dynamic> message) {
+  /// Sends now, or holds the command until the line is back: a message typed
+  /// while the Wi-Fi was down is delivered when it returns, not lost.
+  void _send(
+    Map<String, dynamic> message, {
+    bool queue = true,
+    bool force = false,
+  }) {
     final WebSocket? ws = _ws;
-    if (ws == null) return;
+    final bool ready = ws != null && (force || phase == 'online');
+    if (!ready) {
+      if (queue) _hold(message);
+      return;
+    }
     try {
       ws.add(jsonEncode(message));
-    } catch (_) {}
+    } catch (_) {
+      if (queue) _hold(message);
+    }
   }
+
+  void _hold(Map<String, dynamic> message) {
+    if (message['t'] != 'cmd') return;
+    if (_outbox.length >= _maxOutbox) _outbox.removeAt(0);
+    _outbox.add(message);
+    notifyListeners();
+  }
+
+  /// How many commands are waiting for the connection to come back.
+  int get waiting => _outbox.length;
 
   // ------------------------------------------------------------- commands
 
@@ -412,7 +504,13 @@ class ManagerClient extends ChangeNotifier {
       if (res.statusCode != HttpStatus.ok) return null;
       final Directory dir = Directory(directory);
       await dir.create(recursive: true);
-      final String safe = name.trim().isEmpty ? fileId : name.trim();
+      // The name comes from another program: keep the last part of it only,
+      // so it can never write outside the downloads folder.
+      String safe = name.trim().replaceAll('\\', '/');
+      final int cut = safe.lastIndexOf('/');
+      if (cut >= 0) safe = safe.substring(cut + 1);
+      safe = safe.replaceAll('..', '_').replaceAll(':', '_');
+      if (safe.isEmpty) safe = fileId;
       final File out = File('${dir.path}${Platform.pathSeparator}$safe');
       final IOSink sink = out.openWrite();
       await res.pipe(sink);

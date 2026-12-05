@@ -42,6 +42,32 @@ void main() {
     await dir.delete(recursive: true);
   });
 
+  test('trimming throws away old read messages before unread ones', () async {
+    final Directory dir =
+        await Directory.systemTemp.createTemp('assistant_store_trim');
+    final Store store = await Store.open(dir);
+    for (int i = 0; i < 900; i++) {
+      store.state.messages.add(ChatMessage(
+        id: 'm$i',
+        managerId: 'dev-1',
+        fromManager: i.isEven,
+        text: 'سطر $i',
+        at: nowIso(),
+        read: i < 850,
+      ));
+    }
+    store.trim();
+
+    expect(store.state.messages.length, lessThanOrEqualTo(800));
+    // The newest unread messages must still be there.
+    expect(
+      store.state.messages.any((ChatMessage m) => m.text == 'سطر 899'),
+      isTrue,
+    );
+
+    await dir.delete(recursive: true);
+  });
+
   test('a damaged state file is kept aside and the program still opens',
       () async {
     final Directory dir =

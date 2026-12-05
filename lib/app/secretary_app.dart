@@ -169,8 +169,10 @@ class _SecretaryAppState extends State<SecretaryApp> {
         ),
         actions: <Widget>[
           ConnectionPill(
-            label: '${_server!.connectedManagers} مدير متوصل',
-            color: _server!.connectedManagers > 0 ? Brand.green : Brand.mute,
+            label: _server!.connectedManagers > 0
+                ? 'متوصل ${_server!.connectedManagers}'
+                : 'الاتصال مقطوع',
+            color: _server!.connectedManagers > 0 ? Brand.green : Brand.danger,
           ),
           const SizedBox(width: 12),
         ],

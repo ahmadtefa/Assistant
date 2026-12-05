@@ -16,6 +16,9 @@ class Store {
   static const int _maxMessages = 800;
   static const int _maxCalls = 300;
   static const int _maxLog = 800;
+  static const int _maxVisitors = 500;
+  static const int _maxAppointments = 500;
+  static const int _maxTasks = 500;
 
   static Future<Store> open(Directory dir) async {
     await dir.create(recursive: true);
@@ -85,9 +88,33 @@ class Store {
   }
 
   /// Keeps every list bounded so the file stays small and sync stays fast.
+  ///
+  /// Old *read* messages go first: a manager whose device was asleep for two
+  /// days must still find his own unread messages when he comes back.
   void trim() {
     if (state.messages.length > _maxMessages) {
-      state.messages.removeRange(0, state.messages.length - _maxMessages);
+      int excess = state.messages.length - _maxMessages;
+      for (int i = 0; i < state.messages.length && excess > 0;) {
+        if (state.messages[i].read) {
+          state.messages.removeAt(i);
+          excess--;
+        } else {
+          i++;
+        }
+      }
+      if (state.messages.length > _maxMessages) {
+        state.messages.removeRange(0, state.messages.length - _maxMessages);
+      }
+    }
+    if (state.visitors.length > _maxVisitors) {
+      state.visitors.removeRange(0, state.visitors.length - _maxVisitors);
+    }
+    if (state.appointments.length > _maxAppointments) {
+      state.appointments
+          .removeRange(0, state.appointments.length - _maxAppointments);
+    }
+    if (state.tasks.length > _maxTasks) {
+      state.tasks.removeRange(0, state.tasks.length - _maxTasks);
     }
     if (state.calls.length > _maxCalls) {
       state.calls.removeRange(0, state.calls.length - _maxCalls);

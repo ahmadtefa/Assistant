@@ -262,14 +262,14 @@ class WorkTask {
         'createdAt': createdAt,
       };
 
-  WorkTask copyWith({String? doneAt}) => WorkTask(
+  WorkTask copyWith({String? doneAt, bool clearDone = false}) => WorkTask(
         id: id,
         managerId: managerId,
         managerName: managerName,
         title: title,
         details: details,
         dueAt: dueAt,
-        doneAt: doneAt ?? this.doneAt,
+        doneAt: clearDone ? null : (doneAt ?? this.doneAt),
         createdAt: createdAt,
       );
 }
@@ -525,10 +525,19 @@ class ServerState {
     return null;
   }
 
-  /// The newest call that nobody answered yet, if any.
+  /// The oldest call that nobody answered yet, if any: it is the one the
+  /// secretary has been waiting on longest.
   CallRequest? get openCall {
-    for (final CallRequest c in calls.reversed) {
+    for (final CallRequest c in calls) {
       if (c.isOpen) return c;
+    }
+    return null;
+  }
+
+  /// The call still waiting for an answer from this manager, if any.
+  CallRequest? openCallOf(String managerId) {
+    for (final CallRequest c in calls) {
+      if (c.isOpen && c.managerId == managerId) return c;
     }
     return null;
   }

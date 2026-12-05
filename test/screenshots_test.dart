@@ -16,6 +16,7 @@ import 'package:kayan_assistant/core/models.dart';
 import 'package:kayan_assistant/core/protocol.dart';
 import 'package:kayan_assistant/core/server.dart';
 import 'package:kayan_assistant/core/store.dart';
+import 'package:kayan_assistant/app/views.dart';
 
 /// Pictures of the real programs, used to compare the build with the drawings.
 ///
@@ -395,5 +396,40 @@ void main() {
     );
     await _settle(tester, rounds: 8);
     await _shot(tester, 'secretary-backup');
+  }, skip: !_enabled);
+  testWidgets('a message that went out late says so', (WidgetTester tester) async {
+    await _size(tester, 420, 300);
+    await tester.pumpWidget(
+      _shell(
+        Scaffold(
+          backgroundColor: Brand.background,
+          body: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: <Widget>[
+                Bubble(
+                  message: ChatMessage(
+                    id: 'm1',
+                    conversationId: 'c1',
+                    fromId: 'dev-1',
+                    fromName: 'أحمد',
+                    text: 'الملف وصل، شكراً',
+                    at: '2026-12-06T11:42:00.000',
+                    queuedAt: '2026-12-06T10:05:00.000',
+                    deliveredTo: <String>['dev-secretary'],
+                  ),
+                  mine: true,
+                  delivered: true,
+                  read: true,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await _settle(tester, rounds: 6);
+    await _shot(tester, 'manager-late-send');
   }, skip: !_enabled);
 }

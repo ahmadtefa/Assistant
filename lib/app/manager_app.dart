@@ -160,7 +160,7 @@ class _ManagerAppState extends State<ManagerApp>
       _shownAck = call.id;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
-        _toast(call.ack == CallAck.coming ? 'الرد: جاي' : 'الرد: مشغول');
+        _toast(call.ack == CallAck.coming ? 'الرد: في الطريق' : 'الرد: مشغول');
       });
     }
   }

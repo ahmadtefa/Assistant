@@ -600,7 +600,7 @@ class _SecretaryAppState extends State<SecretaryApp>
         BellLine(
           name: selected.name,
           answer: c.ack == CallAck.coming
-              ? 'جاي'
+              ? 'في الطريق'
               : c.ack == CallAck.busy
                   ? 'مشغول'
                   : null,

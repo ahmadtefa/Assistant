@@ -39,11 +39,23 @@ android {
         }
     }
 
+    // One key for every build, kept in the repository on purpose: an Android
+    // update only installs over the old copy if it carries the same signing
+    // certificate, and a key made fresh on each build machine would force a
+    // reinstall (and lose the data) every time. This is an internal test key
+    // for the office, not a store key: replace it before any store release.
+    signingConfigs {
+        create("office") {
+            storeFile = file("kayan-test.jks")
+            storePassword = "kayan-office-2026"
+            keyAlias = "kayan"
+            keyPassword = "kayan-office-2026"
+        }
+    }
+
     buildTypes {
         release {
-            // Signed with the debug keys for now, so a test build installs
-            // without extra setup.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("office")
         }
     }
 }

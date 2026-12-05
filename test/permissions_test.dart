@@ -62,7 +62,7 @@ void main() {
         home: Scaffold(body: PermissionsWarning(onOpen: () => opened = true)),
       ),
     );
-    expect(find.text('الإشعارات مقفولة، الجرس مش هيوصلك'), findsOneWidget);
+    expect(find.textContaining('الصوت مقفول على الجهاز ده'), findsOneWidget);
     await tester.tap(find.text('افتح'));
     expect(opened, isTrue);
   });

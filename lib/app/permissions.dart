@@ -92,7 +92,8 @@ class PermissionsWarning extends StatelessWidget {
               const SizedBox(width: 8),
               const Expanded(
                 child: Text(
-                  'الإشعارات مقفولة، الجرس مش هيوصلك',
+                  'الصوت مقفول على الجهاز ده، فالجرس مش هيوصل. '
+                  'الإعدادات، وبعدها الإشعارات، وبعدها الصوت.',
                   style: TextStyle(fontSize: 13, color: Brand.danger),
                 ),
               ),

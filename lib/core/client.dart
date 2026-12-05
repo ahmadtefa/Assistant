@@ -259,8 +259,8 @@ class ManagerClient extends ChangeNotifier {
       case 'denied':
         blocked = (j['reason'] as String?) == 'blocked';
         problem = blocked
-            ? 'السكرتيرة موقفة الجهاز ده. كلميها تفكّه من شاشتها.'
-            : 'السكرتيرة رفضت الاتصال.';
+            ? 'السكرتيرة موقفة الجهاز ده. كلمها تفكّه من شاشتها.'
+            : 'السكرتيرة رفضت الاتصال. استنى شوية وجرب تاني.';
         _setPhase(blocked ? 'blocked' : 'searching');
         return;
       case 'event':

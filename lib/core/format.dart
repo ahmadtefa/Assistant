@@ -56,6 +56,23 @@ String fmtWeekday(String? iso) {
   return _weekdays[d.weekday - 1];
 }
 
+/// A count with the right Arabic word: 1, 2, 3-10, and 11 and up each take a
+/// different form, so the number is never left next to the wrong one.
+String counted(int n, String one, String two, String few, String many) {
+  if (n == 1) return one;
+  if (n == 2) return two;
+  if (n >= 3 && n <= 10) return few;
+  return many;
+}
+
+/// "دقيقة واحدة", "دقيقتين", "5 دقايق", "25 دقيقة".
+String fmtDuration(int minutes) =>
+    counted(minutes, 'دقيقة واحدة', 'دقيقتين', '$minutes دقايق', '$minutes دقيقة');
+
+/// "جهاز واحد", "جهازين", "3 أجهزة".
+String fmtDeviceCount(int n) =>
+    counted(n, 'جهاز واحد', 'جهازين', '$n أجهزة', '$n جهاز');
+
 /// "دلوقتي", "من 5 دقايق", "امبارح 3:20 م".
 String fmtWhen(String? iso) {
   final DateTime? d = iso == null ? null : DateTime.tryParse(iso)?.toLocal();
@@ -63,7 +80,10 @@ String fmtWhen(String? iso) {
   final DateTime now = DateTime.now();
   final Duration diff = now.difference(d);
   if (diff.inMinutes < 1) return 'دلوقتي';
-  if (diff.inMinutes < 60) return 'من ${diff.inMinutes} دقيقة';
+  if (diff.inMinutes < 60) {
+    return counted(diff.inMinutes, 'من دقيقة', 'من دقيقتين',
+        'من ${diff.inMinutes} دقايق', 'من ${diff.inMinutes} دقيقة');
+  }
   final DateTime today = DateTime(now.year, now.month, now.day);
   final DateTime day = DateTime(d.year, d.month, d.day);
   final int days = today.difference(day).inDays;

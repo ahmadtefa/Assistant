@@ -155,7 +155,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
                         children: <Widget>[
                           if (widget.onAttach != null)
                             IconButton(
-                              tooltip: 'ملف أو صورة',
+                              tooltip: 'إرفاق ملف أو صورة',
                               onPressed: () => widget.onAttach!(),
                               icon: const Icon(Icons.attach_file),
                             ),

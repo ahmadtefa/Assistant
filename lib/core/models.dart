@@ -223,7 +223,7 @@ class ChatMessage {
 enum CallAck { none, coming, busy }
 
 const Map<CallAck, String> callAckLabels = {
-  CallAck.none: 'منتظر رد',
+  CallAck.none: 'مستني رد',
   CallAck.coming: 'جاية',
   CallAck.busy: 'مشغولة',
 };
@@ -351,7 +351,7 @@ class WorkTask {
 enum VisitorStatus { waiting, inside, left }
 
 const Map<VisitorStatus, String> visitorStatusLabels = {
-  VisitorStatus.waiting: 'منتظر',
+  VisitorStatus.waiting: 'مستني',
   VisitorStatus.inside: 'عند المدير',
   VisitorStatus.left: 'انصرف',
 };

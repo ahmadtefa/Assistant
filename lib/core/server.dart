@@ -127,7 +127,8 @@ class AssistantServer {
       }
     }
     if (_http == null) {
-      lastError = 'مش قادر أفتح منفذ الشبكة ($first). يمكن برنامج تاني واخده.';
+      lastError = 'البرنامج مش قادر يفتح منفذ الشبكة ($first). ممكن يكون في '
+          'برنامج تاني شغال على نفس المنفذ. اقفله وافتح البرنامج تاني.';
       return;
     }
     lastError = null;

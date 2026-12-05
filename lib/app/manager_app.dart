@@ -76,8 +76,8 @@ class _ManagerAppState extends State<ManagerApp> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         _toast(call.ack == CallAck.coming
-            ? 'السكرتيرة قالت: جاية'
-            : 'السكرتيرة قالت: مشغولة');
+            ? 'السكرتيرة ردت: جاية'
+            : 'السكرتيرة ردت: مشغولة');
       });
     }
   }
@@ -167,7 +167,7 @@ class _ManagerAppState extends State<ManagerApp> {
       case 'connecting':
         return 'بيتوصل...';
       case 'blocked':
-        return 'موقوف';
+        return 'الجهاز موقوف';
       default:
         return 'الاتصال مقطوع';
     }
@@ -273,10 +273,10 @@ class _ManagerAppState extends State<ManagerApp> {
               children: <Widget>[
                 Text(
                   call.ack == CallAck.none
-                      ? 'تم الاستدعاء - منتظر رد السكرتيرة'
+                      ? 'تم الاستدعاء، مستني رد السكرتيرة'
                       : call.ack == CallAck.coming
-                          ? 'السكرتيرة قالت: جاية'
-                          : 'السكرتيرة قالت: مشغولة',
+                          ? 'السكرتيرة ردت: جاية'
+                          : 'السكرتيرة ردت: مشغولة',
                   style: TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.w700,
@@ -319,7 +319,7 @@ class _ManagerAppState extends State<ManagerApp> {
             onTap: enabled
                 ? () {
                     client.placeCall();
-                    _toast('تم الاستدعاء - اسمك ظهر على شاشة السكرتيرة');
+                    _toast('تم الاستدعاء، اسمك ظهر على شاشة السكرتيرة');
                   }
                 : null,
             child: Container(
@@ -513,7 +513,7 @@ class _ManagerAppState extends State<ManagerApp> {
       mime: mime,
     );
     if (uploaded == null) {
-      _toast('مش قادر أبعت الملف، جرب تاني');
+      _toast('الملف مش اتبعت. اتأكد إن الاتصال شغال وجرب تاني.');
       return;
     }
     await client.sendTo(
@@ -537,7 +537,9 @@ class _ManagerAppState extends State<ManagerApp> {
       directory: target,
     );
     if (!mounted) return;
-    _toast(saved == null ? 'مش قادر أنزل الملف' : 'الملف اتحفظ في $saved');
+    _toast(saved == null
+        ? 'الملف مش اتنزل. جرب تاني، ولو المشكلة فضلت اتأكد إن الاتصال شغال.'
+        : 'الملف اتحفظ في: $saved');
   }
 
   // ----------------------------------------------------------------- tasks
@@ -569,7 +571,7 @@ class _ManagerAppState extends State<ManagerApp> {
               ? const EmptyHint(
                   icon: Icons.checklist,
                   title: 'مفيش مهام',
-                  hint: 'اكتب المهمة وموعدها، والسكرتيرة بتعلّمها خلصت لما تخلص.',
+                  hint: 'اكتب المهمة وموعدها. السكرتيرة بتعلّمها خلصت لما تخلص.',
                 )
               : ListView.separated(
                   padding: const EdgeInsets.all(12),

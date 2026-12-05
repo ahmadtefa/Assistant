@@ -39,7 +39,7 @@ class _SecretaryAppState extends State<SecretaryApp> {
   static const List<String> _phrases = <String>[
     'حاضر',
     'جاية',
-    'دقيقة',
+    'دقيقة واحدة',
     'تمام',
     'الملف جاهز',
   ];
@@ -148,7 +148,8 @@ class _SecretaryAppState extends State<SecretaryApp> {
               : Padding(
                   padding: const EdgeInsets.all(24),
                   child: Text(
-                    'مش قادر أبدأ: $_error',
+                    'البرنامج مش قادر يبدأ. السبب: $_error. اقفلي البرنامج '
+                    'وافتحيه تاني، ولو الرسالة ظهرت تاني ابعتيها للمهندس زي ما هي.',
                     textAlign: TextAlign.center,
                     style: const TextStyle(fontSize: 16),
                   ),
@@ -167,8 +168,8 @@ class _SecretaryAppState extends State<SecretaryApp> {
           children: <Widget>[
             const Text('سكرتيرة كيان'),
             Text(
-              'على الشبكة الداخلية - منفذ ${_server!.port}'
-              '${_ip.isEmpty ? '' : ' - $_ip'}',
+              'على الشبكة الداخلية، منفذ ${_server!.port}'
+              '${_ip.isEmpty ? '' : '، $_ip'}',
               style: const TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w400,
@@ -180,7 +181,7 @@ class _SecretaryAppState extends State<SecretaryApp> {
         actions: <Widget>[
           ConnectionPill(
             label: _server!.connectedDevices > 0
-                ? 'متوصل ${_server!.connectedDevices}'
+                ? 'متوصل ${fmtDeviceCount(_server!.connectedDevices)}'
                 : 'الاتصال مقطوع',
             color: _server!.connectedDevices > 0 ? Brand.green : Brand.danger,
           ),
@@ -422,7 +423,7 @@ class _SecretaryAppState extends State<SecretaryApp> {
       await Process.run('cmd', <String>['/c', 'start', '', f.path]);
     } else if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('الملف محفوظ في ${f.path}')),
+        SnackBar(content: Text('الملف اتحفظ في: ${f.path}')),
       );
     }
   }
@@ -625,7 +626,8 @@ class _SecretaryAppState extends State<SecretaryApp> {
                       <String>[
                         if (v.company.isNotEmpty) v.company,
                         if (v.purpose.isNotEmpty) v.purpose,
-                        if (v.hostManagerName != null) 'لـ ${v.hostManagerName}',
+                        if (v.hostManagerName != null)
+                          'جاي لـ ${v.hostManagerName}',
                         fmtTime(v.at),
                       ].join(' - '),
                       style: const TextStyle(
@@ -669,7 +671,7 @@ class _SecretaryAppState extends State<SecretaryApp> {
       return const EmptyHint(
         icon: Icons.event_outlined,
         title: 'مفيش مواعيد',
-        hint: 'سجلي المواعيد عشان تفضلي عارفة اليوم شكله إيه.',
+        hint: 'سجّلي المواعيد عشان تعرفي شكل اليوم.',
       );
     }
     return ListView.separated(
@@ -705,7 +707,7 @@ class _SecretaryAppState extends State<SecretaryApp> {
                         if (a.withWhom.isNotEmpty) a.withWhom,
                         if (a.managerName != null) a.managerName!,
                         '${fmtDate(a.at)} - ${fmtTime(a.at)}',
-                        '${a.minutes} دقيقة',
+                        'المدة ${fmtDuration(a.minutes)}',
                       ].join(' - '),
                       style: TextStyle(
                         fontSize: 12.5,
@@ -913,7 +915,7 @@ class _SecretaryAppState extends State<SecretaryApp> {
                     const SizedBox(height: 10),
                     Row(
                       children: <Widget>[
-                        const Text('المدة:'),
+                        const Text('المدة'),
                         const SizedBox(width: 8),
                         DropdownButton<int>(
                           value: minutes,
@@ -921,7 +923,7 @@ class _SecretaryAppState extends State<SecretaryApp> {
                               .map(
                                 (int m) => DropdownMenuItem<int>(
                                   value: m,
-                                  child: Text('$m دقيقة'),
+                                  child: Text(fmtDuration(m)),
                                 ),
                               )
                               .toList(),
@@ -1042,7 +1044,7 @@ class _SecretaryAppState extends State<SecretaryApp> {
                   const SizedBox(width: 8),
                   FilledButton(
                     onPressed: () => _editSecretaryName(state.secretaryName),
-                    child: const Text('تغيير'),
+                    child: const Text('غيّري'),
                   ),
                 ],
               ),
@@ -1053,7 +1055,7 @@ class _SecretaryAppState extends State<SecretaryApp> {
         if (state.devices.isEmpty)
           const SectionCard(
             child: Text(
-              'مفيش مديرين متوصلين لسه. أول ما برنامج المدير يفتح على الشبكة هيظهر هنا.',
+              'مفيش أجهزة متوصلة لسه. أول ما برنامج تاني يفتح على نفس الشبكة هيظهر هنا.',
             ),
           )
         else
@@ -1086,7 +1088,7 @@ class _SecretaryAppState extends State<SecretaryApp> {
                           Text(
                             m.lastSeen == null
                                 ? m.device
-                                : '${m.device} - آخر ظهور ${fmtWhen(m.lastSeen)}',
+                                : '${m.device}، آخر ظهور ${fmtWhen(m.lastSeen)}',
                             style: const TextStyle(
                               fontSize: 12,
                               color: Brand.textSecondary,

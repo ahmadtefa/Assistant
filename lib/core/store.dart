@@ -1,0 +1,99 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'models.dart';
+
+/// The secretary program's data: one JSON file plus a folder of attachments.
+///
+/// Every change is written straight to disk, so closing the program or losing
+/// power does not lose messages, calls or tasks.
+class Store {
+  Store._(this.dir, this.state);
+
+  final Directory dir;
+  ServerState state;
+
+  static const int _maxMessages = 800;
+  static const int _maxCalls = 300;
+  static const int _maxLog = 800;
+
+  static Future<Store> open(Directory dir) async {
+    await dir.create(recursive: true);
+    final File f = stateFile(dir);
+    ServerState state = ServerState.fresh();
+    if (await f.exists()) {
+      try {
+        final Object? raw = jsonDecode(await f.readAsString());
+        if (raw is Map) {
+          state = ServerState.fromJson(Map<String, dynamic>.from(raw));
+        }
+      } catch (_) {
+        // A damaged file must not stop the program: keep a copy, start clean.
+        try {
+          await f.copy('${f.path}.broken-${DateTime.now().millisecondsSinceEpoch}');
+        } catch (_) {}
+      }
+    }
+    return Store._(dir, state);
+  }
+
+  static File stateFile(Directory dir) =>
+      File('${dir.path}${Platform.pathSeparator}state.json');
+
+  Directory get filesDir =>
+      Directory('${dir.path}${Platform.pathSeparator}files');
+
+  File fileFor(String id) =>
+      File('${filesDir.path}${Platform.pathSeparator}$id');
+
+  Future<void> writeFile(String id, List<int> bytes) async {
+    await filesDir.create(recursive: true);
+    final File f = fileFor(id);
+    await f.writeAsBytes(bytes, flush: true);
+  }
+
+  Future<void> _queue = Future<void>.value();
+
+  /// One write at a time: a message and a bell call arriving together must not
+  /// race over the same temporary file.
+  Future<void> save() {
+    final Future<void> next = _queue.then((_) => _writeNow());
+    _queue = next.then((_) {}, onError: (Object _) {});
+    return next;
+  }
+
+  Future<void> _writeNow() async {
+    final File target = stateFile(dir);
+    final File tmp = File('${target.path}.tmp');
+    await dir.create(recursive: true);
+    await tmp.writeAsString(jsonEncode(state.toJson()), flush: true);
+    await tmp.rename(target.path);
+  }
+
+  /// Adds one line to the log and keeps the log bounded.
+  void log(String kind, String actor, String text) {
+    state.log.add(LogEntry(
+      id: newId('log'),
+      at: nowIso(),
+      kind: kind,
+      actor: actor,
+      text: text,
+    ));
+    if (state.log.length > _maxLog) {
+      state.log.removeRange(0, state.log.length - _maxLog);
+    }
+  }
+
+  /// Keeps every list bounded so the file stays small and sync stays fast.
+  void trim() {
+    if (state.messages.length > _maxMessages) {
+      state.messages.removeRange(0, state.messages.length - _maxMessages);
+    }
+    if (state.calls.length > _maxCalls) {
+      state.calls.removeRange(0, state.calls.length - _maxCalls);
+    }
+    if (state.log.length > _maxLog) {
+      state.log.removeRange(0, state.log.length - _maxLog);
+    }
+  }
+}

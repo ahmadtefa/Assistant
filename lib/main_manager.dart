@@ -1,0 +1,36 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+
+import 'app/manager_app.dart';
+import 'app/theme.dart';
+
+void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+  runApp(const ManagerProgram());
+}
+
+/// مدير كيان: البرنامج اللي بيشتغل على جهاز المدير.
+class ManagerProgram extends StatelessWidget {
+  const ManagerProgram({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'مدير كيان',
+      debugShowCheckedModeBanner: false,
+      theme: buildAssistantTheme(),
+      locale: const Locale('ar'),
+      supportedLocales: const <Locale>[Locale('ar')],
+      localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
+      builder: (BuildContext context, Widget? child) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: child ?? const SizedBox.shrink(),
+      ),
+      home: const ManagerApp(),
+    );
+  }
+}

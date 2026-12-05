@@ -34,6 +34,10 @@ jobs:
         run: flutter build apk --release --flavor secretary -t lib/main_secretary.dart
       - name: Manager APK
         run: flutter build apk --release --flavor manager -t lib/main_manager.dart
+      - name: Manager APK per processor type (the phone download)
+        run: >
+          flutter build apk --release --flavor manager -t lib/main_manager.dart
+          --split-per-abi
       - uses: actions/upload-artifact@v4
         with:
           name: android-apks
@@ -41,6 +45,8 @@ jobs:
           path: |
             build/app/outputs/flutter-apk/app-secretary-release.apk
             build/app/outputs/flutter-apk/app-manager-release.apk
+            build/app/outputs/flutter-apk/app-*arm64*-release.apk
+            build/app/outputs/flutter-apk/app-*armeabi*-release.apk
 
   windows:
     runs-on: windows-latest

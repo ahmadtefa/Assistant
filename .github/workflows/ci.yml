@@ -66,14 +66,14 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force dist | Out-Null
           Copy-Item -Recurse build/windows/x64/runner/Release dist/secretary
-          Rename-Item dist/secretary/kayan_assistant.exe 'Kayan-Secretary.exe'
+          Rename-Item dist/secretary/kayan_assistant.exe 'Almarwa-Secretary.exe'
       - name: Manager (Windows)
         run: flutter build windows --release -t lib/main_manager.dart
       - name: Keep the manager build
         shell: pwsh
         run: |
           Copy-Item -Recurse build/windows/x64/runner/Release dist/manager
-          Rename-Item dist/manager/kayan_assistant.exe 'Kayan-Manager.exe'
+          Rename-Item dist/manager/kayan_assistant.exe 'Almarwa-Manager.exe'
       - uses: actions/upload-artifact@v4
         with:
           name: windows-apps

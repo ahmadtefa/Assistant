@@ -37,7 +37,7 @@ class _SecretaryAppState extends State<SecretaryApp> {
 
   static const List<String> _phrases = <String>[
     'حاضر',
-    'جاية',
+    'جاي',
     'دقيقة',
     'تمام',
     'الملف جاهز',
@@ -1411,7 +1411,7 @@ class CallOverlay extends StatelessWidget {
                     ),
                   ),
                   onPressed: onComing,
-                  child: const Text('جاية'),
+                  child: const Text('جاي'),
                 ),
               ),
               const SizedBox(height: 22),

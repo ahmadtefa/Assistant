@@ -662,6 +662,7 @@ class Composer extends StatelessWidget {
                     side: const BorderSide(color: Color(0xFFC9D3E0)),
                     minimumSize: const Size(0, 48),
                     textStyle: const TextStyle(
+                      fontFamily: Brand.family,
                       fontSize: 14,
                       fontWeight: FontWeight.w600,
                     ),

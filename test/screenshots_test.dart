@@ -206,6 +206,11 @@ void main() {
       await _settle(tester);
       manager.sendTo('dev-secretary', text: 'القهوة لما تفضى');
       await _settle(tester);
+      // The secretariat answers from the phrase chips, as a person would.
+      await tester.tap(find.text('حاضر').last);
+      await _settle(tester, rounds: 4);
+      await tester.tap(find.text('إرسال').last);
+      await _settle(tester);
       manager.createTask(title: 'جهّز ملف الاجتماع', details: 'الميزانية ٢٠٢٦');
       await _settle(tester);
       manager.announce(text: 'الاجتماع بكرة الساعة ١١ الصبح في قاعة الاجتماعات');

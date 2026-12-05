@@ -69,7 +69,7 @@ void main() {
     expect(server.onlineIds, contains('dev-mahmoud'));
   });
 
-  test('س4 — الجرس بيوصل باسم المدير والرد «جاية» بيرجع له', () async {
+  test('س4 — الجرس بيوصل باسم المدير والرد «جاي» بيرجع له', () async {
     manager.placeCall();
     await waitFor(() => server.state.openCall != null);
     final CallRequest call = server.state.openCall!;

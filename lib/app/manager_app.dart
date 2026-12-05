@@ -496,10 +496,9 @@ class _ManagerAppState extends State<ManagerApp> {
       _toast('مش متوصل بالسكرتيرة لسه');
       return;
     }
-    final FilePickerResult? result =
-        await FilePicker.platform.pickFiles(withData: false);
-    if (result == null || result.files.isEmpty) return;
-    final PlatformFile file = result.files.first;
+    final List<PlatformFile> picked = await FilePicker.pickFiles();
+    if (picked.isEmpty) return;
+    final PlatformFile file = picked.first;
     final String? path = file.path;
     if (path == null) return;
     final String mime = file.extension == null || file.extension!.isEmpty

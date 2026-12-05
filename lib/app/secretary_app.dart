@@ -477,15 +477,15 @@ class _SecretaryAppState extends State<SecretaryApp> {
   }
 
   Future<void> _attachAsSecretary(String managerId) async {
-    final FilePickerResult? result =
-        await FilePicker.platform.pickFiles(withData: true);
-    if (result == null || result.files.isEmpty) return;
-    final PlatformFile file = result.files.first;
-    List<int>? bytes = file.bytes;
-    if (bytes == null && file.path != null) {
-      bytes = await File(file.path!).readAsBytes();
+    final List<PlatformFile> picked = await FilePicker.pickFiles();
+    if (picked.isEmpty) return;
+    final PlatformFile file = picked.first;
+    List<int> bytes;
+    try {
+      bytes = await file.readAsBytes();
+    } catch (_) {
+      return;
     }
-    if (bytes == null) return;
     final String id = newId('f');
     await _store!.writeFile(id, bytes);
     final String mime = file.extension == null || file.extension!.isEmpty

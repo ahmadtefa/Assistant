@@ -316,6 +316,12 @@ class ManagerClient extends ChangeNotifier {
         _setPhase('pairing');
         return;
       case 'denied':
+        if ((j['reason'] as String?) == 'slow') {
+          // Too many commands in a minute: the line stays, the program just
+          // asks him to slow down.
+          problem = 'بعّد شوية وجرب تاني، الجهاز بعت طلبات أكتر من اللازم';
+          return;
+        }
         if ((j['reason'] as String?) == 'version') {
           blocked = false;
           problem = Protocol.versionMismatchText;

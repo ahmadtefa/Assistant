@@ -395,12 +395,36 @@ class AssistantServer {
         <String, dynamic>{'devices': _devicesJson(), 'online': _onlineIds()});
   }
 
+  /// At most this many commands from one device in one minute: a broken
+  /// program or someone hammering the line cannot freeze the office.
+  static const int commandsPerMinute = 20;
+  final Map<String, List<DateTime>> _recentCommands = <String, List<DateTime>>{};
+
+  bool _tooFast(String deviceId) {
+    final DateTime now = DateTime.now();
+    final List<DateTime> times =
+        _recentCommands.putIfAbsent(deviceId, () => <DateTime>[]);
+    times.removeWhere(
+      (DateTime t) => now.difference(t) > const Duration(minutes: 1),
+    );
+    if (times.length >= commandsPerMinute) return true;
+    times.add(now);
+    return false;
+  }
+
   Future<void> _onCommand(
     String connId,
     String op,
     Map<String, dynamic> d,
   ) async {
     final String? managerId = _socketDevice[connId];
+    if (managerId != null && _tooFast(managerId)) {
+      final WebSocket? ws = _sockets[connId];
+      if (ws != null) {
+        _send(ws, <String, dynamic>{'t': 'denied', 'reason': 'slow'});
+      }
+      return;
+    }
     switch (op) {
       case 'message.send':
         if (managerId == null) return;

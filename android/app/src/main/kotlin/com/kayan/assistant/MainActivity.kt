@@ -9,7 +9,11 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioAttributes
+import android.media.AudioManager
+import android.media.MediaPlayer
 import android.media.RingtoneManager
+import android.media.ToneGenerator
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import io.flutter.embedding.android.FlutterActivity
@@ -17,10 +21,17 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 /// A bell call has to land over whatever the secretary is doing, so it goes
-/// out as a high-importance notification with a full-screen intent.
+/// out as a high-importance notification with a full-screen intent, and the
+/// phone rings on the alarm stream until the call is answered.
 class MainActivity : FlutterActivity() {
     private val channelName = "kayan.assistant/alerts"
-    private val callChannelId = "kayan_assistant_calls"
+
+    // A new id on purpose: a channel that was created without a sound keeps
+    // that setting for ever, so changing the code alone would stay silent.
+    private val callChannelId = "kayan_assistant_calls_v2"
+
+    private var ring: MediaPlayer? = null
+    private var volumeBeforeRinging: Int = -1
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -38,6 +49,7 @@ class MainActivity : FlutterActivity() {
                         val title = call.argument<String>("title") ?: "استدعاء"
                         val body = call.argument<String>("body") ?: ""
                         showCall(id, title, body)
+                        startRinging()
                         result.success(null)
                     }
                     "cancel" -> {
@@ -45,6 +57,11 @@ class MainActivity : FlutterActivity() {
                         val manager =
                             getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
                         manager.cancel(id)
+                        stopRinging()
+                        result.success(null)
+                    }
+                    "messagePing" -> {
+                        ping()
                         result.success(null)
                     }
                     else -> result.notImplemented()
@@ -61,14 +78,86 @@ class MainActivity : FlutterActivity() {
             NotificationManager.IMPORTANCE_HIGH,
         )
         channel.description = "تنبيه لما مدير يستدعي السكرتاريا"
-        val sound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+        // The alarm stream, not the media or notification stream: it is the
+        // one that is still loud when the phone is on vibrate.
+        val sound: Uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
+            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
         val attributes = AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+            .setUsage(AudioAttributes.USAGE_ALARM)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
             .build()
         channel.setSound(sound, attributes)
         channel.enableVibration(true)
-        channel.vibrationPattern = longArrayOf(0, 400, 200, 400)
+        channel.vibrationPattern = longArrayOf(0, 600, 300, 600, 300, 600)
+        channel.lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         manager.createNotificationChannel(channel)
+    }
+
+    /// Rings until the call is answered, on the alarm stream, so it is heard
+    /// while the program is in the background or the phone is on vibrate.
+    private fun startRinging() {
+        stopRinging()
+        try {
+            val audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            val max = audio.getStreamMaxVolume(AudioManager.STREAM_ALARM)
+            volumeBeforeRinging = audio.getStreamVolume(AudioManager.STREAM_ALARM)
+            audio.setStreamVolume(
+                AudioManager.STREAM_ALARM,
+                (max * 0.9).toInt(),
+                0,
+            )
+            val uri: Uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+                ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
+                ?: return
+            val player = MediaPlayer()
+            player.setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ALARM)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build(),
+            )
+            player.setDataSource(this, uri)
+            player.isLooping = true
+            player.prepare()
+            player.start()
+            ring = player
+        } catch (_: Exception) {
+            // A phone with no alarm tone still gets the notification and the
+            // vibration; silence must not crash the call.
+        }
+    }
+
+    private fun stopRinging() {
+        val player = ring
+        ring = null
+        try {
+            player?.stop()
+            player?.release()
+        } catch (_: Exception) {
+        }
+        if (volumeBeforeRinging >= 0) {
+            try {
+                val audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+                audio.setStreamVolume(
+                    AudioManager.STREAM_ALARM,
+                    volumeBeforeRinging,
+                    0,
+                )
+            } catch (_: Exception) {
+            }
+            volumeBeforeRinging = -1
+        }
+    }
+
+    /// The short sound a message makes when it lands here.
+    private fun ping() {
+        try {
+            val tone = ToneGenerator(AudioManager.STREAM_NOTIFICATION, 80)
+            tone.startTone(ToneGenerator.TONE_PROP_BEEP2, 180)
+            android.os.Handler(mainLooper).postDelayed({ tone.release() }, 400)
+        } catch (_: Exception) {
+        }
     }
 
     private fun askForNotificationPermission() {
@@ -111,5 +200,10 @@ class MainActivity : FlutterActivity() {
             .setContentIntent(pending)
             .setFullScreenIntent(pending, true)
         manager.notify(id, builder.build())
+    }
+
+    override fun onDestroy() {
+        stopRinging()
+        super.onDestroy()
     }
 }

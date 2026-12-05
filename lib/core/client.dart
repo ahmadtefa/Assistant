@@ -36,6 +36,18 @@ class ManagerClient extends ChangeNotifier {
   /// The devices the program that listens says are connected right now.
   final Set<String> onlineIds = <String>{};
 
+  /// The conversation the person is looking at right now, if any.
+  String? openConversationId;
+
+  /// What this device has already told the secretary program, so the same
+  /// confirmation is never sent twice.
+  final Set<String> _saidDelivered = <String>{};
+  final Set<String> _saidRead = <String>{};
+
+  /// Called when a message lands on this device while the person is not
+  /// looking at that conversation. The program plays a sound for it.
+  void Function(ChatMessage message)? onMessageArrived;
+
   final DiscoveryScanner _scanner = DiscoveryScanner();
   WebSocket? _ws;
   Timer? _retry;
@@ -252,6 +264,7 @@ class ManagerClient extends ChangeNotifier {
         _startHeartbeat();
         _setPhase('online');
         _flushOutbox();
+        _confirmWhatThisDeviceHas();
         return;
       case 'pong':
         _lastPong = DateTime.now();
@@ -269,6 +282,7 @@ class ManagerClient extends ChangeNotifier {
             ? Map<String, dynamic>.from(j['data'] as Map)
             : <String, dynamic>{};
         _applyEvent(event, data);
+        _confirmWhatThisDeviceHas();
         return;
       default:
         return;
@@ -291,10 +305,17 @@ class ManagerClient extends ChangeNotifier {
           final ChatMessage m =
               ChatMessage.fromJson(Map<String, dynamic>.from(data['message'] as Map));
           final int i = s.messages.indexWhere((ChatMessage x) => x.id == m.id);
-          if (i >= 0) {
-            s.messages[i] = m;
-          } else {
+          final bool isNew = i < 0;
+          if (isNew) {
             s.messages.add(m);
+          } else {
+            s.messages[i] = m;
+          }
+          if (isNew &&
+              m.fromId != deviceId &&
+              conversationHas(m.conversationId, deviceId) &&
+              m.conversationId != openConversationId) {
+            onMessageArrived?.call(m);
           }
         }
         break;
@@ -484,6 +505,46 @@ class ManagerClient extends ChangeNotifier {
   }
 
   /// Everything in one conversation is seen now.
+  /// The screen tells the client which conversation is open, so a message in
+  /// it counts as read and a message anywhere else only counts as delivered.
+  void setOpenConversation(String? conversationId) {
+    openConversationId = conversationId;
+    _confirmWhatThisDeviceHas();
+  }
+
+  /// Confirms to the secretary program what this device really has: delivery
+  /// for everything stored here, and read for what is open on screen. It runs
+  /// after every change, so marks never run ahead of the truth.
+  void _confirmWhatThisDeviceHas() {
+    final ServerState? s = state;
+    if (s == null || _ws == null) return;
+    final String? open = openConversationId;
+    for (final ChatMessage m in s.messages) {
+      if (m.fromId == deviceId) continue;
+      if (!conversationHas(m.conversationId, deviceId)) continue;
+      final bool onScreen = open != null && m.conversationId == open;
+      if (onScreen) {
+        if (m.readBy.contains(deviceId) || _saidRead.contains(m.id)) continue;
+        _saidRead.add(m.id);
+        _send(<String, dynamic>{
+          't': 'cmd',
+          'op': 'message.read',
+          'data': <String, dynamic>{'messageId': m.id},
+        });
+        continue;
+      }
+      if (m.deliveredTo.contains(deviceId) || _saidDelivered.contains(m.id)) {
+        continue;
+      }
+      _saidDelivered.add(m.id);
+      _send(<String, dynamic>{
+        't': 'cmd',
+        'op': 'message.delivered',
+        'data': <String, dynamic>{'messageId': m.id},
+      });
+    }
+  }
+
   void markRead(String conversationId) {
     _send(<String, dynamic>{
       't': 'cmd',

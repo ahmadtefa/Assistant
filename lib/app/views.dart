@@ -481,6 +481,8 @@ class Bubble extends StatelessWidget {
     this.showSender = false,
     this.onOpenFile,
     this.amber = false,
+    this.delivered = false,
+    this.read = false,
   });
 
   final ChatMessage message;
@@ -488,6 +490,12 @@ class Bubble extends StatelessWidget {
   final bool showSender;
   final VoidCallback? onOpenFile;
   final bool amber;
+
+  /// The other side confirmed it stored this message.
+  final bool delivered;
+
+  /// The other side opened the conversation and saw this message.
+  final bool read;
 
   @override
   Widget build(BuildContext context) {
@@ -542,17 +550,73 @@ class Bubble extends StatelessWidget {
               ),
             ],
             const SizedBox(height: 4),
-            Text(
-              fmtTime(message.at),
-              style: TextStyle(
-                fontSize: 11,
-                color: mine && !amber ? Colors.white70 : Brand.mute,
-              ),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Text(
+                  fmtTime(message.at),
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: mine && !amber ? Colors.white70 : Brand.mute,
+                  ),
+                ),
+                if (mine && !amber) ...<Widget>[
+                  const SizedBox(width: 5),
+                  MessageTicks(delivered: delivered, read: read),
+                ],
+              ],
             ),
           ],
         ),
       ),
     );
+  }
+}
+
+/// One tick when the message left this device, two when the other device has
+/// it, and two in blue when the other device opened the conversation.
+class MessageTicks extends StatelessWidget {
+  const MessageTicks({
+    super.key,
+    required this.delivered,
+    required this.read,
+  });
+
+  final bool delivered;
+  final bool read;
+
+  @override
+  Widget build(BuildContext context) {
+    if (read) {
+      return const Icon(Icons.done_all, size: 15, color: Color(0xFF8FD3FF));
+    }
+    if (delivered) {
+      return const Icon(Icons.done_all, size: 15, color: Colors.white70);
+    }
+    return const Icon(Icons.done, size: 15, color: Colors.white54);
+  }
+}
+
+/// The same marks on an announcement card, in the card's own colours.
+class AnnouncementTicks extends StatelessWidget {
+  const AnnouncementTicks({
+    super.key,
+    required this.delivered,
+    required this.read,
+  });
+
+  final bool delivered;
+  final bool read;
+
+  @override
+  Widget build(BuildContext context) {
+    if (read) {
+      return const Icon(Icons.done_all, size: 15, color: Brand.green);
+    }
+    if (delivered) {
+      return const Icon(Icons.done_all, size: 15, color: Brand.mute);
+    }
+    return const Icon(Icons.done, size: 15, color: Brand.mute);
   }
 }
 
@@ -596,8 +660,9 @@ class PhraseChips extends StatelessWidget {
   }
 }
 
-/// The writing box at the bottom of a conversation.
-class Composer extends StatelessWidget {
+/// The writing box at the bottom of a conversation, the way a phone chat
+/// works: full width, sitting on the bottom edge, growing as the text grows.
+class Composer extends StatefulWidget {
   const Composer({
     super.key,
     required this.controller,
@@ -618,69 +683,139 @@ class Composer extends StatelessWidget {
   final bool amber;
 
   @override
+  State<Composer> createState() => _ComposerState();
+}
+
+class _ComposerState extends State<Composer> {
+  @override
+  void initState() {
+    super.initState();
+    widget.controller.addListener(_onTextChanged);
+  }
+
+  @override
+  void didUpdateWidget(Composer old) {
+    super.didUpdateWidget(old);
+    if (old.controller != widget.controller) {
+      old.controller.removeListener(_onTextChanged);
+      widget.controller.addListener(_onTextChanged);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_onTextChanged);
+    super.dispose();
+  }
+
+  /// The send button is only alive when there is something to send.
+  void _onTextChanged() {
+    final bool hasText = widget.controller.text.trim().isNotEmpty;
+    if (hasText != _hasText) setState(() => _hasText = hasText);
+  }
+
+  bool _hasText = false;
+
+  @override
   Widget build(BuildContext context) {
+    final Color sendColor = widget.amber ? Brand.amber : Brand.navy;
     return Container(
       color: Colors.white,
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          if (phrases.isNotEmpty) ...<Widget>[
-            PhraseChips(
-              phrases: phrases,
-              onTap: (String p) {
-                controller.text = p;
-                onPhrase?.call(p);
-              },
+      child: SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            if (widget.phrases.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(10, 8, 10, 0),
+                child: PhraseChips(
+                  phrases: widget.phrases,
+                  onTap: (String p) {
+                    widget.controller.text = p;
+                    widget.onPhrase?.call(p);
+                  },
+                ),
+              ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: <Widget>[
+                  Expanded(
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF3F5F8),
+                        borderRadius: BorderRadius.circular(22),
+                        border: Border.all(color: Brand.hair),
+                      ),
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: <Widget>[
+                          if (widget.onAttach != null)
+                            IconButton(
+                              onPressed: widget.onAttach,
+                              tooltip: 'ملف أو صورة',
+                              icon: const Icon(Icons.attach_file, size: 20),
+                              color: Brand.textSecondary,
+                            ),
+                          Expanded(
+                            child: Padding(
+                              padding:
+                                  const EdgeInsets.symmetric(vertical: 11),
+                              child: TextField(
+                                controller: widget.controller,
+                                minLines: 1,
+                                maxLines: 6,
+                                keyboardType: TextInputType.multiline,
+                                textInputAction: TextInputAction.newline,
+                                style: const TextStyle(
+                                  fontFamily: Brand.family,
+                                  fontSize: 15,
+                                  height: 1.35,
+                                  color: Brand.navy,
+                                ),
+                                decoration: InputDecoration(
+                                  isDense: true,
+                                  border: InputBorder.none,
+                                  hintText: widget.hint,
+                                  hintStyle: const TextStyle(
+                                    fontFamily: Brand.family,
+                                    fontSize: 14,
+                                    color: Brand.mute,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  SizedBox(
+                    width: 48,
+                    height: 48,
+                    child: Material(
+                      color: _hasText ? sendColor : const Color(0xFFDCE3EC),
+                      shape: const CircleBorder(),
+                      child: InkWell(
+                        customBorder: const CircleBorder(),
+                        onTap: widget.onSend,
+                        child: Icon(
+                          Icons.send,
+                          size: 21,
+                          color: _hasText ? Colors.white : Brand.mute,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
-            const SizedBox(height: 10),
           ],
-          Row(
-            children: <Widget>[
-              Expanded(
-                child: TextField(
-                  controller: controller,
-                  textInputAction: TextInputAction.send,
-                  onSubmitted: (String _) => onSend(),
-                  decoration: InputDecoration(
-                    hintText: hint,
-                    hintStyle: const TextStyle(
-                      fontSize: 14,
-                      color: Brand.mute,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 10),
-              if (onAttach != null) ...<Widget>[
-                OutlinedButton.icon(
-                  onPressed: onAttach,
-                  icon: const Icon(Icons.attach_file, size: 18),
-                  label: const Text('ملف أو صورة'),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: Brand.navy,
-                    side: const BorderSide(color: Color(0xFFC9D3E0)),
-                    minimumSize: const Size(0, 48),
-                    textStyle: const TextStyle(
-                      fontFamily: Brand.family,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 10),
-              ],
-              FilledButton(
-                onPressed: onSend,
-                style: FilledButton.styleFrom(
-                  backgroundColor: amber ? Brand.amber : Brand.navy,
-                  minimumSize: const Size(92, 48),
-                ),
-                child: const Text('إرسال'),
-              ),
-            ],
-          ),
-        ],
+        ),
       ),
     );
   }

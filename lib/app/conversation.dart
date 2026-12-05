@@ -20,6 +20,8 @@ class ConversationScreen extends StatefulWidget {
     this.onAttach,
     this.onOpenFile,
     this.onOpen,
+    this.onClose,
+    this.peerId,
     this.online = true,
     this.phrases = const <String>[],
     this.hint = 'اكتب رسالة...',
@@ -35,6 +37,10 @@ class ConversationScreen extends StatefulWidget {
   final Future<void> Function()? onAttach;
   final Future<void> Function(ChatMessage message)? onOpenFile;
   final VoidCallback? onOpen;
+  final VoidCallback? onClose;
+
+  /// The device on the other side, used for the delivery and read marks.
+  final String? peerId;
   final bool online;
   final List<String> phrases;
   final String hint;
@@ -57,6 +63,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
 
   @override
   void dispose() {
+    widget.onClose?.call();
     widget.listenable.removeListener(_markRead);
     if (widget.composer == null) _composer.dispose();
     super.dispose();
@@ -126,6 +133,12 @@ class _ConversationScreenState extends State<ConversationScreen> {
                               Bubble(
                                 message: m,
                                 mine: m.fromId == widget.selfId,
+                                delivered: widget.peerId == null
+                                    ? false
+                                    : m.deliveredToDevice(widget.peerId!),
+                                read: widget.peerId == null
+                                    ? false
+                                    : m.readByDevice(widget.peerId!),
                                 onOpenFile: widget.onOpenFile == null
                                     ? null
                                     : () => widget.onOpenFile!(m),

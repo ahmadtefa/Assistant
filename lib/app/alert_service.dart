@@ -4,16 +4,20 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:window_manager/window_manager.dart';
 
+import 'ring.dart';
+
 /// Makes a bell call impossible to miss.
 ///
 /// Android: a high-importance notification with a full-screen intent, so the
 /// alert lands over whatever the secretary is doing.
-/// Windows: the program window comes to the front, stays on top, and beeps
-/// until the call is answered.
+/// Windows: the program window comes to the front, stays on top, and a ring
+/// plays through a separate process until the call is answered, so a
+/// minimised window or another program in front does not silence it.
 class AlertService {
   static const MethodChannel _channel =
       MethodChannel('kayan.assistant/alerts');
   static Timer? _beep;
+  static Process? _ringProcess;
 
   static Future<void> init() async {
     if (!Platform.isWindows) return;
@@ -47,7 +51,7 @@ class AlertService {
     }
     if (Platform.isWindows) {
       await _raiseWindow('استدعاء من $managerName');
-      _startBeep();
+      await _startRinging();
     }
   }
 
@@ -60,7 +64,7 @@ class AlertService {
       } catch (_) {}
     }
     if (Platform.isWindows) {
-      _stopBeep();
+      await _stopRinging();
       await _releaseWindow();
     }
   }
@@ -81,10 +85,53 @@ class AlertService {
     } catch (_) {}
   }
 
+  /// Plays the ring on a loop until the call is answered.
+  ///
+  /// The sound runs in its own PowerShell process: the player loops the file
+  /// and the process sleeps beside it, so the ring keeps going while the
+  /// window is minimised or another program is in front. Answering kills the
+  /// process and the sound stops with it.
+  static Future<void> _startRinging() async {
+    await _stopRinging();
+    if (!Platform.isWindows) return;
+    try {
+      final File ring = await RingTone.file();
+      final String script =
+          r"$p = New-Object System.Media.SoundPlayer '" +
+              ring.path +
+              r"'; $p.PlayLooping(); Start-Sleep -Seconds 1800";
+      _ringProcess = await Process.start(
+        'powershell',
+        <String>[
+          '-NoProfile',
+          '-NonInteractive',
+          '-WindowStyle',
+          'Hidden',
+          '-Command',
+          script,
+        ],
+      );
+    } catch (_) {
+      // If the player will not start, the old beep is better than silence.
+      _startBeep();
+    }
+  }
+
+  static Future<void> _stopRinging() async {
+    final Process? player = _ringProcess;
+    _ringProcess = null;
+    if (player != null) {
+      try {
+        player.kill();
+      } catch (_) {}
+    }
+    _stopBeep();
+  }
+
   static void _startBeep() {
     _stopBeep();
     _beepOnce();
-    _beep = Timer.periodic(const Duration(seconds: 4), (_) => _beepOnce());
+    _beep = Timer.periodic(const Duration(seconds: 3), (_) => _beepOnce());
   }
 
   static void _stopBeep() {

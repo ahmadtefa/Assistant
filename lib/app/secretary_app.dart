@@ -8,6 +8,7 @@ import '../core/models.dart';
 import '../core/server.dart';
 import '../core/store.dart';
 import 'alert_service.dart';
+import 'sounds.dart';
 import 'settings.dart';
 import 'theme.dart';
 import 'views.dart';
@@ -148,9 +149,22 @@ class _SecretaryAppState extends State<SecretaryApp> {
   void _onEvent(String event, Map<String, dynamic> data) {
     if (!mounted) return;
     _checkCall();
+    if (event == 'message.new' && data['message'] is Map) {
+      final ChatMessage m = ChatMessage.fromJson(
+        Map<String, dynamic>.from(data['message'] as Map),
+      );
+      final String? open = _selectedDevice;
+      final bool onScreen =
+          open != null && m.conversationId == conversationIdFor(_selfId(), open);
+      if (m.fromId != _selfId() && !onScreen) {
+        MessageSound.play();
+      }
+    }
     setState(() {});
     _tick.value++;
   }
+
+  String _selfId() => _server?.selfId ?? '';
 
   void _checkCall() {
     final ServerState? state = _store?.state;
@@ -431,6 +445,8 @@ class _SecretaryAppState extends State<SecretaryApp> {
         Bubble(
           message: m,
           mine: m.fromId == selfId,
+          delivered: m.deliveredToDevice(selected.id),
+          read: m.readByDevice(selected.id),
           onOpenFile: () => _openStoredFile(m),
         ),
       );

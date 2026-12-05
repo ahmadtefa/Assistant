@@ -147,7 +147,9 @@ class ChatMessage {
     this.fileMime,
     this.fileSize,
     List<String>? readBy,
-  }) : readBy = readBy ?? <String>[];
+    List<String>? deliveredTo,
+  })  : readBy = readBy ?? <String>[],
+        deliveredTo = deliveredTo ?? <String>[];
 
   final String id;
   final String conversationId;
@@ -163,6 +165,19 @@ class ChatMessage {
   /// The devices that have already seen this message. The sender counts as
   /// having seen his own message without being in the list.
   final List<String> readBy;
+
+  /// The devices that confirmed they stored this message. A device only
+  /// confirms after the message is in its own hands, so a mark here is
+  /// something the other side really did, not something we assumed.
+  final List<String> deliveredTo;
+
+  /// Whether this message reached that device. The sender always has it.
+  bool deliveredToDevice(String deviceId) =>
+      fromId == deviceId || deliveredTo.contains(deviceId);
+
+  /// Whether that device opened the conversation and saw this message.
+  bool readByDevice(String deviceId) =>
+      fromId == deviceId || readBy.contains(deviceId);
 
   bool get hasFile => fileId != null && fileId!.isNotEmpty;
 
@@ -188,6 +203,12 @@ class ChatMessage {
           for (final Object? id in (j['readBy'] is List ? j['readBy'] as List : const <Object>[]))
             if (id is String) id,
         ],
+        deliveredTo: <String>[
+          for (final Object? id in (j['deliveredTo'] is List
+              ? j['deliveredTo'] as List
+              : const <Object>[]))
+            if (id is String) id,
+        ],
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -202,9 +223,11 @@ class ChatMessage {
         'fileMime': fileMime,
         'fileSize': fileSize,
         'readBy': readBy,
+        'deliveredTo': deliveredTo,
       };
 
-  ChatMessage copyWith({List<String>? readBy}) => ChatMessage(
+  ChatMessage copyWith({List<String>? readBy, List<String>? deliveredTo}) =>
+      ChatMessage(
         id: id,
         conversationId: conversationId,
         fromId: fromId,
@@ -216,6 +239,7 @@ class ChatMessage {
         fileMime: fileMime,
         fileSize: fileSize,
         readBy: readBy ?? this.readBy,
+        deliveredTo: deliveredTo ?? this.deliveredTo,
       );
 }
 

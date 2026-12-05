@@ -8,6 +8,7 @@ import '../core/format.dart';
 import '../core/models.dart';
 import 'alert_service.dart';
 import 'conversation.dart';
+import 'sounds.dart';
 import 'settings.dart';
 import 'theme.dart';
 import 'views.dart';
@@ -67,6 +68,7 @@ class _ManagerAppState extends State<ManagerApp> {
       name: settings.name,
       device: Platform.isWindows ? Platform.localHostname : 'Android',
     );
+    client.onMessageArrived = (ChatMessage _) => MessageSound.play();
     client.addListener(_onChange);
     if (!mounted) return;
     setState(() {
@@ -349,8 +351,14 @@ class _ManagerAppState extends State<ManagerApp> {
           messages: () => client.messagesWith(other.id),
           selfId: client.deviceId,
           online: client.online,
-          onOpen: () =>
-              client.markRead(conversationIdFor(client.deviceId, other.id)),
+          peerId: other.id,
+          onOpen: () {
+            client.setOpenConversation(
+              conversationIdFor(client.deviceId, other.id),
+            );
+            client.markRead(conversationIdFor(client.deviceId, other.id));
+          },
+          onClose: () => client.setOpenConversation(null),
           onSend: (String text) => client.sendTo(other.id, text: text),
           onAttach: () => _attachTo(client, other.id),
           onOpenFile: (ChatMessage m) => _download(client, m),
@@ -441,6 +449,19 @@ class _ManagerAppState extends State<ManagerApp> {
     );
   }
 
+  /// Whether every other device on the network has this announcement, or has
+  /// opened it. A device that has not said so yet leaves the mark where it
+  /// was instead of guessing.
+  bool _allOthers(ManagerClient client, ChatMessage m, {required bool read}) {
+    final List<Device> others = client.otherDevices;
+    if (others.isEmpty) return false;
+    for (final Device d in others) {
+      final bool ok = read ? m.readByDevice(d.id) : m.deliveredToDevice(d.id);
+      if (!ok) return false;
+    }
+    return true;
+  }
+
   Widget _announcementCard(ManagerClient client, ChatMessage m) {
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
@@ -469,6 +490,13 @@ class _ManagerAppState extends State<ManagerApp> {
                 fmtTime(m.at),
                 style: const TextStyle(fontSize: 12, color: Brand.textSecondary),
               ),
+              if (m.fromId == client.deviceId) ...<Widget>[
+                const SizedBox(width: 6),
+                AnnouncementTicks(
+                  delivered: _allOthers(client, m, read: false),
+                  read: _allOthers(client, m, read: true),
+                ),
+              ],
             ],
           ),
           const SizedBox(height: 6),

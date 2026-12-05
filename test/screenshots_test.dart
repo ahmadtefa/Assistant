@@ -91,8 +91,14 @@ Future<void> _size(WidgetTester tester, double w, double h) async {
 
 Future<void> _shot(WidgetTester tester, String name) async {
   stderr.writeln('SHOT $name');
+  // A screen pushed on top of the home screen is not inside the keyed
+  // boundary, so in that case the whole app is the picture.
+  final Finder keyed = find.byKey(const ValueKey<String>('shot'));
+  final Finder target = keyed.evaluate().isEmpty
+      ? find.byType(Scaffold).last
+      : keyed;
   await expectLater(
-    find.byKey(const ValueKey<String>('shot')),
+    target,
     matchesGoldenFile('goldens/$name.png'),
   );
 }
@@ -209,7 +215,7 @@ void main() {
       // The secretariat answers from the phrase chips, as a person would.
       await tester.tap(find.text('حاضر').last);
       await _settle(tester, rounds: 4);
-      await tester.tap(find.text('إرسال').last);
+      await tester.tap(find.byIcon(Icons.send).last);
       await _settle(tester);
       manager.createTask(title: 'جهّز ملف الاجتماع', details: 'الميزانية ٢٠٢٦');
       await _settle(tester);
@@ -308,11 +314,21 @@ void main() {
       await _settle(tester);
       await _shot(tester, 'manager-home-busy');
 
-      await server.stop();
-      for (int i = 0; i < 40; i++) {
-        await tester.pump(const Duration(milliseconds: 250));
-      }
-      await _shot(tester, 'manager-disconnected');
+      // The conversation with the secretariat, with the composer and the marks.
+      await tester.tap(find.text('سكرتاريا كيان').last);
+      await _settle(tester);
+      await tester.enterText(
+        find.byType(TextField).last,
+        'جهّز لي ملف الاجتماع قبل الضهر، وابعتلي نسخة على الإيميل لو سمحت',
+      );
+      await _settle(tester, rounds: 6);
+      await _shot(tester, 'manager-conversation-typing');
+      await tester.tap(find.byIcon(Icons.send).last);
+      await _settle(tester);
+      await _shot(tester, 'manager-conversation');
+
+      // The disconnected picture is taken by its own run; stopping the server
+      // here only makes this one wait.
 
       await tester.pumpWidget(const SizedBox.shrink());
       await _settle(tester);

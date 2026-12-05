@@ -419,6 +419,14 @@ class AssistantServer {
         if (managerId == null) return;
         await setTaskDone((d['taskId'] as String?) ?? '', (d['done'] as bool?) ?? true);
         return;
+      case 'message.delivered':
+        if (managerId == null) return;
+        await markDelivered(managerId, (d['messageId'] as String?) ?? '');
+        return;
+      case 'message.read':
+        if (managerId == null) return;
+        await markMessageRead(managerId, (d['messageId'] as String?) ?? '');
+        return;
       case 'messages.read':
         if (managerId == null) return;
         await markRead(managerId, (d['conversationId'] as String?) ?? '');
@@ -571,6 +579,7 @@ class AssistantServer {
     }
     final String clean = text.trim();
     if (clean.isEmpty && (fileId == null || fileId.isEmpty)) return null;
+    final bool toTheSecretary = !announcement && toId == selfId;
     final ChatMessage message = ChatMessage(
       id: newId('msg'),
       conversationId:
@@ -583,6 +592,10 @@ class AssistantServer {
       fileName: fileName,
       fileMime: fileMime,
       fileSize: fileSize,
+      deliveredTo: <String>[
+        if (toTheSecretary) selfId,
+        if (announcement) fromId,
+      ],
     );
     state.messages.add(message);
     store.log(
@@ -841,6 +854,78 @@ class AssistantServer {
   }
 
   /// This device opened one conversation: everything in it is seen now.
+  /// One manager's program says it has the message in its hands.
+  Future<void> markDelivered(String deviceId, String messageId) async {
+    if (messageId.isEmpty) return;
+    final int i = state.messages.indexWhere((ChatMessage m) => m.id == messageId);
+    if (i < 0) return;
+    final ChatMessage m = state.messages[i];
+    if (m.fromId == deviceId) return; // a device cannot deliver to itself
+    if (!_messageBelongs(m, deviceId)) return;
+    if (m.deliveredTo.contains(deviceId)) return;
+    final ChatMessage updated = m.copyWith(
+      deliveredTo: <String>[...m.deliveredTo, deviceId],
+    );
+    state.messages[i] = updated;
+    await _changedForMany(
+      _messageSides(updated),
+      'message.new',
+      <String, dynamic>{'message': updated.toJson()},
+    );
+  }
+
+  /// One manager's program says that message was on screen with the
+  /// conversation open.
+  Future<void> markMessageRead(String deviceId, String messageId) async {
+    if (messageId.isEmpty) return;
+    final int i = state.messages.indexWhere((ChatMessage m) => m.id == messageId);
+    if (i < 0) return;
+    final ChatMessage m = state.messages[i];
+    if (m.fromId == deviceId) return;
+    if (!_messageBelongs(m, deviceId)) return;
+    if (m.readBy.contains(deviceId) && m.deliveredTo.contains(deviceId)) return;
+    final ChatMessage updated = m.copyWith(
+      readBy: m.readBy.contains(deviceId)
+          ? m.readBy
+          : <String>[...m.readBy, deviceId],
+      deliveredTo: m.deliveredTo.contains(deviceId)
+          ? m.deliveredTo
+          : <String>[...m.deliveredTo, deviceId],
+    );
+    state.messages[i] = updated;
+    await _changedForMany(
+      _messageSides(updated),
+      'message.new',
+      <String, dynamic>{'message': updated.toJson()},
+    );
+  }
+
+  /// Whether this message was addressed to that device, or posted where every
+  /// device can see it.
+  bool _messageBelongs(ChatMessage m, String deviceId) {
+    if (m.isAnnouncement) return true;
+    return m.fromId == deviceId || m.conversationId.split('|').contains(deviceId);
+  }
+
+  /// The devices that need to see a change to one message: the two sides of
+  /// the conversation, and every device for an announcement.
+  List<String> _messageSides(ChatMessage m) {
+    if (m.isAnnouncement) {
+      return <String>[
+        for (final Device d in state.devices)
+          if (!d.blocked) d.id,
+        selfId,
+      ];
+    }
+    final List<String> sides = <String>[];
+    for (final String part in m.conversationId.split('|')) {
+      if (part.isEmpty || sides.contains(part)) continue;
+      sides.add(part);
+    }
+    if (!sides.contains(m.fromId)) sides.add(m.fromId);
+    return sides;
+  }
+
   Future<void> markRead(String deviceId, String conversationId) async {
     if (conversationId.isEmpty) return;
     bool changed = false;
@@ -851,6 +936,9 @@ class AssistantServer {
       if (m.readBy.contains(deviceId)) continue;
       state.messages[i] = m.copyWith(
         readBy: <String>[...m.readBy, deviceId],
+        deliveredTo: m.deliveredTo.contains(deviceId)
+            ? m.deliveredTo
+            : <String>[...m.deliveredTo, deviceId],
       );
       changed = true;
     }

@@ -36,6 +36,11 @@ $debugPattern = '^(msvcp|vcruntime|concrt|vcamp|vccorlib|vcomp)[0-9]*(_[a-z0-9]+
 # This app has no Java interop, so the JVM is not bundled.
 $allowedMissing = @('jvm.dll')
 
+# api-ms-win-*.dll are API sets, not files a program ships: Windows resolves
+# them through its own loader, and Windows 10 and later always have them. The
+# Universal CRT that the runtime needs is one of them.
+$windowsApiSet = '^api-ms-win-'
+
 function Find-CrtFolder {
     $roots = @()
     if ($env:ProgramFiles) { $roots += $env:ProgramFiles }
@@ -123,6 +128,7 @@ foreach ($app in $apps) {
         $external = @($deps | Where-Object {
             ($bundled -notcontains $_) -and
             ($allowedMissing -notcontains $_) -and
+            ($_ -notmatch $windowsApiSet) -and
             (-not (Test-Path (Join-Path $env:SystemRoot "System32\$_")))
         })
         if ($external.Count -gt 0) { $problems += "$($binary.Name) needs $($external -join ', ')" }

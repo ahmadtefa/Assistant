@@ -195,6 +195,38 @@ class TvClient {
     });
   }
 
+  /// Starts a live stream to the screen: this side makes the offer, the screen
+  /// answers with its own, and the picture travels between them on the office
+  /// network with a small delay. The screen shows it in the video part of its
+  /// show, under the layout named `live`.
+  Future<String> liveStart({
+    required String sessionId,
+    required String kind,
+    required String title,
+    required String from,
+    required String offer,
+  }) async {
+    final Map<String, dynamic> j =
+        await _post('/api/v1/live/start', <String, dynamic>{
+      'sessionId': sessionId,
+      'kind': kind,
+      'title': title,
+      'from': from,
+      'offer': offer,
+    });
+    final String answer = (j['answer'] as String?) ?? '';
+    if (answer.isEmpty) {
+      throw TvError(0, 'no answer',
+          custom: 'الشاشة ما ردتش على البث. جرب تاني، ولو كرر، اتأكد إن '
+              'برنامج الشاشة شغال على نفس الشبكة الداخلية.');
+    }
+    return answer;
+  }
+
+  /// Ends the live stream and puts the show back as it was.
+  Future<void> liveStop(String sessionId) =>
+      _post('/api/v1/live/stop', <String, dynamic>{'sessionId': sessionId});
+
   /// Sends one file to the screen, which writes it on the stick.
   Future<void> uploadMedia(String name, List<int> bytes) async {
     _requireLocal();

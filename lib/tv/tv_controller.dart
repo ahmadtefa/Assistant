@@ -30,6 +30,7 @@ class TvController extends ChangeNotifier {
   TvClient? _client;
   TvCall? _call;
   TvScreenStatus? _status;
+  String? _live;
   TvCallState _state = TvCallState.idle;
   String? _problem;
   StreamSubscription<TvEvent>? _events;
@@ -70,6 +71,62 @@ class TvController extends ChangeNotifier {
     } catch (_) {
       // The card already says the screen is not answering; a status line is
       // not worth a second error.
+    }
+  }
+
+  /// The live stream that is running, if one is.
+  String? get liveSession => _live;
+
+  /// Starts the live stream with an offer made here, and keeps the session so
+  /// it can be stopped from the same tab.
+  Future<bool> startLive({
+    required String sessionId,
+    required String kind,
+    required String title,
+    required String offer,
+  }) async {
+    final TvClient? client = _client;
+    if (client == null) {
+      _problem = 'الشاشة مش مقترنة. الاقتران بكود الـPIN مرة واحدة.';
+      notifyListeners();
+      return false;
+    }
+    _problem = null;
+    try {
+      await client.liveStart(
+        sessionId: sessionId,
+        kind: kind,
+        title: title,
+        from: clientName,
+        offer: offer,
+      );
+      _live = sessionId;
+      notifyListeners();
+      return true;
+    } on TvError catch (e) {
+      _problem = e.message;
+      notifyListeners();
+      return false;
+    } catch (_) {
+      _problem = 'مش قادر أوصل للشاشة. التأكد إن برنامج الشاشة شغال على نفس '
+          'الشبكة الداخلية، وبعدها إعادة المحاولة.';
+      notifyListeners();
+      return false;
+    }
+  }
+
+  /// Ends the live stream.
+  Future<void> stopLive() async {
+    final TvClient? client = _client;
+    final String? id = _live;
+    if (client == null || id == null) return;
+    _live = null;
+    notifyListeners();
+    try {
+      await client.liveStop(id);
+    } catch (_) {
+      // The screen drops the stream by itself when the connection goes; the
+      // line about the screen already tells the person.
     }
   }
 

@@ -110,6 +110,32 @@ void main() {
     await screen.stop();
   });
 
+  test('the live stream goes out with an offer and comes back with an answer',
+      () async {
+    final FakeScreen screen = FakeScreen();
+    await screen.start();
+    final TvClient client = TvClient(
+      screen: TvScreen(
+          id: 'screen-1', name: 'شاشة', ip: '127.0.0.1', port: screen.port),
+    );
+    await client.pair(pin: FakeScreen.pin, client: 'manager', name: 'أحمد');
+
+    final String answer = await client.liveStart(
+      sessionId: 'live-1',
+      kind: 'screen',
+      title: 'شاشة أحمد',
+      from: 'أحمد',
+      offer: 'v=0\r\no=- 1 1 IN IP4 0.0.0.0\r\ns=-\r\n',
+    );
+    expect(answer, contains('v=0'));
+    expect(screen.liveSession, 'live-1');
+    expect(screen.liveKind, 'screen');
+
+    await client.liveStop('live-1');
+    expect(screen.liveSession, isNull);
+    await screen.stop();
+  });
+
   test('the stick line says what to do when it is not in the screen', () {
     final TvScreenStatus out = TvScreenStatus(usbMounted: false);
     expect(out.line, contains('مش راكبة'));

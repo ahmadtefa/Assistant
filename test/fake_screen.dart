@@ -62,6 +62,10 @@ class FakeScreen {
   final List<String> uploaded = <String>[];
   Map<String, dynamic>? playlist;
 
+  /// The live stream the screen was asked to carry, and what kind it is.
+  String? liveSession;
+  String? liveKind;
+
   Future<void> _onHttp(HttpRequest r) async {
     final String path = r.uri.path;
     if (path == '/api/v1/media') {
@@ -121,6 +125,22 @@ class FakeScreen {
         r.response.headers.contentType = ContentType.json;
         r.response.write(jsonEncode(<String, dynamic>{'exited': true}));
       }
+    } else if (path == '/api/v1/live/start') {
+      liveSession = j['sessionId'] as String?;
+      liveKind = j['kind'] as String?;
+      r.response.headers.contentType = ContentType.json;
+      r.response.write(jsonEncode(<String, dynamic>{
+        'answer': 'v=0\r\no=- 0 0 IN IP4 127.0.0.1\r\ns=-\r\n',
+      }));
+      _broadcast(<String, dynamic>{
+        'type': 'live.started',
+        'sessionId': liveSession,
+      });
+    } else if (path == '/api/v1/live/stop') {
+      liveSession = null;
+      r.response.headers.contentType = ContentType.json;
+      r.response.write(jsonEncode(<String, dynamic>{'stopped': true}));
+      _broadcast(<String, dynamic>{'type': 'live.stopped'});
     } else if (path == '/api/v1/playlist') {
       playlist = j;
       r.response.headers.contentType = ContentType.json;

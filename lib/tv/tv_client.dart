@@ -1,0 +1,244 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'tv_screen.dart';
+
+/// A request the screen refused, with the line the office program shows.
+class TvError implements Exception {
+  TvError(this.statusCode, this.body, {this.about = ''});
+
+  final int statusCode;
+  final String body;
+  final String about;
+
+  /// What happened and what to do about it, in one line.
+  String get message {
+    switch (statusCode) {
+      case 401:
+        return 'الشاشة مش عارفة الجهاز ده. الاقتران بكود الـPIN من جديد.';
+      case 403:
+        return 'كود الـPIN غلط. الكود اللي على الشاشة بيتغير، اقراه تاني.';
+      case 404:
+        return 'الشاشة مش لاقية $about. التأكد إن برنامج الشاشة شغال.';
+      case 409:
+        return 'الاستدعاء ده اترد عليه خلاص.';
+      case 429:
+        return 'طلبات كتير ورا بعض. الانتظار شوية وإعادة المحاولة.';
+      default:
+        return 'الشاشة رفضت الطلب ($statusCode). التأكد إن برنامج الشاشة '
+            'شغال على نفس الشبكة الداخلية.';
+    }
+  }
+
+  @override
+  String toString() => 'TvError($statusCode) $body';
+}
+
+/// One bell call on a reception screen.
+class TvCall {
+  TvCall({
+    required this.id,
+    this.from = '',
+    this.role = '',
+    this.timeoutSec = 45,
+    this.answeredBy = '',
+  });
+
+  final String id;
+  final String from;
+  final String role;
+  final int timeoutSec;
+  final String answeredBy;
+
+  bool get isAnswered => answeredBy.isNotEmpty;
+
+  static TvCall? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final Map<String, dynamic> j = Map<String, dynamic>.from(raw);
+    final String id = (j['id'] as String?) ?? '';
+    if (id.isEmpty) return null;
+    return TvCall(
+      id: id,
+      from: (j['from'] as String?) ?? '',
+      role: (j['role'] as String?) ?? '',
+      timeoutSec: (j['timeoutSec'] as num?)?.toInt() ?? 45,
+      answeredBy: (j['answeredBy'] as String?) ?? '',
+    );
+  }
+}
+
+/// One event from the screen's WebSocket.
+class TvEvent {
+  TvEvent(this.type, this.call, this.raw);
+
+  final String type;
+  final TvCall? call;
+  final Map<String, dynamic> raw;
+
+  static TvEvent? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final Map<String, dynamic> j = Map<String, dynamic>.from(raw);
+    final String type = (j['type'] as String?) ?? '';
+    if (type.isEmpty) return null;
+    return TvEvent(type, TvCall.fromJson(j['call']), j);
+  }
+}
+
+/// Talks to one reception screen: pair once, then call and answer.
+class TvClient {
+  TvClient({
+    required this.screen,
+    this.token,
+    Duration timeout = const Duration(seconds: 6),
+  }) : _timeout = timeout;
+
+  final TvScreen screen;
+  String? token;
+  final Duration _timeout;
+
+  /// The single pairing step: the screen shows a six digit PIN, this trades it
+  /// for a token that every later request carries.
+  Future<String> pair({
+    required String pin,
+    required String client,
+    required String name,
+  }) async {
+    final Map<String, dynamic> j = await _post('/api/v1/pair', <String, dynamic>{
+      'pin': pin,
+      'client': client,
+      'name': name,
+    }, withToken: false);
+    final String t = (j['token'] as String?) ?? '';
+    if (t.isEmpty) {
+      throw TvError(0, 'no token', about: 'الاقتران');
+    }
+    token = t;
+    return t;
+  }
+
+  Future<Map<String, dynamic>> info() => _get('/api/v1/info');
+
+  Future<Map<String, dynamic>> status() => _get('/api/v1/status');
+
+  Future<TvCall> call({
+    required String from,
+    required String role,
+    int timeoutSec = 45,
+  }) async {
+    final Map<String, dynamic> j =
+        await _post('/api/v1/call', <String, dynamic>{
+      'from': from,
+      'role': role,
+      'timeoutSec': timeoutSec,
+    });
+    final TvCall? c = TvCall.fromJson(j['call'] ?? j);
+    if (c == null) throw TvError(0, 'no call id', about: 'الاستدعاء');
+    return c;
+  }
+
+  Future<void> answer(String callId, {String by = ''}) async {
+    await _post('/api/v1/call/$callId/answer', <String, dynamic>{
+      if (by.isNotEmpty) 'by': by,
+    });
+  }
+
+  /// The screen's events: status, call.ringing, call.ended, playlist.applied,
+  /// usb.changed.
+  ///
+  /// The stream closes when the screen drops the connection, so the caller
+  /// knows to look for the screen again instead of waiting forever.
+  Stream<TvEvent> events() {
+    final StreamController<TvEvent> out = StreamController<TvEvent>();
+    WebSocket? socket;
+    bool closed = false;
+    Future<void> open() async {
+      try {
+        final String? t = token;
+        socket = await WebSocket.connect(
+          screen.wsUrl,
+          headers: t == null || t.isEmpty
+              ? null
+              : <String, dynamic>{'Authorization': 'Bearer $t'},
+        ).timeout(_timeout);
+        socket!.listen(
+          (Object? data) {
+            try {
+              final TvEvent? e = TvEvent.fromJson(jsonDecode('$data'));
+              if (e != null && !closed) out.add(e);
+            } catch (_) {
+              // A packet this version does not know is skipped, not fatal.
+            }
+          },
+          onDone: () {
+            if (!closed) out.close();
+          },
+          onError: (Object _) {
+            if (!closed) out.close();
+          },
+        );
+      } catch (e) {
+        if (!closed) {
+          out.addError(e);
+          await out.close();
+        }
+      }
+    }
+
+    out.onCancel = () async {
+      closed = true;
+      await socket?.close();
+    };
+    unawaited(open());
+    return out.stream;
+  }
+
+  Future<Map<String, dynamic>> _get(String path) async {
+    final HttpClient c = HttpClient()..connectionTimeout = _timeout;
+    try {
+      final HttpClientRequest r = await c.getUrl(Uri.parse('${screen.baseUrl}$path'));
+      _auth(r);
+      return await _read(r, path);
+    } finally {
+      c.close(force: true);
+    }
+  }
+
+  Future<Map<String, dynamic>> _post(
+    String path,
+    Map<String, dynamic> body, {
+    bool withToken = true,
+  }) async {
+    final HttpClient c = HttpClient()..connectionTimeout = _timeout;
+    try {
+      final HttpClientRequest r =
+          await c.postUrl(Uri.parse('${screen.baseUrl}$path'));
+      r.headers.contentType = ContentType.json;
+      if (withToken) _auth(r);
+      r.write(jsonEncode(body));
+      return await _read(r, path);
+    } finally {
+      c.close(force: true);
+    }
+  }
+
+  void _auth(HttpClientRequest r) {
+    final String? t = token;
+    if (t != null && t.isNotEmpty) r.headers.set('Authorization', 'Bearer $t');
+  }
+
+  Future<Map<String, dynamic>> _read(
+    HttpClientRequest r,
+    String path,
+  ) async {
+    final HttpClientResponse res = await r.close().timeout(_timeout);
+    final String text = await res.transform(utf8.decoder).join();
+    if (res.statusCode >= 400) {
+      throw TvError(res.statusCode, text, about: path);
+    }
+    if (text.isEmpty) return <String, dynamic>{};
+    final Object? decoded = jsonDecode(text);
+    if (decoded is Map) return Map<String, dynamic>.from(decoded);
+    return <String, dynamic>{'value': decoded};
+  }
+}

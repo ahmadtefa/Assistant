@@ -419,6 +419,11 @@ void main() {
       await _settle(tester);
       await _shot(tester, 'manager-presentation');
 
+      // The bottom of the same tab: the live mirror and the send log.
+      await tester.drag(find.byType(ListView).first, const Offset(0, -620));
+      await _settle(tester);
+      await _shot(tester, 'manager-presentation-live');
+
       await tester.tap(find.text('الرسائل').last);
       await _settle(tester);
       server.setSecretaryStatus(SecretaryStatus.busy);

@@ -10,6 +10,7 @@ import '../core/format.dart';
 import '../core/models.dart';
 import '../tv/tv_client.dart';
 import '../tv/tv_controller.dart';
+import '../presentation/live_capture.dart';
 import '../presentation/playlist.dart';
 import '../tv/kiosk_exit.dart';
 import '../tv/tv_screen.dart';
@@ -44,6 +45,8 @@ class _ManagerAppState extends State<ManagerApp>
     with WidgetsBindingObserver {
   AppSettings? _settings;
   PresentationStore? _show;
+  LiveCapture? _live;
+  bool _liveBusy = false;
   bool _sending = false;
   TvController? _tv;
   ManagerClient? _client;
@@ -1493,6 +1496,8 @@ class _ManagerAppState extends State<ManagerApp>
               style: const TextStyle(fontSize: 12, color: Brand.danger),
             ),
           ),
+        const SizedBox(height: 12),
+        _liveCard(),
         const SizedBox(height: 16),
         _card(<Widget>[
           const Text(
@@ -1520,6 +1525,91 @@ class _ManagerAppState extends State<ManagerApp>
         ]),
       ],
     );
+  }
+
+  /// The live mirror: this machine's screen, with its sound, in the video
+  /// part of the reception screen. Office network only, small delay.
+  Widget _liveCard() {
+    final bool running = _live?.running ?? false;
+    return _card(<Widget>[
+      const Text(
+        'البث الحي',
+        style: TextStyle(
+          fontSize: 15,
+          fontWeight: FontWeight.w700,
+          color: Brand.navy,
+        ),
+      ),
+      const SizedBox(height: 6),
+      Text(
+        running
+            ? 'الشاشة بتعرض شاشتك دلوقتي. البث بيقف لوحده لو الاتصال قطع.'
+            : 'يبعت شاشتك أو النافذة اللي تختارها بالصوت، وتظهر في جزء الفيديو '
+                'على شاشة الريسبشن. الشبكة الداخلية بس.',
+        style: const TextStyle(fontSize: 13, color: Brand.textSecondary),
+      ),
+      const SizedBox(height: 10),
+      if (running)
+        FilledButton.icon(
+          onPressed: _liveBusy ? null : _stopLive,
+          style: FilledButton.styleFrom(backgroundColor: Brand.danger),
+          icon: const Icon(Icons.stop_circle_outlined, size: 18),
+          label: const Text('وقف البث'),
+        )
+      else
+        FilledButton.icon(
+          onPressed: (_liveBusy || !(_tv?.isPaired ?? false)) ? null : _startLive,
+          style: FilledButton.styleFrom(backgroundColor: Brand.navy),
+          icon: const Icon(Icons.podcasts, size: 18),
+          label: Text(_liveBusy ? 'بيبدأ…' : 'ابث الشاشة'),
+        ),
+    ]);
+  }
+
+  Future<void> _startLive() async {
+    final TvController? tv = _tv;
+    if (tv == null) return;
+    setState(() => _liveBusy = true);
+    final LiveCapture capture = LiveCapture();
+    try {
+      final Map<String, dynamic> offer = await capture.start();
+      final Map<String, dynamic>? answer = await tv.startLive(
+        sessionId: capture.sessionId ?? 'live',
+        title: 'شاشة ${_settings?.name ?? ''}',
+        offer: offer,
+      );
+      if (answer == null) {
+        await capture.stop();
+        if (!mounted) return;
+        setState(() => _liveBusy = false);
+        _toast('الشاشة ما ردتش على البث. السبب مكتوب في كارت الشاشة.');
+        return;
+      }
+      await capture.accept(answer);
+      if (!mounted) return;
+      setState(() {
+        _live = capture;
+        _liveBusy = false;
+      });
+      _toast('البث بدأ، وشاشتك ظاهرة عند الريسبشن');
+    } catch (e) {
+      await capture.stop();
+      if (!mounted) return;
+      setState(() => _liveBusy = false);
+      _toast('مش قادر أبدأ البث. اتأكد إن الجهاز بيسمح بتسجيل الشاشة، وجرب تاني.');
+    }
+  }
+
+  Future<void> _stopLive() async {
+    setState(() => _liveBusy = true);
+    await _tv?.stopLive();
+    await _live?.stop();
+    if (!mounted) return;
+    setState(() {
+      _live = null;
+      _liveBusy = false;
+    });
+    _toast('البث وقف');
   }
 
   Widget _card(List<Widget> children) => Container(

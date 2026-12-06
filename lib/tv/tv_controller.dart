@@ -79,7 +79,7 @@ class TvController extends ChangeNotifier {
 
   /// Starts the live stream with an offer made here, and keeps the session so
   /// it can be stopped from the same tab.
-  Future<bool> startLive({
+  Future<Map<String, dynamic>?> startLive({
     required String sessionId,
     required String title,
     required Map<String, dynamic> offer,
@@ -88,11 +88,11 @@ class TvController extends ChangeNotifier {
     if (client == null) {
       _problem = 'الشاشة مش مقترنة. الاقتران بكود الـPIN مرة واحدة.';
       notifyListeners();
-      return false;
+      return null;
     }
     _problem = null;
     try {
-      await client.liveStart(
+      final Map<String, dynamic> answer = await client.liveStart(
         sessionId: sessionId,
         title: title,
         from: clientName,
@@ -100,16 +100,16 @@ class TvController extends ChangeNotifier {
       );
       _live = sessionId;
       notifyListeners();
-      return true;
+      return answer;
     } on TvError catch (e) {
       _problem = e.message;
       notifyListeners();
-      return false;
+      return null;
     } catch (_) {
       _problem = 'مش قادر أوصل للشاشة. التأكد إن برنامج الشاشة شغال على نفس '
           'الشبكة الداخلية، وبعدها إعادة المحاولة.';
       notifyListeners();
-      return false;
+      return null;
     }
   }
 

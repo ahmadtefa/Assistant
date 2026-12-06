@@ -8,6 +8,9 @@ import '../core/client.dart';
 import '../core/discovery.dart';
 import '../core/format.dart';
 import '../core/models.dart';
+import '../tv/tv_client.dart';
+import '../tv/tv_controller.dart';
+import '../tv/tv_screen.dart';
 import 'alert_service.dart';
 import 'conversation.dart';
 import 'sounds.dart';
@@ -34,6 +37,7 @@ class ManagerApp extends StatefulWidget {
 class _ManagerAppState extends State<ManagerApp>
     with WidgetsBindingObserver {
   AppSettings? _settings;
+  TvController? _tv;
   ManagerClient? _client;
   int _tab = 0;
   String? _shownAck;
@@ -67,6 +71,7 @@ class _ManagerAppState extends State<ManagerApp>
     _taskTitle.dispose();
     _taskDetails.dispose();
     _client?.stop();
+    _tv?.dispose();
     super.dispose();
   }
 
@@ -82,10 +87,33 @@ class _ManagerAppState extends State<ManagerApp>
     client.chosenServerName = settings.chosenServerName;
     client.onMessageArrived = (ChatMessage _) => MessageSound.play();
     client.addListener(_onChange);
+    final TvController tv = TvController(
+      clientName: settings.name,
+      role: 'manager',
+    );
+    tv.addListener(_onChange);
+    unawaited(tv.start());
+    // A screen this phone already paired with is picked up again by itself,
+    // with the token kept on the device. No PIN is asked twice.
+    if (settings.tvToken != null && settings.tvScreenId != null) {
+      void useStoredToken() {
+        if (tv.isPaired) return;
+        for (final TvScreen x in tv.screens) {
+          if (x.id == settings.tvScreenId) {
+            unawaited(tv.pair(x, '', token: settings.tvToken));
+            return;
+          }
+        }
+      }
+
+      tv.addListener(useStoredToken);
+      useStoredToken();
+    }
     if (!mounted) return;
     setState(() {
       _settings = settings;
       _client = client;
+      _tv = tv;
     });
     if (Platform.isAndroid) {
       final DevicePermissions p = await PermissionsBridge.status();
@@ -413,6 +441,18 @@ class _ManagerAppState extends State<ManagerApp>
           ),
         ],
         const SizedBox(height: 12),
+        if (_tv != null && _tv!.screens.isNotEmpty) ...<Widget>[
+          TvScreenCard(
+            screenName: _tv!.screen?.name ?? _tv!.screens.first.name,
+            paired: _tv!.isPaired,
+            state: _tv!.callState,
+            problem: _tv!.problem,
+            onPair: () => _pairScreen(_tv!.screen ?? _tv!.screens.first),
+            onRing: () => _tv!.ring(from: _settings?.name ?? 'المدير'),
+            onAnswer: () => _tv!.answer(),
+          ),
+          const SizedBox(height: 12),
+        ],
         if (call != null) ...<Widget>[
           _callCard(
             call,
@@ -441,6 +481,52 @@ class _ManagerAppState extends State<ManagerApp>
         if (state != null) SecretaryStatusCard(status: state.status),
       ],
     );
+  }
+
+  /// The one pairing step: the six digits on the screen are traded for a
+  /// token that is kept on this device from then on.
+  Future<void> _pairScreen(TvScreen screen) async {
+    final TextEditingController pin = TextEditingController();
+    final String? entered = await showDialog<String>(
+      context: context,
+      builder: (BuildContext ctx) => AlertDialog(
+        title: const Text('كود الشاشة'),
+        content: TextField(
+          controller: pin,
+          autofocus: true,
+          maxLength: 6,
+          keyboardType: TextInputType.number,
+          decoration: const InputDecoration(
+            labelText: 'الستة أرقام اللي على الشاشة',
+          ),
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('رجوع'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(pin.text.trim()),
+            child: const Text('اقتران'),
+          ),
+        ],
+      ),
+    );
+    if (entered == null || entered.isEmpty) return;
+    try {
+      await _tv?.pair(screen, entered);
+    } on TvError {
+      return; // The card shows the line with the cause and the fix.
+    }
+    final AppSettings? settings = _settings;
+    final String? token = _tv?.token;
+    if (settings != null && token != null) {
+      settings.tvScreenId = screen.id;
+      settings.tvScreenName = screen.name;
+      settings.tvToken = token;
+      await settings.save();
+    }
+    if (mounted) setState(() {});
   }
 
   Widget _callCard(CallRequest call, {bool missed = false}) {

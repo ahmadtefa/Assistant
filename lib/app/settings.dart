@@ -15,6 +15,9 @@ class AppSettings {
     this.backupFolder,
     this.chosenServerId,
     this.chosenServerName,
+    this.tvScreenId,
+    this.tvScreenName,
+    this.tvToken,
   });
 
   String deviceId;
@@ -36,6 +39,12 @@ class AppSettings {
   /// never lands on a different machine by itself.
   String? chosenServerId;
   String? chosenServerName;
+
+  /// The reception screen this device paired with, and the token the screen
+  /// gave back. The token is a key: it is stored here and never shown.
+  String? tvScreenId;
+  String? tvScreenName;
+  String? tvToken;
 
   static Future<Directory> dataDir() async {
     final Directory base = await getApplicationDocumentsDirectory();
@@ -77,6 +86,9 @@ class AppSettings {
               backupFolder: j['backupFolder'] as String?,
               chosenServerId: j['chosenServerId'] as String?,
               chosenServerName: j['chosenServerName'] as String?,
+              tvScreenId: j['tvScreenId'] as String?,
+              tvScreenName: j['tvScreenName'] as String?,
+              tvToken: j['tvToken'] as String?,
             );
           }
         }
@@ -100,6 +112,9 @@ class AppSettings {
         'backupFolder': backupFolder,
         'chosenServerId': chosenServerId,
         'chosenServerName': chosenServerName,
+        'tvScreenId': tvScreenId,
+        'tvScreenName': tvScreenName,
+        'tvToken': tvToken,
       }),
       flush: true,
     );

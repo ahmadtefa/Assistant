@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../core/format.dart';
 import '../core/models.dart';
+import '../tv/tv_controller.dart';
 import 'theme.dart';
 
 /// The pieces the two programs are drawn from.
@@ -1299,6 +1300,135 @@ class SectionTitle extends StatelessWidget {
           fontWeight: FontWeight.w700,
           color: Brand.navy,
         ),
+      ),
+    );
+  }
+}
+
+/// The reception screen card: one screen on the office network, the bell on
+/// it, and the state of the call.
+///
+/// The screen is a server on the local network. This card is what the manager
+/// program and the secretary program both show for it.
+class TvScreenCard extends StatelessWidget {
+  const TvScreenCard({
+    super.key,
+    required this.screenName,
+    required this.paired,
+    required this.state,
+    this.answeredAt,
+    this.problem,
+    this.onPair,
+    this.onRing,
+    this.onAnswer,
+  });
+
+  final String screenName;
+  final bool paired;
+  final TvCallState state;
+  final String? answeredAt;
+  final String? problem;
+  final VoidCallback? onPair;
+  final VoidCallback? onRing;
+  final VoidCallback? onAnswer;
+
+  @override
+  Widget build(BuildContext context) {
+    final bool ringing = state == TvCallState.ringing;
+    final String line = switch (state) {
+      TvCallState.ringing => 'الاستدعاء ظاهر على الشاشة',
+      TvCallState.answered => 'اترد على الاستدعاء',
+      TvCallState.missed => 'استدعاء فات',
+      TvCallState.idle => paired ? 'جاهزة للاستدعاء' : 'مش مقترنة',
+    };
+    final Color lineColor = switch (state) {
+      TvCallState.ringing => Brand.amber,
+      TvCallState.answered => Brand.green,
+      TvCallState.missed => Brand.amber,
+      TvCallState.idle => Brand.textSecondary,
+    };
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: ringing ? Brand.amber : Brand.hair),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              const Icon(Icons.tv, size: 22, color: Brand.navy),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    const Text(
+                      'شاشة السكرتيرة',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: Brand.navy,
+                      ),
+                    ),
+                    Text(
+                      screenName,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: Brand.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              StatusChip(text: line, color: lineColor),
+            ],
+          ),
+          if (answeredAt != null && state == TvCallState.answered)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                'وقت الرد $answeredAt',
+                style: const TextStyle(fontSize: 11, color: Brand.mute),
+              ),
+            ),
+          if (problem != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                problem!,
+                style: const TextStyle(fontSize: 12, color: Brand.danger),
+              ),
+            ),
+          const SizedBox(height: 10),
+          Row(
+            children: <Widget>[
+              if (!paired)
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: onPair,
+                    child: const Text('اقتران بالكود'),
+                  ),
+                )
+              else if (ringing)
+                Expanded(
+                  child: FilledButton(
+                    onPressed: onAnswer,
+                    child: const Text('الرد على الاستدعاء'),
+                  ),
+                )
+              else
+                Expanded(
+                  child: FilledButton(
+                    onPressed: onRing,
+                    child: const Text('الجرس'),
+                  ),
+                ),
+            ],
+          ),
+        ],
       ),
     );
   }

@@ -46,6 +46,9 @@ class TvController extends ChangeNotifier {
 
   bool get isPaired => (_client?.token ?? '').isNotEmpty;
 
+  /// The token the screen gave back. Stored by the caller, never shown.
+  String? get token => _client?.token;
+
   Future<void> start({InternetAddress? target}) async {
     discovery.onChanged = notifyListeners;
     await discovery.start(target: target);

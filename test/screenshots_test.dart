@@ -557,4 +557,43 @@ void main() {
     await _settle(tester, rounds: 6);
     await _shot(tester, 'manager-pairing');
   }, skip: !_enabled);
+
+  testWidgets(
+    'the manager program: no secretary answered',
+    (WidgetTester tester) async {
+      HttpOverrides.global = null;
+      final Directory dir = await Directory.systemTemp.createTemp('shots_none');
+      _mockDocuments(dir.path);
+      final Directory data =
+          Directory('${dir.path}${Platform.pathSeparator}KayanAssistant');
+      await data.create(recursive: true);
+      final File settings =
+          File('${data.path}${Platform.pathSeparator}settings.json');
+      await settings.writeAsString(
+        '{"deviceId":"dev-ahmed","name":"أحمد","named":true,'
+        '"kioskExitHash":"${kioskExitFingerprint('كيان-2026')}"}',
+      );
+
+      final FakeScreen tvScreen = FakeScreen();
+      await tvScreen.start();
+      final TvController tv = await _pairedScreen(tvScreen, 'manager');
+
+      await _size(tester, 390, 844);
+      await tester.pumpWidget(
+        _shell(
+          RepaintBoundary(
+            key: const ValueKey<String>('shot'),
+            child: ManagerApp(tvController: tv),
+          ),
+        ),
+      );
+      await _settle(tester);
+      // «بيجهّز...» is what the first seconds say; the picture is of the
+      // screen after that, when nothing answered.
+      await tester.pump(const Duration(seconds: 9));
+      await _settle(tester);
+      await _shot(tester, 'manager-no-secretary');
+    },
+    skip: !_enabled,
+  );
 }

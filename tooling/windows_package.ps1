@@ -123,7 +123,7 @@ foreach ($app in $apps) {
     # 3. Everything a binary needs is either beside it or part of Windows.
     $bundled = @(Get-ChildItem $folder -File | ForEach-Object { $_.Name.ToLower() })
     $problems = @()
-    foreach ($binary in @(Get-ChildItem $folder -File | Where-Object { $_.Extension -in @('.exe', '.dll') })) {
+    foreach ($binary in @(Get-ChildItem $folder -Recurse -File | Where-Object { $_.Extension -in @('.exe', '.dll') })) {
         $deps = Get-Dependencies -Path $binary.FullName -Dumpbin $dumpbin.FullName
         $external = @($deps | Where-Object {
             ($bundled -notcontains $_) -and
@@ -141,12 +141,26 @@ foreach ($app in $apps) {
     # 4. One ZIP per app, contents at the root like a folder the user can copy.
     $zip = Join-Path $DistRoot $app.Zip
     if (Test-Path $zip) { Remove-Item $zip -Force }
-    Compress-Archive -Path (Join-Path $folder '*') -DestinationPath $zip -CompressionLevel Optimal
+    [System.IO.Compression.ZipFile]::CreateFromDirectory(
+        (Resolve-Path $folder).Path,
+        (Join-Path (Resolve-Path $DistRoot).Path $app.Zip),
+        [System.IO.Compression.CompressionLevel]::Optimal,
+        $false)
 
     # 5. Read the ZIP back: the exe, the data and the runtime must all be inside.
     $archive = [System.IO.Compression.ZipFile]::OpenRead($zip)
     try { $entries = @($archive.Entries | ForEach-Object { $_.FullName.Replace('\', '/') }) }
     finally { $archive.Dispose() }
+
+    # Every file in the folder must be inside the ZIP. A file left out is a
+    # program that will not start on someone else's machine.
+    $onDisk = @(Get-ChildItem $folder -Recurse -File | ForEach-Object {
+        $_.FullName.Substring((Resolve-Path $folder).Path.Length + 1).Replace('\\', '/')
+    })
+    $leftOut = @($onDisk | Where-Object { $entries -notcontains $_ })
+    if ($leftOut.Count -gt 0) {
+        throw "$($app.Zip) left out $($leftOut.Count) file(s): $($leftOut -join ', ')"
+    }
 
     $needed = @($app.Exe, 'data/app.so', 'data/icudtl.dat') + $required
     $missing = @($needed | Where-Object { $entries -notcontains $_ })
@@ -156,6 +170,15 @@ foreach ($app in $apps) {
     $debugEntries = @($entries | Where-Object { (Split-Path $_ -Leaf).ToLower() -match $debugPattern })
     if ($debugEntries.Count -gt 0) {
         throw "$($app.Zip) carries the debug Visual C++ runtime: $($debugEntries -join ', ')"
+    }
+
+    $exeImports = Get-Dependencies -Path (Join-Path $folder $app.Exe) -Dumpbin $dumpbin.FullName
+    $missingFromZip = @($exeImports | Where-Object {
+        ($entries -notcontains $_) -and ($_ -notmatch $windowsApiSet) -and
+        (-not (Test-Path (Join-Path $env:SystemRoot "System32\$_")))
+    })
+    if ($missingFromZip.Count -gt 0) {
+        throw "$($app.Exe) needs $($missingFromZip -join ', ') and the ZIP does not carry it."
     }
 
     $sizeMb = [math]::Round((Get-Item $zip).Length / 1MB, 1)

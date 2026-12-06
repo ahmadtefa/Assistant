@@ -61,6 +61,87 @@ class TvController extends ChangeNotifier {
     await discovery.start(target: target);
   }
 
+  /// Asks the network again right now.
+  Future<void> rescan() async {
+    discovery.rescan();
+    notifyListeners();
+  }
+
+  /// This machine's own addresses on the office network, for the screen to
+  /// show. When there are none, the machine is not on the network at all, and
+  /// that is the first thing to fix.
+  List<String> get localAddresses => discovery.localAddresses;
+
+  /// Reads what the person typed into the address box.
+  ///
+  /// Accepts `192.168.1.20`, `192.168.1.20:47800`, or a full
+  /// `http://192.168.1.20:47800/`. Returns null when it is not an address, so
+  /// the screen can say so instead of trying something meaningless.
+  static ({String ip, int port})? parseAddress(String text) {
+    String value = text.trim();
+    if (value.isEmpty) return null;
+    value = value.replaceFirst(RegExp(r'^[a-zA-Z][a-zA-Z0-9+.\-]*://'), '');
+    final int slash = value.indexOf('/');
+    if (slash >= 0) value = value.substring(0, slash);
+    String host = value;
+    int port = TvScreen.screenPort;
+    final int colon = value.lastIndexOf(':');
+    if (colon > 0) {
+      final int? typed = int.tryParse(value.substring(colon + 1));
+      if (typed != null) {
+        port = typed;
+        host = value.substring(0, colon);
+      }
+    }
+    if (!RegExp(r'^\d{1,3}(\.\d{1,3}){3}$').hasMatch(host)) return null;
+    for (final String part in host.split('.')) {
+      final int? n = int.tryParse(part);
+      if (n == null || n > 255) return null;
+    }
+    return (ip: host, port: port);
+  }
+
+  /// Talks to a screen at an address the person typed, with no discovery.
+  ///
+  /// Discovery is what a firewall and a network that isolates its clients both
+  /// break, and the address is the answer that always works. The address is
+  /// checked with one request to the screen itself, so a wrong address says so
+  /// here instead of looking like a screen that is there.
+  Future<TvScreen?> connectToAddress(String text) async {
+    final ({String ip, int port})? address = parseAddress(text);
+    if (address == null) {
+      _problem = 'العنوان مش مظبوط. اكتبه زي 192.168.1.20 أو 192.168.1.20:47800.';
+      notifyListeners();
+      return null;
+    }
+    if (!isLocalNetworkAddress(address.ip)) {
+      _problem = 'العنوان ${address.ip} مش على الشبكة الداخلية. البرنامج '
+          'بيتكلم مع أجهزة الشبكة الداخلية بس.';
+      notifyListeners();
+      return null;
+    }
+    final TvScreen target = TvScreen(
+      id: '${address.ip}:${address.port}',
+      name: 'شاشة ${address.ip}',
+      ip: address.ip,
+      port: address.port,
+    );
+    final TvClient client = TvClient(screen: target);
+    try {
+      await client.info();
+    } catch (_) {
+      _problem = 'مفيش رد من العنوان ده — اتأكد إن الجهاز على نفس الشبكة، '
+          'وإن برنامج الشاشة شغال على ${address.ip}:${address.port}.';
+      notifyListeners();
+      return null;
+    }
+    discovery.add(target);
+    _client = client;
+    _problem = null;
+    notifyListeners();
+    return target;
+  }
+
   /// The screen's own status: what it plays, the stick, and the room left.
   TvScreenStatus? get screenStatus => _status;
 
@@ -297,12 +378,16 @@ class TvController extends ChangeNotifier {
 
   /// Pairs with one screen once: the PIN is on the screen, and the token it
   /// returns is kept by the caller (never printed, never logged).
-  Future<void> pair(TvScreen target, String pin, {String? token}) async {
+  Future<void> pair(TvScreen target, String pin,
+      {String? token, String clientRole = ''}) async {
     _problem = null;
     final TvClient client = TvClient(screen: target, token: token);
+    // The screen tells its clients apart by what they are: the program that
+    // drives the show pairs as a display, the bell as a manager.
+    final String as = clientRole.isEmpty ? role : clientRole;
     try {
       final String t =
-          token ?? await client.pair(pin: pin, client: role, name: clientName);
+          token ?? await client.pair(pin: pin, client: as, name: clientName);
       client.token = t;
       _client = client;
       await _watch();

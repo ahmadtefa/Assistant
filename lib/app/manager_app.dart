@@ -59,6 +59,7 @@ class _ManagerAppState extends State<ManagerApp>
   bool _showPermissions = false;
   Timer? _permTimer;
   final TextEditingController _taskDetails = TextEditingController();
+  final TextEditingController _screenIp = TextEditingController();
   DateTime? _taskDue;
   bool _newTaskOpen = false;
 
@@ -91,6 +92,7 @@ class _ManagerAppState extends State<ManagerApp>
     _composer.dispose();
     _taskTitle.dispose();
     _taskDetails.dispose();
+    _screenIp.dispose();
     _client?.stop();
     _tv?.dispose();
     super.dispose();
@@ -568,7 +570,8 @@ class _ManagerAppState extends State<ManagerApp>
     );
     if (entered == null || entered.isEmpty) return;
     try {
-      await _tv?.pair(screen, entered);
+      // This tab drives the show, so it pairs as a display.
+      await _tv?.pair(screen, entered, clientRole: 'display');
     } on TvError {
       return; // The card shows the line with the cause and the fix.
     }
@@ -1112,7 +1115,7 @@ class _ManagerAppState extends State<ManagerApp>
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 Text(
-                  'مفيش شاشة على الشبكة',
+                  'مفيش شاشات',
                   style: TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w700,
@@ -1121,17 +1124,129 @@ class _ManagerAppState extends State<ManagerApp>
                 ),
                 SizedBox(height: 6),
                 Text(
-                  'برنامج الشاشة بيتفتح على جهاز على نفس الشبكة الداخلية، '
-                  'وبعدها الشاشة تظهر هنا لوحدها.',
+                  'اكتب IP الشاشة تحت، أو اسمح للبرنامج في الفايروول عشان '
+                  'البحث يلاقيها لوحده.',
                   style: TextStyle(fontSize: 13, color: Brand.textSecondary),
                 ),
               ],
             ),
           ),
+        const SizedBox(height: 12),
+        _screenAddressCard(tv),
         const SizedBox(height: 14),
         _kioskCard(set: set, paired: tv?.isPaired ?? false),
       ],
     );
+  }
+
+  /// The address box and the state of the line to the screen.
+  ///
+  /// Discovery is the part a firewall and a network that isolates its clients
+  /// break, and it is the part nobody can see. This card says which address
+  /// this machine is talking from, whether a screen answered, and takes the
+  /// screen's address when the search cannot find it.
+  Widget _screenAddressCard(TvController? tv) {
+    final List<String> local = tv?.localAddresses ?? <String>[];
+    final TvScreen? connected = tv?.screen;
+    final String state;
+    final Color stateColor;
+    if (connected == null) {
+      state = 'مش متصلة بأي شاشة';
+      stateColor = Brand.amber;
+    } else if (tv!.isPaired) {
+      state = 'متصلة ومقترنة بـ ${connected.ip}:${connected.port}';
+      stateColor = Brand.green;
+    } else {
+      state = 'لاقيتها على ${connected.ip}:${connected.port} — محتاجة اقتران بالكود';
+      stateColor = Brand.amber;
+    }
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Brand.hair),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          const Text(
+            'شاشة الريسبشن',
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+              color: Brand.navy,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            local.isEmpty
+                ? 'IP الجهاز: مش معروف — الجهاز مش على الشبكة'
+                : 'IP الجهاز: ${local.join(' / ')}',
+            style: const TextStyle(fontSize: 13, color: Brand.textSecondary),
+          ),
+          const SizedBox(height: 2),
+          Text(state, style: TextStyle(fontSize: 13, color: stateColor)),
+          if (tv?.problem != null) ...<Widget>[
+            const SizedBox(height: 6),
+            Text(
+              tv!.problem!,
+              style: const TextStyle(fontSize: 12, color: Brand.amber),
+            ),
+          ],
+          const SizedBox(height: 10),
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: TextField(
+                  controller: _screenIp,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'IP الشاشة',
+                    hintText: '192.168.1.20',
+                    isDense: true,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              FilledButton(
+                onPressed: () => _connectScreenByAddress(tv),
+                style: FilledButton.styleFrom(backgroundColor: Brand.navy),
+                child: const Text('اتصال'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton.icon(
+              onPressed: () => tv?.rescan(),
+              icon: const Icon(Icons.refresh, size: 18),
+              label: const Text('دوّر تاني'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Connects to the address in the box, and says what happened.
+  Future<void> _connectScreenByAddress(TvController? tv) async {
+    if (tv == null) return;
+    final String typed = _screenIp.text.trim();
+    if (typed.isEmpty) {
+      _toast('اكتب IP الشاشة الأول');
+      return;
+    }
+    final TvScreen? found = await tv.connectToAddress(typed);
+    if (!mounted) return;
+    if (found == null) {
+      _toast(tv.problem ?? 'مش قادر أوصل للشاشة');
+      setState(() {});
+      return;
+    }
+    _toast('الشاشة ردت على ${found.ip}:${found.port}. اقترن بكود الستة أرقام.');
+    setState(() {});
   }
 
   /// The kiosk exit: one command from here, checked with a password that

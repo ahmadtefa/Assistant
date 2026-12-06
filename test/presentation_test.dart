@@ -96,12 +96,22 @@ void main() {
     await client.uploadMedia('v.mp4', <int>[9, 9]);
     expect(screen.uploaded, <String>['a.jpg', 'v.mp4']);
 
-    await client.sendPlaylist('pair', <Map<String, dynamic>>[
-      <String, dynamic>{'name': 'a.jpg', 'kind': 'image', 'seconds': 8},
-      <String, dynamic>{'name': 'v.mp4', 'kind': 'video', 'seconds': 0},
+    expect(screen.uploadedBytes, 6);
+
+    final Playlist show = Playlist(items: <MediaItem>[
+      MediaItem(name: 'a.jpg', path: '/x/a.jpg', kind: MediaKind.image, seconds: 8),
+      MediaItem(name: 'v.mp4', path: '/x/v.mp4', kind: MediaKind.video),
     ]);
-    expect(screen.playlist?['layout'], 'pair');
-    expect((screen.playlist?['items'] as List).length, 2);
+    await client.applyManifest(show.toManifest(
+      playlistId: 'show-1',
+      sentBy: 'أحمد',
+      windows: <ShowWindow>[ShowWindow(start: '09:00', end: '17:00')],
+    ));
+    expect(screen.playlist?['playlistId'], 'show-1');
+    expect(screen.playlist?['mode'], 'both');
+    expect((screen.playlist?['images'] as List).length, 1);
+    expect((screen.playlist?['videos'] as List).length, 1);
+    expect((screen.playlist?['schedule'] as List).length, 1);
 
     final TvScreenStatus status = await client.screenStatus();
     expect(status.usbMounted, isTrue);
@@ -120,18 +130,20 @@ void main() {
     );
     await client.pair(pin: FakeScreen.pin, client: 'manager', name: 'أحمد');
 
-    final String answer = await client.liveStart(
+    final Map<String, dynamic> answer = await client.liveStart(
       sessionId: 'live-1',
-      kind: 'screen',
       title: 'شاشة أحمد',
       from: 'أحمد',
-      offer: 'v=0\r\no=- 1 1 IN IP4 0.0.0.0\r\ns=-\r\n',
+      offer: <String, dynamic>{
+        'type': 'offer',
+        'sdp': 'v=0\r\no=- 1 1 IN IP4 0.0.0.0\r\ns=-\r\n',
+      },
     );
-    expect(answer, contains('v=0'));
+    expect(answer['sdp'], contains('v=0'));
     expect(screen.liveSession, 'live-1');
-    expect(screen.liveKind, 'screen');
+    expect(screen.liveKind, 'webrtc');
 
-    await client.liveStop('live-1');
+    await client.liveStop();
     expect(screen.liveSession, isNull);
     await screen.stop();
   });

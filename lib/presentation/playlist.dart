@@ -131,6 +131,94 @@ class Playlist {
     return out;
   }
 
+  /// The layout id the screen knows: its templates are two, four or six
+  /// pictures, with a video pane or without.
+  String get screenLayoutId {
+    final bool video = videoCount > 0;
+    final int pictures = items.length - videoCount;
+    final String base;
+    switch (layout == PlaylistLayout.auto ? layoutForCount(pictures) : layout) {
+      case PlaylistLayout.single:
+      case PlaylistLayout.pair:
+        base = 'images_2';
+      case PlaylistLayout.grid:
+        base = 'images_4';
+      case PlaylistLayout.wall:
+        base = 'images_6';
+      case PlaylistLayout.auto:
+        base = 'images_4';
+    }
+    if (!video) return pictures == 0 ? 'video' : base;
+    if (pictures == 0) return 'video';
+    return '${base}_video';
+  }
+
+  String get screenMode {
+    final bool images = items.any((MediaItem i) => i.kind == MediaKind.image);
+    final bool video = videoCount > 0;
+    if (images && video) return 'both';
+    if (video) return 'video';
+    return 'images';
+  }
+
+  /// The manifest the screen applies: the files it must keep, in order, with
+  /// how long each picture stays, the shape, and the hours it plays.
+  Map<String, dynamic> toManifest({
+    required String playlistId,
+    required String sentBy,
+    int revision = 1,
+    List<ShowWindow> windows = const <ShowWindow>[],
+  }) {
+    Map<String, dynamic> item(MediaItem i) => <String, dynamic>{
+          'file': i.name,
+          'kind': i.kind == MediaKind.video ? 'video' : 'image',
+          'title': i.name,
+          'durationMs': i.kind == MediaKind.image ? i.seconds * 1000 : 0,
+          'bytes': 0,
+        };
+    return <String, dynamic>{
+      'playlistId': playlistId,
+      'revision': revision,
+      'mode': screenMode,
+      'layout': <String, dynamic>{
+        'id': screenLayoutId,
+        'imageSlots': screenLayoutId.startsWith('video')
+            ? 0
+            : int.parse(screenLayoutId.split('_')[1]),
+        'videoSlots': screenLayoutId.endsWith('video') ? 1 : 0,
+        'label': '',
+      },
+      'images': items
+          .where((MediaItem i) => i.kind == MediaKind.image)
+          .map(item)
+          .toList(),
+      'videos': items
+          .where((MediaItem i) => i.kind == MediaKind.video)
+          .map(item)
+          .toList(),
+      'ticker': <String, dynamic>{'enabled': false, 'text': '', 'speed': 60},
+      'schedule': <Map<String, dynamic>>[
+        for (int i = 0; i < windows.length; i++)
+          <String, dynamic>{
+            'id': 'slot-$i',
+            'label': 'موعد ${i + 1}',
+            'enabled': true,
+            'start': windows[i].start,
+            'end': windows[i].end,
+            'days': <String>['daily'],
+          }
+      ],
+      'power': <String, dynamic>{
+        'enabled': false,
+        'onTime': '08:30',
+        'offTime': '23:00',
+        'days': <String>['daily'],
+      },
+      'sentBy': sentBy,
+      'sentAt': DateTime.now().toUtc().toIso8601String(),
+    };
+  }
+
   Map<String, dynamic> toJson() => <String, dynamic>{
         'layout': layout.name,
         'items': items.map((MediaItem i) => i.toJson()).toList(),

@@ -76,13 +76,16 @@ class TvScreenStatus {
 
   static TvScreenStatus fromJson(Object? raw) {
     if (raw is! Map) return TvScreenStatus();
-    final Object? usb = raw['usb'];
-    final Map<dynamic, dynamic> u = usb is Map ? usb : const <dynamic, dynamic>{};
+    // The screen answers flat: usbPresent, usbFreeBytes, usbTotalBytes, and
+    // what it plays now.
+    final String playing = (raw['nowTitle'] as String?) ??
+        (raw['status'] as String?) ??
+        '';
     return TvScreenStatus(
-      playing: (raw['status'] as String?) ?? '',
-      usbMounted: (u['mounted'] as bool?) ?? false,
-      freeBytes: (u['freeBytes'] as num?)?.toInt() ?? 0,
-      totalBytes: (u['totalBytes'] as num?)?.toInt() ?? 0,
+      playing: playing,
+      usbMounted: (raw['usbPresent'] as bool?) ?? false,
+      freeBytes: (raw['usbFreeBytes'] as num?)?.toInt() ?? 0,
+      totalBytes: (raw['usbTotalBytes'] as num?)?.toInt() ?? 0,
     );
   }
 }
@@ -199,43 +202,45 @@ class TvClient {
   /// answers with its own, and the picture travels between them on the office
   /// network with a small delay. The screen shows it in the video part of its
   /// show, under the layout named `live`.
-  Future<String> liveStart({
+  Future<Map<String, dynamic>> liveStart({
     required String sessionId,
-    required String kind,
     required String title,
     required String from,
-    required String offer,
+    required Map<String, dynamic> offer,
   }) async {
     final Map<String, dynamic> j =
         await _post('/api/v1/live/start', <String, dynamic>{
       'sessionId': sessionId,
-      'kind': kind,
+      'kind': 'webrtc',
       'title': title,
       'from': from,
       'offer': offer,
     });
-    final String answer = (j['answer'] as String?) ?? '';
-    if (answer.isEmpty) {
-      throw TvError(0, 'no answer',
-          custom: 'الشاشة ما ردتش على البث. جرب تاني، ولو كرر، اتأكد إن '
-              'برنامج الشاشة شغال على نفس الشبكة الداخلية.');
+    final Object? answer = j['answer'];
+    if (answer is! Map || (j['accepted'] as bool?) == false) {
+      throw TvError(409, 'live refused',
+          custom: (j['error'] as String?)?.isNotEmpty == true
+              ? j['error'] as String
+              : 'الشاشة ما ردتش على البث. جرب تاني، ولو كرر، اتأكد إن '
+                  'برنامج الشاشة شغال على نفس الشبكة الداخلية.');
     }
-    return answer;
+    return Map<String, dynamic>.from(answer);
   }
 
   /// Ends the live stream and puts the show back as it was.
-  Future<void> liveStop(String sessionId) =>
-      _post('/api/v1/live/stop', <String, dynamic>{'sessionId': sessionId});
+  Future<void> liveStop() => _post('/api/v1/live/stop', <String, dynamic>{});
 
-  /// Sends one file to the screen, which writes it on the stick.
+  /// Sends one file to the screen, which writes it on the stick. The name
+  /// travels in the query, the bytes are the body.
   Future<void> uploadMedia(String name, List<int> bytes) async {
     _requireLocal();
     final HttpClient c = HttpClient()..connectionTimeout = _timeout;
     try {
-      final HttpClientRequest r =
-          await c.postUrl(Uri.parse('${screen.baseUrl}/api/v1/media'));
-      r.headers.set('X-Kayan-Name', name);
+      final HttpClientRequest r = await c.postUrl(
+          Uri.parse('${screen.baseUrl}/api/v1/upload')
+              .replace(queryParameters: <String, String>{'file': name}));
       r.headers.contentType = ContentType.binary;
+      r.headers.contentLength = bytes.length;
       _auth(r);
       r.add(bytes);
       await _read(r, 'الملف');
@@ -244,13 +249,10 @@ class TvClient {
     }
   }
 
-  /// Tells the screen what to show and in what shape. The files themselves go
-  /// first, one by one.
-  Future<void> sendPlaylist(String layout, List<Map<String, dynamic>> items) async {
-    await _post('/api/v1/playlist', <String, dynamic>{
-      'layout': layout,
-      'items': items,
-    });
+  /// Applies the manifest: what to show, in what shape, and the hours it
+  /// plays. The files themselves go first, one by one.
+  Future<void> applyManifest(Map<String, dynamic> manifest) async {
+    await _post('/api/v1/apply', manifest);
   }
 
   /// What the screen is doing and what is on its stick.

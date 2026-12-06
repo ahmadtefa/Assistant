@@ -73,7 +73,7 @@ void main() {
     expect(token, FakeScreen.token);
     final Map<String, dynamic> info = await client.info();
     expect((info['device'] as Map)['name'], 'شاشة السيرفر');
-    expect((await client.status())['status'], 'playing');
+    expect((await client.status())['nowTitle'], 'منتج-1.png');
   });
 
   test('only local addresses count as office screens', () {

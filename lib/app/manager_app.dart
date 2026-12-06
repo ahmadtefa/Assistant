@@ -1737,6 +1737,7 @@ class _ManagerAppState extends State<ManagerApp>
     final bool done = await tv.sendShow(
       store.presentation.playlist,
       (MediaItem item) => File(item.path).readAsBytes(),
+      windows: store.presentation.windows,
     );
     if (!mounted) return;
     setState(() => _sending = false);

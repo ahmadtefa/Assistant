@@ -81,9 +81,8 @@ class TvController extends ChangeNotifier {
   /// it can be stopped from the same tab.
   Future<bool> startLive({
     required String sessionId,
-    required String kind,
     required String title,
-    required String offer,
+    required Map<String, dynamic> offer,
   }) async {
     final TvClient? client = _client;
     if (client == null) {
@@ -95,7 +94,6 @@ class TvController extends ChangeNotifier {
     try {
       await client.liveStart(
         sessionId: sessionId,
-        kind: kind,
         title: title,
         from: clientName,
         offer: offer,
@@ -123,7 +121,7 @@ class TvController extends ChangeNotifier {
     _live = null;
     notifyListeners();
     try {
-      await client.liveStop(id);
+      await client.liveStop();
     } catch (_) {
       // The screen drops the stream by itself when the connection goes; the
       // line about the screen already tells the person.
@@ -131,7 +129,11 @@ class TvController extends ChangeNotifier {
   }
 
   /// Sends the whole show: every file first, then the list and its shape.
-  Future<bool> sendShow(Playlist show, Future<List<int>> Function(MediaItem) read) async {
+  Future<bool> sendShow(
+    Playlist show,
+    Future<List<int>> Function(MediaItem) read, {
+    List<ShowWindow> windows = const <ShowWindow>[],
+  }) async {
     final TvClient? client = _client;
     if (client == null) {
       _problem = 'الشاشة مش مقترنة. الاقتران بكود الـPIN مرة واحدة.';
@@ -143,16 +145,11 @@ class TvController extends ChangeNotifier {
       for (final MediaItem item in show.items) {
         await client.uploadMedia(item.name, await read(item));
       }
-      await client.sendPlaylist(
-        layoutId(show.shape),
-        show.items
-            .map((MediaItem i) => <String, dynamic>{
-                  'name': i.name,
-                  'kind': i.kind.name,
-                  'seconds': i.kind == MediaKind.image ? i.seconds : 0,
-                })
-            .toList(),
-      );
+      await client.applyManifest(show.toManifest(
+        playlistId: 'show-${DateTime.now().millisecondsSinceEpoch}',
+        sentBy: clientName,
+        windows: windows,
+      ));
       _status = await client.screenStatus();
       notifyListeners();
       return true;

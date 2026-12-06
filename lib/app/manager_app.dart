@@ -1920,13 +1920,8 @@ class _ManagerAppState extends State<ManagerApp>
     if (tv == null) return;
     final CompanyBrand brand = store.presentation.brand;
     setState(() => _sending = true);
-    final bool done = await tv.sendShow(
-      store.presentation.playlist,
-      (MediaItem item) => File(item.path).readAsBytes(),
-      windows: store.presentation.windows,
-      ticker: store.presentation.ticker,
-      power: store.presentation.power,
-      brand: brand,
+    final bool done = await tv.applyBrand(
+      brand,
       readLogo: brand.usesShippedLogo
           ? null
           : () => File(brand.logoPath).readAsBytes(),
@@ -2133,10 +2128,10 @@ class _ManagerAppState extends State<ManagerApp>
         ],
       ),
       Slider(
-        value: ticker.fontSize.toDouble().clamp(18, 72),
+        value: ticker.fontSize.toDouble().clamp(18, 60),
         min: 18,
-        max: 72,
-        divisions: 18,
+        max: 60,
+        divisions: 21,
         label: '${ticker.fontSize}',
         onChanged: (double v) {
           setState(() => ticker.fontSize = v.round());
@@ -2145,10 +2140,10 @@ class _ManagerAppState extends State<ManagerApp>
       ),
       _tickerLabel('عرض الشريط'),
       Slider(
-        value: ticker.width.clamp(0.3, 1.0),
-        min: 0.3,
+        value: ticker.width.clamp(0.05, 1.0),
+        min: 0.05,
         max: 1,
-        divisions: 14,
+        divisions: 19,
         label: '${(ticker.width * 100).round()}%',
         onChanged: (double v) {
           setState(() => ticker.width = v);
@@ -2166,10 +2161,10 @@ class _ManagerAppState extends State<ManagerApp>
         ],
       ),
       Slider(
-        value: ticker.speed.toDouble().clamp(20, 140),
-        min: 20,
-        max: 140,
-        divisions: 12,
+        value: ticker.speed.toDouble().clamp(10, 400),
+        min: 10,
+        max: 400,
+        divisions: 39,
         label: '${ticker.speed}',
         onChanged: (double v) {
           setState(() => ticker.speed = v.round());
@@ -2192,6 +2187,15 @@ class _ManagerAppState extends State<ManagerApp>
                 enabled: ticker.enabled,
                 text: text.text.trim(),
                 speed: ticker.speed,
+                direction: ticker.direction,
+                noBackground: ticker.noBackground,
+                background: ticker.background,
+                textColor: ticker.textColor,
+                fontFamily: ticker.fontFamily,
+                fontSize: ticker.fontSize,
+                x: ticker.x,
+                y: ticker.y,
+                width: ticker.width,
               ) ??
               Future<bool>.value(false));
           if (!mounted) return;
@@ -2229,12 +2233,10 @@ class _ManagerAppState extends State<ManagerApp>
   /// so it looks the same on every machine; the rest are the ones every
   /// Windows machine has.
   static const Map<String, String> _tickerFonts = <String, String>{
-    Ticker.defaultFont: 'خط البرنامج',
-    'Arial': 'Arial',
-    'Tahoma': 'Tahoma',
-    'Segoe UI': 'Segoe UI',
-    'Times New Roman': 'Times New Roman',
-    'Courier New': 'Courier New',
+    'Tajawal': 'Tajawal',
+    'Almarai': 'Almarai',
+    'NotoSansArabic': 'Noto Sans Arabic',
+    'system': 'خط الجهاز',
   };
 
   Widget _tickerLabel(String text) => Text(

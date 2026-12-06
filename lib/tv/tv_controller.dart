@@ -274,6 +274,70 @@ class TvController extends ChangeNotifier {
     required bool enabled,
     required String text,
     int speed = 60,
+    TickerDirection direction = TickerDirection.rightToLeft,
+    bool noBackground = false,
+    int background = Ticker.defaultBackground,
+    int textColor = Ticker.defaultTextColor,
+    String fontFamily = Ticker.defaultFont,
+    int fontSize = 34,
+    double x = 0.5,
+    double y = 0.9,
+    double width = 1.0,
+  }) async {
+    final TvClient? client = _client;
+    if (client == null) {
+      _problem = 'الشاشة مش مقترنة. الاقتران بكود الـPIN مرة واحدة.';
+      notifyListeners();
+      return false;
+    }
+    _problem = null;
+    final Ticker strip = Ticker(
+      enabled: enabled,
+      text: text,
+      speed: speed,
+      direction: direction,
+      background: background,
+      noBackground: noBackground,
+      textColor: textColor,
+      fontFamily: fontFamily,
+      fontSize: fontSize,
+      x: x,
+      y: y,
+      width: width,
+    );
+    try {
+      await client.setTicker(
+        enabled: enabled,
+        text: text,
+        speed: speed,
+        direction: strip.wireDirection,
+        background: strip.wireBackground,
+        color: strip.wireColor,
+        fontFamily: strip.wireFont,
+        fontSize: fontSize,
+        x: x,
+        y: y,
+        width: width,
+      );
+      notifyListeners();
+      return true;
+    } on TvError catch (e) {
+      _problem = e.message;
+      notifyListeners();
+      return false;
+    } catch (_) {
+      _problem = 'مش قادر أوصل للشاشة. التأكد إن برنامج الشاشة شغال على نفس '
+          'الشبكة الداخلية، وبعدها إعادة المحاولة.';
+      notifyListeners();
+      return false;
+    }
+  }
+
+  /// Puts the company's name and logo on the screen, without sending the show
+  /// again: the picture first, then the name that points at it.
+  Future<bool> applyBrand(
+    CompanyBrand brand, {
+    Future<List<int>> Function()? readLogo,
   }) async {
     final TvClient? client = _client;
     if (client == null) {
@@ -283,7 +347,13 @@ class TvController extends ChangeNotifier {
     }
     _problem = null;
     try {
-      await client.setTicker(enabled: enabled, text: text, speed: speed);
+      if (!brand.usesShippedLogo && readLogo != null) {
+        await client.uploadBrandLogo(brand.logoFileName, await readLogo());
+      }
+      await client.setBrand(
+        name: brand.name.trim(),
+        logoFile: brand.usesShippedLogo ? null : brand.logoFileName,
+      );
       notifyListeners();
       return true;
     } on TvError catch (e) {

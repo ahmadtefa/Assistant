@@ -76,8 +76,39 @@ class FakeScreen {
   /// The screen's brightness, 10..100.
   int brightness = 70;
 
+  /// The company's name and logo, the way the screen keeps them.
+  String brandName = '';
+  String brandLogoFile = '';
+  int brandLogoBytes = 0;
+
   Future<void> _onHttp(HttpRequest r) async {
     final String path = r.uri.path;
+    if (path == '/api/v1/brand/logo') {
+      if (r.headers.value('authorization') != 'Bearer $token') {
+        r.response.statusCode = 401;
+        await r.response.close();
+        return;
+      }
+      brandLogoFile = r.uri.queryParameters['file'] ?? '';
+      final List<int> bytes = await r.fold<List<int>>(
+          <int>[], (List<int> a, List<int> b) => a..addAll(b));
+      brandLogoBytes = bytes.length;
+      r.response.headers.contentType = ContentType.json;
+      r.response.write(jsonEncode(<String, dynamic>{'ok': true}));
+      await r.response.close();
+      return;
+    }
+    if (path == '/api/v1/brand') {
+      if (r.method == 'GET') {
+        r.response.headers.contentType = ContentType.json;
+        r.response.write(jsonEncode(<String, dynamic>{
+          'name': brandName,
+          'logoFile': brandLogoFile,
+        }));
+        await r.response.close();
+        return;
+      }
+    }
     if (path == '/api/v1/upload') {
       if (r.headers.value('authorization') != 'Bearer $token') {
         r.response.statusCode = 401;
@@ -166,6 +197,12 @@ class FakeScreen {
       brightness = ((j['percent'] as num?)?.toInt() ?? 60).clamp(10, 100);
       r.response.headers.contentType = ContentType.json;
       r.response.write(jsonEncode(<String, dynamic>{'brightness': brightness}));
+    } else if (path == '/api/v1/brand') {
+      brandName = (j['name'] as String?) ?? brandName;
+      final String? logo = j['logoFile'] as String?;
+      if (logo != null && logo.isNotEmpty) brandLogoFile = logo;
+      r.response.headers.contentType = ContentType.json;
+      r.response.write(jsonEncode(<String, dynamic>{'ok': true}));
     } else if (path == '/api/v1/ticker') {
       ticker = j;
       r.response.headers.contentType = ContentType.json;

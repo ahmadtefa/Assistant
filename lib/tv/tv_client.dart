@@ -343,18 +343,77 @@ class TvClient {
     return (j['brightness'] as num?)?.toInt() ?? percent;
   }
 
-  /// The scrolling line at the bottom of the screen: on, its words, and how
-  /// fast it moves. Changes without sending the files again.
+  /// The scrolling line on the screen: on, its words, how fast it moves, which
+  /// way, how it looks and where it sits.
+  ///
+  /// The screen reads this as a part update: a field left out keeps the value
+  /// it already has, so a field is only sent when there is a value for it.
+  /// Nothing is ever sent empty.
   Future<void> setTicker({
     required bool enabled,
     required String text,
-    int speed = 60,
-  }) =>
-      _post('/api/v1/ticker', <String, dynamic>{
-        'enabled': enabled,
-        'text': text,
-        'speed': speed,
-      });
+    int? speed,
+    String? direction,
+    String? background,
+    String? color,
+    String? fontFamily,
+    int? fontSize,
+    double? x,
+    double? y,
+    double? width,
+  }) {
+    final Map<String, dynamic> body = <String, dynamic>{
+      'enabled': enabled,
+      'text': text,
+      if (speed != null) 'speed': speed,
+      if (direction != null && direction.isNotEmpty) 'direction': direction,
+      if (background != null && background.isNotEmpty) 'background': background,
+      if (color != null && color.isNotEmpty) 'color': color,
+      if (fontFamily != null && fontFamily.isNotEmpty)
+        'fontFamily': fontFamily,
+      if (fontSize != null) 'fontSize': fontSize,
+      if (x != null) 'x': x,
+      if (y != null) 'y': y,
+      if (width != null) 'width': width,
+    };
+    return _post('/api/v1/ticker', body);
+  }
+
+  /// The company's name and logo as the screen has them.
+  Future<({String name, String logoFile})> brand() async {
+    final Map<String, dynamic> j = await _get('/api/v1/brand');
+    return (
+      name: (j['name'] as String?) ?? '',
+      logoFile: (j['logoFile'] as String?) ?? '',
+    );
+  }
+
+  /// Changes the name, and the logo with it when there is a picture.
+  Future<void> setBrand({String? name, String? logoFile}) => _post(
+        '/api/v1/brand',
+        <String, dynamic>{
+          if (name != null) 'name': name,
+          if (logoFile != null && logoFile.isNotEmpty) 'logoFile': logoFile,
+        },
+      );
+
+  /// Sends the picture itself. The name is the one the brand points at.
+  Future<void> uploadBrandLogo(String fileName, List<int> bytes) async {
+    _requireLocal();
+    final HttpClient c = HttpClient()..connectionTimeout = _timeout;
+    try {
+      final HttpClientRequest r = await c.postUrl(
+          Uri.parse('${screen.baseUrl}/api/v1/brand/logo')
+              .replace(queryParameters: <String, String>{'file': fileName}));
+      r.headers.contentType = ContentType.binary;
+      r.headers.contentLength = bytes.length;
+      _auth(r);
+      r.add(bytes);
+      await _read(r, '/api/v1/brand/logo');
+    } finally {
+      c.close(force: true);
+    }
+  }
 
   /// Applies the manifest: what to show, in what shape, and the hours it
   /// plays. The files themselves go first, one by one.

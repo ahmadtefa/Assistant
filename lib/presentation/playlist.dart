@@ -263,17 +263,25 @@ class Ticker {
     this.noBackground = false,
     this.textColor = defaultTextColor,
     this.fontFamily = defaultFont,
-    this.fontSize = 34,
+    this.fontSize = 30,
     this.x = 0.5,
     this.y = 0.9,
     this.width = 1.0,
   });
 
-  /// The colours a strip starts with: the office navy and white, which read on
-  /// any picture behind them.
-  static const int defaultBackground = 0xFF16293F;
+  /// The colours a strip starts with. The screen starts every strip dark grey
+  /// with white words, so a strip nobody has styled looks like the one the
+  /// screen already shows.
+  static const int defaultBackground = 0xFF333333;
   static const int defaultTextColor = 0xFFFFFFFF;
-  static const String defaultFont = 'IBMPlexSansArabic';
+  /// The fonts the screen has. Anything else is asked for as `system`.
+  static const String defaultFont = 'Tajawal';
+  static const List<String> screenFonts = <String>[
+    'Tajawal',
+    'Almarai',
+    'NotoSansArabic',
+    'system',
+  ];
 
   bool enabled;
   String text;
@@ -302,6 +310,25 @@ class Ticker {
 
   bool get isRightToLeft => direction == TickerDirection.rightToLeft;
 
+  /// What the screen calls the direction.
+  String get wireDirection => isRightToLeft ? 'rtl' : 'ltr';
+
+  /// The colour behind the words, as the screen reads it: `#RRGGBB`, or
+  /// `transparent` when the words sit straight on the picture.
+  String get wireBackground => noBackground ? 'transparent' : rgbHex(background);
+
+  /// The colour of the words, as `#RRGGBB`.
+  String get wireColor => rgbHex(textColor);
+
+  /// The font as the screen names it. A font it does not have is asked for as
+  /// `system`, so the words are never left without one.
+  String get wireFont =>
+      screenFonts.contains(fontFamily) ? fontFamily : 'system';
+
+  /// A colour as `#RRGGBB`: the screen has no use for the alpha.
+  static String rgbHex(int value) =>
+      '#${(value & 0xFFFFFF).toRadixString(16).padLeft(6, '0').toUpperCase()}';
+
   Map<String, dynamic> toJson() => <String, dynamic>{
         'enabled': enabled,
         'text': text,
@@ -323,14 +350,14 @@ class Ticker {
       enabled: (raw['enabled'] as bool?) ?? false,
       text: (raw['text'] as String?) ?? '',
       speed: (raw['speed'] as num?)?.toInt() ?? 60,
-      direction: (raw['direction'] as String?) == 'leftToRight'
+      direction: <String>{'leftToRight', 'ltr'}.contains(raw['direction'])
           ? TickerDirection.leftToRight
           : TickerDirection.rightToLeft,
       background: parseArgb(raw['background'], defaultBackground),
       noBackground: (raw['noBackground'] as bool?) ?? false,
       textColor: parseArgb(raw['textColor'], defaultTextColor),
       fontFamily: (raw['font'] as String?) ?? defaultFont,
-      fontSize: (raw['fontSize'] as num?)?.toInt() ?? 34,
+      fontSize: (raw['fontSize'] as num?)?.toInt() ?? 30,
       x: ((raw['x'] as num?)?.toDouble() ?? 0.5).clamp(0.0, 1.0),
       y: ((raw['y'] as num?)?.toDouble() ?? 0.9).clamp(0.0, 1.0),
       width: ((raw['width'] as num?)?.toDouble() ?? 1.0).clamp(0.2, 1.0),

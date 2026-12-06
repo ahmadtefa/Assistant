@@ -98,6 +98,9 @@ jobs:
         run: |
           Copy-Item -Recurse build/windows/x64/runner/Release dist/manager
           Rename-Item dist/manager/kayan_assistant.exe 'Kayan-Manager.exe'
+      - name: Runtime and ZIP for both apps
+        shell: pwsh
+        run: ./tooling/windows_package.ps1 -DistRoot dist
       - uses: actions/upload-artifact@v4
         with:
           name: windows-apps

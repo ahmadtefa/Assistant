@@ -41,22 +41,58 @@ $allowedMissing = @('jvm.dll')
 # Universal CRT that the runtime needs is one of them.
 $windowsApiSet = '^api-ms-win-'
 
+function Get-FileVersion {
+    param([string]$Path)
+    $text = (Get-Item $Path).VersionInfo.FileVersion
+    if ($text -match '(\d+\.\d+\.\d+(\.\d+)?)') { return [version]$Matches[1] }
+    return [version]'0.0'
+}
+
+# The version of the compiler that built the program. The runtime shipped beside
+# it must be at least this new: a runtime beside the exe wins over the one
+# Windows has, and an older one stops a program built with a newer toolset.
+function Get-ToolsetVersion {
+    param([string]$DumpbinPath)
+    if ($DumpbinPath -match '\\VC\\Tools\\MSVC\\(\d+\.\d+)\.\d+\\') { return [version]$Matches[1] }
+    throw "The Visual C++ toolset version cannot be read from $DumpbinPath, so the runtime cannot be matched to the build."
+}
+
 function Find-CrtFolder {
+    param([version]$Required)
     $roots = @()
     if ($env:ProgramFiles) { $roots += $env:ProgramFiles }
     if (${env:ProgramFiles(x86)}) { $roots += ${env:ProgramFiles(x86)} }
-    $found = @()
+    $patterns = @()
     foreach ($root in $roots) {
-        $pattern = Join-Path $root 'Microsoft Visual Studio\*\*\VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT'
+        $patterns += (Join-Path $root 'Microsoft Visual Studio\*\*\VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT')
+        $patterns += (Join-Path $root 'Microsoft Visual Studio\*\*\VC\Tools\MSVC\*\redist\x64\Microsoft.VC*.CRT')
+    }
+    if ($env:VCToolsRedistDir) { $patterns += (Join-Path $env:VCToolsRedistDir 'x64\Microsoft.VC*.CRT') }
+
+    $found = @()
+    foreach ($pattern in $patterns) {
         $found += @(Get-ChildItem -Path $pattern -Directory -ErrorAction SilentlyContinue)
     }
+    $found = @($found | Sort-Object FullName -Unique)
     if ($found.Count -eq 0) {
-        throw 'No Visual C++ redistributable CRT folder found under Microsoft Visual Studio. The runner image changed; fix this step instead of shipping without the runtime.'
+        throw 'No Visual C++ redistributable folder found on this machine, so the runtime cannot be shipped beside the program.'
     }
-    return $found | Sort-Object {
-        $version = Split-Path (Split-Path $_.FullName -Parent) -Leaf
-        try { [version]$version } catch { [version]'0.0.0' }
-    } -Descending | Select-Object -First 1
+
+    $usable = @()
+    foreach ($folder in $found) {
+        $dll = Join-Path $folder.FullName 'msvcp140.dll'
+        if (-not (Test-Path $dll)) {
+            Write-Host "  not a runtime folder: $($folder.FullName)"
+            continue
+        }
+        $version = Get-FileVersion $dll
+        Write-Host ("  candidate {0}  msvcp140 {1}" -f $folder.FullName, $version)
+        if ($version -ge $Required) { $usable += [pscustomobject]@{ Folder = $folder; Version = $version } }
+    }
+    if ($usable.Count -eq 0) {
+        throw "No Visual C++ runtime on this machine is $Required or newer, and the program was built with that toolset. An older runtime beside the exe is what stops the program from starting, so this build must not ship."
+    }
+    return ($usable | Sort-Object Version -Descending | Select-Object -First 1).Folder
 }
 
 function Find-Dumpbin {
@@ -87,16 +123,25 @@ function Get-Dependencies {
     return $names
 }
 
-$crt = Find-CrtFolder
-Write-Host "Visual C++ runtime source: $($crt.FullName)"
-foreach ($name in $required) {
-    if (-not (Test-Path (Join-Path $crt.FullName $name))) {
-        throw "The redistributable CRT folder has no ${name}: $($crt.FullName)"
-    }
-}
-
 $dumpbin = Find-Dumpbin
 Write-Host "dumpbin: $($dumpbin.FullName)"
+$toolset = Get-ToolsetVersion $dumpbin.FullName
+Write-Host "the program was built with Visual C++ toolset $toolset"
+
+$crt = Find-CrtFolder -Required $toolset
+Write-Host "runtime source: $($crt.FullName)"
+
+foreach ($name in $required) {
+    $path = Join-Path $crt.FullName $name
+    if (-not (Test-Path $path)) {
+        throw "The runtime folder has no ${name}: $($crt.FullName)"
+    }
+    $version = Get-FileVersion $path
+    if ($version -lt $toolset) {
+        throw "$name is $version, older than the $toolset toolset that built the program. That is the file that stops the program from starting."
+    }
+    Write-Host ("  shipping {0} {1}" -f $name, $version)
+}
 
 try { Add-Type -AssemblyName System.IO.Compression.FileSystem -ErrorAction Stop } catch { }
 

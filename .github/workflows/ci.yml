@@ -123,14 +123,14 @@ jobs:
               Expand-Archive -Path $app.Zip -DestinationPath $folder
               if ($strip) { foreach ($dll in $runtime) { Remove-Item (Join-Path $folder $dll) -Force -ErrorAction SilentlyContinue } }
               $exe = Join-Path $folder $app.Exe
-              Write-Host "== $($app.Exe), $label"
+              Write-Host "== $($app.Exe), ${label}"
               $process = Start-Process -FilePath $exe -WorkingDirectory $folder -PassThru
               Start-Sleep -Seconds 8
               if ($process.HasExited) {
-                Write-Host "== $($app.Exe), $label: EXITED with code $($process.ExitCode)"
+                Write-Host "== $($app.Exe), ${label}: EXITED with code $($process.ExitCode)"
                 if (-not $strip) { $failed += "$($app.Exe) exited with $($process.ExitCode)" }
               } else {
-                Write-Host "== $($app.Exe), $label: still running after 8 seconds, the window opened"
+                Write-Host "== $($app.Exe), ${label}: still running after 8 seconds, the window opened"
                 $process.Kill()
                 $process.WaitForExit()
               }

@@ -142,6 +142,18 @@ class TvController extends ChangeNotifier {
     }
     _problem = null;
     try {
+      // The room check first: the screen refuses in the middle of a send when
+      // the stick fills up, and half a show is worse than none.
+      int total = 0;
+      for (final MediaItem item in show.items) {
+        total += await File(item.path).length();
+      }
+      final TvSpace room = await client.checkSpace(total);
+      if (!room.ok) {
+        _problem = room.error;
+        notifyListeners();
+        return false;
+      }
       for (final MediaItem item in show.items) {
         await client.uploadMedia(item.name, await read(item));
       }

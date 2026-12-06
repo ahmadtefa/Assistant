@@ -149,6 +149,33 @@ class FakeScreen {
       r.response.headers.contentType = ContentType.json;
       r.response.write(jsonEncode(<String, dynamic>{'stopped': true}));
       _broadcast(<String, dynamic>{'type': 'live.stopped'});
+    } else if (path == '/api/v1/space/check') {
+      final int bytes = (j['bytes'] as num?)?.toInt() ?? 0;
+      final bool room = bytes < 8589934592;
+      r.response.statusCode = room ? 200 : 409;
+      r.response.headers.contentType = ContentType.json;
+      r.response.write(jsonEncode(<String, dynamic>{
+        'ok': room,
+        'freeBytes': room ? 3435973836 : 1000,
+        'error': room ? '' : 'المساحة على الفلاشة مش كافية للمحتوى الجديد.',
+      }));
+    } else if (path == '/api/v1/playlist' && r.method == 'GET') {
+      r.response.headers.contentType = ContentType.json;
+      r.response.write(jsonEncode(<String, dynamic>{'playlist': playlist}));
+    } else if (path == '/api/v1/media' && r.method == 'GET') {
+      r.response.headers.contentType = ContentType.json;
+      r.response.write(jsonEncode(<String, dynamic>{
+        'usbPresent': true,
+        'freeBytes': 3435973836,
+        'totalBytes': 8589934592,
+        'media': uploaded
+            .map((String n) => <String, dynamic>{
+                  'file': n,
+                  'bytes': 10,
+                  'kind': n.endsWith('.mp4') ? 'video' : 'image',
+                })
+            .toList(),
+      }));
     } else if (path == '/api/v1/apply') {
       playlist = j;
       r.response.headers.contentType = ContentType.json;

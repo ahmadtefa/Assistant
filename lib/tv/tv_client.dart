@@ -44,6 +44,47 @@ class TvError implements Exception {
   String toString() => 'TvError($statusCode) $body';
 }
 
+/// The answer to a room check before a send.
+class TvSpace {
+  TvSpace({required this.ok, this.freeBytes = 0, this.error = ''});
+
+  final bool ok;
+  final int freeBytes;
+  final String error;
+}
+
+/// What is on the screen's stick right now.
+class TvMediaList {
+  TvMediaList({
+    this.usbPresent = false,
+    this.freeBytes = 0,
+    this.totalBytes = 0,
+    this.files = const <String>[],
+  });
+
+  final bool usbPresent;
+  final int freeBytes;
+  final int totalBytes;
+  final List<String> files;
+
+  static TvMediaList fromJson(Object? raw) {
+    if (raw is! Map) return TvMediaList();
+    final Object? media = raw['media'];
+    final List<String> names = <String>[];
+    if (media is List) {
+      for (final Object? one in media) {
+        if (one is Map && one['file'] is String) names.add(one['file'] as String);
+      }
+    }
+    return TvMediaList(
+      usbPresent: (raw['usbPresent'] as bool?) ?? false,
+      freeBytes: (raw['freeBytes'] as num?)?.toInt() ?? 0,
+      totalBytes: (raw['totalBytes'] as num?)?.toInt() ?? 0,
+      files: names,
+    );
+  }
+}
+
 /// What the screen is doing right now: what it plays, whether the stick is in,
 /// and how much room is left on it.
 class TvScreenStatus {
@@ -246,6 +287,46 @@ class TvClient {
       await _read(r, 'الملف');
     } finally {
       c.close(force: true);
+    }
+  }
+
+  /// The show the screen is playing now, read the same way it is written.
+  Future<Map<String, dynamic>?> savedPlaylist() async {
+    final Map<String, dynamic> j = await _get('/api/v1/playlist');
+    final Object? p = j['playlist'];
+    return p is Map ? Map<String, dynamic>.from(p) : null;
+  }
+
+  /// Every file on the screen's stick, with its size and kind.
+  Future<TvMediaList> mediaList() async =>
+      TvMediaList.fromJson(await _get('/api/v1/media'));
+
+  /// Asks the screen whether the stick has room for what is about to be sent,
+  /// so a send does not stop halfway through.
+  Future<TvSpace> checkSpace(int bytes) async {
+    try {
+      final Map<String, dynamic> j =
+          await _post('/api/v1/space/check', <String, dynamic>{'bytes': bytes});
+      return TvSpace(
+        ok: (j['ok'] as bool?) ?? true,
+        freeBytes: (j['freeBytes'] as num?)?.toInt() ?? 0,
+        error: (j['error'] as String?) ?? '',
+      );
+    } on TvError catch (e) {
+      if (e.statusCode != 409) rethrow;
+      Map<String, dynamic> j = <String, dynamic>{};
+      try {
+        final Object? raw = jsonDecode(e.body);
+        if (raw is Map) j = Map<String, dynamic>.from(raw);
+      } catch (_) {}
+      return TvSpace(
+        ok: false,
+        freeBytes: (j['freeBytes'] as num?)?.toInt() ?? 0,
+        error: (j['error'] as String?)?.isNotEmpty == true
+            ? j['error'] as String
+            : 'المساحة على الفلاشة مش كافية. قلل عدد الملفات أو ركب فلاشة أكبر '
+                'وبعدها ابعت تاني.',
+      );
     }
   }
 

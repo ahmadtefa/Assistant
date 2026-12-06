@@ -113,6 +113,17 @@ void main() {
     expect((screen.playlist?['videos'] as List).length, 1);
     expect((screen.playlist?['schedule'] as List).length, 1);
 
+    final Map<String, dynamic>? saved = await client.savedPlaylist();
+    expect(saved?['playlistId'], 'show-1');
+    final TvMediaList media = await client.mediaList();
+    expect(media.files, <String>['a.jpg', 'v.mp4']);
+    expect(media.usbPresent, isTrue);
+    final TvSpace room = await client.checkSpace(1000);
+    expect(room.ok, isTrue);
+    final TvSpace tight = await client.checkSpace(9999999999);
+    expect(tight.ok, isFalse);
+    expect(tight.error, contains('مش كافية'));
+
     final TvScreenStatus status = await client.screenStatus();
     expect(status.usbMounted, isTrue);
     expect(status.freeBytes, greaterThan(0));

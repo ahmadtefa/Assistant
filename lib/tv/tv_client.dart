@@ -379,6 +379,18 @@ class TvClient {
     return _post('/api/v1/ticker', body);
   }
 
+  /// Whether the screen shows its own top bar and status bar over the show.
+  Future<bool> headerVisible() async {
+    final Map<String, dynamic> j = await _get('/api/v1/display');
+    return (j['headerVisible'] as bool?) ?? true;
+  }
+
+  /// Shows or hides the screen's own bars, so the show takes the whole screen.
+  Future<void> setHeaderVisible(bool visible) => _post(
+        '/api/v1/display',
+        <String, dynamic>{'headerVisible': visible},
+      );
+
   /// The company's name and logo as the screen has them.
   Future<({String name, String logoFile})> brand() async {
     final Map<String, dynamic> j = await _get('/api/v1/brand');

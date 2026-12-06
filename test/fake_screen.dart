@@ -77,6 +77,8 @@ class FakeScreen {
   int brightness = 70;
 
   /// The company's name and logo, the way the screen keeps them.
+  /// Whether the screen shows its own bars over the show.
+  bool headerVisible = true;
   String brandName = '';
   String brandLogoFile = '';
   int brandLogoBytes = 0;
@@ -157,6 +159,13 @@ class FakeScreen {
       await r.response.close();
       return;
     }
+    if (path == '/api/v1/display' && r.method == 'GET') {
+      r.response.headers.contentType = ContentType.json;
+      r.response.write(
+          jsonEncode(<String, dynamic>{'headerVisible': headerVisible}));
+      await r.response.close();
+      return;
+    }
     if (path == '/api/v1/info') {
       r.response.headers.contentType = ContentType.json;
       r.response.write(jsonEncode(<String, dynamic>{
@@ -197,6 +206,11 @@ class FakeScreen {
       brightness = ((j['percent'] as num?)?.toInt() ?? 60).clamp(10, 100);
       r.response.headers.contentType = ContentType.json;
       r.response.write(jsonEncode(<String, dynamic>{'brightness': brightness}));
+    } else if (path == '/api/v1/display') {
+      headerVisible = (j['headerVisible'] as bool?) ?? headerVisible;
+      r.response.headers.contentType = ContentType.json;
+      r.response.write(
+          jsonEncode(<String, dynamic>{'headerVisible': headerVisible}));
     } else if (path == '/api/v1/brand') {
       brandName = (j['name'] as String?) ?? brandName;
       final String? logo = j['logoFile'] as String?;

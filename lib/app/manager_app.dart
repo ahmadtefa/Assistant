@@ -1882,6 +1882,15 @@ class _ManagerAppState extends State<ManagerApp>
             onChanged: (bool v) async {
               setState(() => store.presentation.hideHeader = v);
               await store.save();
+              // The screen has its own switch for this, so the picture on the
+              // wall changes now and not when the whole show is sent again.
+              final bool ok = await (_tv?.setHeaderVisible(!v) ??
+                  Future<bool>.value(false));
+              if (!mounted) return;
+              if (!ok) {
+                _toast('الإخفاء مش اتبعت للشاشة. السبب مكتوب تحت زرار الإرسال.');
+              }
+              setState(() {});
             },
           ),
         ],

@@ -95,6 +95,14 @@ void main() {
     expect(screen.ticker!['fontFamily'], 'system');
   });
 
+  test('hiding the top bar goes to the screen own display switch', () async {
+    await pair();
+    expect(await tv.setHeaderVisible(false), isTrue);
+    expect(screen.headerVisible, isFalse);
+    expect(await tv.setHeaderVisible(true), isTrue);
+    expect(screen.headerVisible, isTrue);
+  });
+
   test('the company name and logo reach the screen with the picture',
       () async {
     await pair();

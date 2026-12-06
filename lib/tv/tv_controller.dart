@@ -333,6 +333,31 @@ class TvController extends ChangeNotifier {
     }
   }
 
+  /// Shows or hides the screen's own top and status bars.
+  Future<bool> setHeaderVisible(bool visible) async {
+    final TvClient? client = _client;
+    if (client == null) {
+      _problem = 'الشاشة مش مقترنة. الاقتران بكود الـPIN مرة واحدة.';
+      notifyListeners();
+      return false;
+    }
+    _problem = null;
+    try {
+      await client.setHeaderVisible(visible);
+      notifyListeners();
+      return true;
+    } on TvError catch (e) {
+      _problem = e.message;
+      notifyListeners();
+      return false;
+    } catch (_) {
+      _problem = 'مش قادر أوصل للشاشة. التأكد إن برنامج الشاشة شغال على نفس '
+          'الشبكة الداخلية، وبعدها إعادة المحاولة.';
+      notifyListeners();
+      return false;
+    }
+  }
+
   /// Puts the company's name and logo on the screen, without sending the show
   /// again: the picture first, then the name that points at it.
   Future<bool> applyBrand(

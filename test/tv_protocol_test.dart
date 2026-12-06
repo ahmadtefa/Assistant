@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kayan_assistant/tv/tv_client.dart';
+import 'package:kayan_assistant/tv/tv_controller.dart';
 import 'package:kayan_assistant/tv/tv_discovery.dart';
 import 'package:kayan_assistant/tv/tv_screen.dart';
 
@@ -249,6 +250,53 @@ void main() {
         contains('الشبكة الداخلية'),
       )),
     );
+  });
+
+  test('the manager pairs once, rings, and the answer comes back', () async {
+    final TvController c = TvController(
+      discovery: TvDiscovery(
+        port: screen.udpPort,
+        interval: const Duration(milliseconds: 200),
+      ),
+      clientName: 'أحمد',
+      role: 'manager',
+    );
+    await c.start(target: InternetAddress.loopbackIPv4);
+    await _until(() => c.screens.isNotEmpty);
+    expect(c.screens.first.name, 'شاشة السيرفر');
+    expect(c.isPaired, isFalse);
+
+    await c.pair(c.screens.first, FakeScreen.pin);
+    expect(c.isPaired, isTrue);
+    expect(c.problem, isNull);
+
+    await c.ring(from: 'أحمد');
+    expect(c.callState, TvCallState.ringing);
+    expect(c.call?.from, 'أحمد');
+
+    await c.answer();
+    await _until(() => c.callState == TvCallState.answered);
+    expect(c.callState, TvCallState.answered);
+    c.dispose();
+  });
+
+  test('a wrong PIN leaves a line the person can act on', () async {
+    final TvController c = TvController(
+      discovery: TvDiscovery(
+        port: screen.udpPort,
+        interval: const Duration(milliseconds: 200),
+      ),
+      clientName: 'أحمد',
+    );
+    await c.start(target: InternetAddress.loopbackIPv4);
+    await _until(() => c.screens.isNotEmpty);
+    await expectLater(
+      c.pair(c.screens.first, '111111'),
+      throwsA(isA<TvError>()),
+    );
+    expect(c.problem, contains('PIN'));
+    expect(c.isPaired, isFalse);
+    c.dispose();
   });
 
   test('a call rings on the screen and ends when someone answers', () async {

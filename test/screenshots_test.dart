@@ -19,6 +19,11 @@ import 'package:kayan_assistant/core/protocol.dart';
 import 'package:kayan_assistant/core/server.dart';
 import 'package:kayan_assistant/core/store.dart';
 import 'package:kayan_assistant/app/views.dart';
+import 'package:kayan_assistant/tv/kiosk_exit.dart';
+import 'package:kayan_assistant/tv/tv_controller.dart';
+import 'package:kayan_assistant/tv/tv_discovery.dart';
+
+import 'fake_screen.dart';
 
 /// Pictures of the real programs, used to compare the build with the drawings.
 ///
@@ -43,6 +48,25 @@ Future<void> _loadFonts() async {
   // A few labels fall back to the framework's default family, which has no
   // Arabic letters; give that family the Arabic face so the picture reads.
   await _load('Roboto', files);
+}
+
+/// A reception screen on this machine, found and paired the way a real one is,
+/// so the picture is of a screen that is actually connected.
+Future<TvController> _pairedScreen(FakeScreen screen, String role) async {
+  final TvController tv = TvController(
+    discovery: TvDiscovery(
+      port: screen.udpPort,
+      interval: const Duration(milliseconds: 200),
+    ),
+    clientName: 'أحمد',
+    role: role,
+  );
+  await tv.start(target: InternetAddress.loopbackIPv4);
+  for (int i = 0; i < 40 && tv.screens.isEmpty; i++) {
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+  }
+  await tv.pair(tv.screens.first, FakeScreen.pin);
+  return tv;
 }
 
 Future<void> _load(String family, List<String> files) async {
@@ -134,6 +158,9 @@ void main() {
   testWidgets(
     'the secretary program: messages, visitors, tasks, call',
     (WidgetTester tester) async {
+      // The test binding answers every HTTP request with 400; the screen
+      // on this machine needs the real thing.
+      HttpOverrides.global = null;
       final Directory dir = await Directory.systemTemp.createTemp('shots_sec');
       _mockDocuments(dir.path);
       final Directory data =
@@ -197,12 +224,16 @@ void main() {
         '{"deviceId":"dev-secretary","name":"سكرتاريا كيان","named":true}',
       );
 
+      final FakeScreen tvScreen = FakeScreen();
+      await tvScreen.start();
+      final TvController tv = await _pairedScreen(tvScreen, 'secretary');
+
       await _size(tester, 1114, 1032);
       await tester.pumpWidget(
         _shell(
-          const RepaintBoundary(
-            key: ValueKey<String>('shot'),
-            child: SecretaryApp(),
+          RepaintBoundary(
+            key: const ValueKey<String>('shot'),
+            child: SecretaryApp(tvController: tv),
           ),
         ),
       );
@@ -270,6 +301,7 @@ void main() {
       await _shot(tester, 'secretary-call');
 
       await manager.stop();
+      await tvScreen.stop();
       await tester.pumpWidget(const SizedBox.shrink());
       await _settle(tester);
       tester.takeException();
@@ -283,6 +315,9 @@ void main() {
   testWidgets(
     'the manager program: home, tasks, announcements, no connection',
     (WidgetTester tester) async {
+      // The test binding answers every HTTP request with 400; the screen
+      // on this machine needs the real thing.
+      HttpOverrides.global = null;
       final Directory dir = await Directory.systemTemp.createTemp('shots_mgr');
       _mockDocuments(dir.path);
       final Directory data =
@@ -312,15 +347,20 @@ void main() {
       await settings.writeAsString(
         '{"deviceId":"dev-ahmed","name":"أحمد","named":true,'
         '"chosenServerId":"${server.state.serverId}",'
-        '"chosenServerName":"سكرتاريا كيان"}',
+        '"chosenServerName":"سكرتاريا كيان",'
+        '"kioskExitHash":"${kioskExitFingerprint('كيان-2026')}"}',
       );
+
+      final FakeScreen tvScreen = FakeScreen();
+      await tvScreen.start();
+      final TvController tv = await _pairedScreen(tvScreen, 'manager');
 
       await _size(tester, 390, 844);
       await tester.pumpWidget(
         _shell(
           RepaintBoundary(
             key: const ValueKey<String>('shot'),
-            child: ManagerApp(connectPort: server.port),
+            child: ManagerApp(connectPort: server.port, tvController: tv),
           ),
         ),
       );
@@ -341,6 +381,17 @@ void main() {
       await tester.tap(find.text('الإعلانات').last);
       await _settle(tester);
       await _shot(tester, 'manager-announcements');
+
+      await tester.tap(find.text('الشاشة').last);
+      await _settle(tester);
+      await _shot(tester, 'manager-screen');
+
+      // The bell on the screen, seen from the manager's phone.
+      await tv.ring(from: 'أحمد');
+      await _settle(tester);
+      await _shot(tester, 'manager-screen-ringing');
+      await tv.answer();
+      await _settle(tester);
 
       await tester.tap(find.text('الرسائل').last);
       await _settle(tester);
@@ -364,6 +415,7 @@ void main() {
       // The disconnected picture is taken by its own run; stopping the server
       // here only makes this one wait.
 
+      await tvScreen.stop();
       await tester.pumpWidget(const SizedBox.shrink());
       await _settle(tester);
       tester.takeException();

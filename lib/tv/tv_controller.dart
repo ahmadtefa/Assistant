@@ -54,6 +54,32 @@ class TvController extends ChangeNotifier {
     await discovery.start(target: target);
   }
 
+  /// Lets the screen out of kiosk mode. The password was checked by the
+  /// caller, here in the office program; the screen runs it without asking.
+  Future<bool> exitKiosk() async {
+    final TvClient? client = _client;
+    if (client == null) {
+      _problem = 'الشاشة مش مقترنة. الاقتران بكود الـPIN مرة واحدة.';
+      notifyListeners();
+      return false;
+    }
+    _problem = null;
+    try {
+      await client.exitKiosk();
+      notifyListeners();
+      return true;
+    } on TvError catch (e) {
+      _problem = e.message;
+      notifyListeners();
+      return false;
+    } catch (_) {
+      _problem = 'مش قادر أوصل للشاشة. التأكد إن برنامج الشاشة شغال على نفس '
+          'الشبكة الداخلية، وبعدها إعادة المحاولة.';
+      notifyListeners();
+      return false;
+    }
+  }
+
   /// Pairs with one screen once: the PIN is on the screen, and the token it
   /// returns is kept by the caller (never printed, never logged).
   Future<void> pair(TvScreen target, String pin, {String? token}) async {

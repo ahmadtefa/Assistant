@@ -72,7 +72,7 @@ class TvScreen {
     if (!isLocalNetworkAddress(ip)) return null;
     return TvScreen(
       id: (d['id'] as String?) ?? '$ip:$port',
-      name: (d['name'] as String?) ?? 'شاشة السكرتيرة',
+      name: (d['name'] as String?) ?? 'شاشة الريسبشن',
       ip: ip,
       port: port,
       version: (d['version'] as String?) ?? '',

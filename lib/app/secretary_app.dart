@@ -6,6 +6,9 @@ import 'package:flutter/material.dart';
 
 import '../core/format.dart';
 import '../core/models.dart';
+import '../tv/tv_client.dart';
+import '../tv/tv_controller.dart';
+import '../tv/tv_screen.dart';
 import '../core/server.dart';
 import '../core/store.dart';
 import '../core/backup.dart';
@@ -22,7 +25,11 @@ import 'widgets.dart';
 /// and it holds the conversations, the bell calls, the tasks, the visitors and
 /// the appointments.
 class SecretaryApp extends StatefulWidget {
-  const SecretaryApp({super.key});
+  /// When set, the program uses this screen controller instead of searching
+  /// the network. Used by the screenshot test.
+  final TvController? tvController;
+
+  const SecretaryApp({super.key, this.tvController});
 
   @override
   State<SecretaryApp> createState() => _SecretaryAppState();
@@ -48,6 +55,8 @@ class _SecretaryAppState extends State<SecretaryApp>
   bool _showPermissions = false;
   Timer? _permTimer;
   Timer? _callTimer;
+  TvController? _tv;
+  String? _tvAlertId;
 
   static const List<String> _phrases = <String>[
     'حاضر',
@@ -78,6 +87,7 @@ class _SecretaryAppState extends State<SecretaryApp>
     _backupTimer?.cancel();
     _permTimer?.cancel();
     _callTimer?.cancel();
+    _tv?.dispose();
     WidgetsBinding.instance.removeObserver(this);
     _composer.dispose();
     _tick.dispose();
@@ -129,6 +139,27 @@ class _SecretaryAppState extends State<SecretaryApp>
           _showPermissions = !settings.permissionsSeen;
         });
         _watchPermissions();
+      }
+      final TvController tv = widget.tvController ??
+          TvController(clientName: settings.name, role: 'secretary');
+      tv.addListener(_onTvChange);
+      if (widget.tvController == null) unawaited(tv.start());
+      _tv = tv;
+      if (widget.tvController == null &&
+          settings.tvToken != null &&
+          settings.tvScreenId != null) {
+        void useStoredToken() {
+          if (tv.isPaired) return;
+          for (final TvScreen x in tv.screens) {
+            if (x.id == settings.tvScreenId) {
+              unawaited(tv.pair(x, '', token: settings.tvToken));
+              return;
+            }
+          }
+        }
+
+        tv.addListener(useStoredToken);
+        useStoredToken();
       }
       _scheduleDailyBackup();
       _checkCall();
@@ -292,6 +323,27 @@ class _SecretaryAppState extends State<SecretaryApp>
   }
 
   String _selfId() => _server?.selfId ?? '';
+
+  /// The reception screen's bell rings here too, with the same alert, so the
+  /// secretary hears it on the computer or the phone as well.
+  void _onTvChange() {
+    final TvController? tv = _tv;
+    if (tv == null) return;
+    final bool ringing = tv.callState == TvCallState.ringing;
+    final String? callId = tv.call?.id;
+    if (ringing && callId != null && _tvAlertId != callId) {
+      _tvAlertId = callId;
+      AlertService.callAlert(
+        managerName: tv.call?.from ?? 'المدير',
+        callId: 'tv-$callId',
+      );
+    } else if (!ringing && _tvAlertId != null) {
+      final String shown = _tvAlertId!;
+      _tvAlertId = null;
+      AlertService.cancelAlert('tv-$shown');
+    }
+    if (mounted) setState(() {});
+  }
 
   void _checkCall() {
     final ServerState? state = _store?.state;
@@ -1155,6 +1207,52 @@ class _SecretaryAppState extends State<SecretaryApp>
 
   // -------------------------------------------------------------- devices
 
+  /// The one pairing step with the reception screen: the six digits on it are
+  /// traded for a token kept on this device.
+  Future<void> _pairScreen(TvScreen screen) async {
+    final TextEditingController pin = TextEditingController();
+    final String? entered = await showDialog<String>(
+      context: context,
+      builder: (BuildContext ctx) => AlertDialog(
+        title: const Text('كود الشاشة'),
+        content: TextField(
+          controller: pin,
+          autofocus: true,
+          maxLength: 6,
+          keyboardType: TextInputType.number,
+          decoration: const InputDecoration(
+            labelText: 'الستة أرقام اللي على الشاشة',
+          ),
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('رجوع'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(pin.text.trim()),
+            child: const Text('اقتران'),
+          ),
+        ],
+      ),
+    );
+    if (entered == null || entered.isEmpty) return;
+    try {
+      await _tv?.pair(screen, entered);
+    } on TvError {
+      return;
+    }
+    final AppSettings? settings = _settings;
+    final String? token = _tv?.token;
+    if (settings != null && token != null) {
+      settings.tvScreenId = screen.id;
+      settings.tvScreenName = screen.name;
+      settings.tvToken = token;
+      await settings.save();
+    }
+    if (mounted) setState(() {});
+  }
+
   Widget _devices(ServerState state, String selfId) {
     return ListView(
       padding: const EdgeInsets.all(16),
@@ -1203,6 +1301,19 @@ class _SecretaryAppState extends State<SecretaryApp>
             ],
           ),
         ),
+        if (_tv != null && _tv!.screens.isNotEmpty) ...<Widget>[
+          TvScreenCard(
+            screenName: _tv!.screen?.name ?? _tv!.screens.first.name,
+            paired: _tv!.isPaired,
+            state: _tv!.callState,
+            problem: _tv!.problem,
+            onPair: () => _pairScreen(_tv!.screen ?? _tv!.screens.first),
+            // The bell is the managers' way of calling the desk, so the desk
+            // does not ring it.
+            onAnswer: () => _tv!.answer(),
+          ),
+          const SizedBox(height: 12),
+        ],
         SectionTitle('المديرون'),
         for (final Device d in state.devices.where((Device d) => !d.isSecretary))
           Container(

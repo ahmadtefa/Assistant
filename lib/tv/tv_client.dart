@@ -6,14 +6,20 @@ import 'tv_screen.dart';
 
 /// A request the screen refused, with the line the office program shows.
 class TvError implements Exception {
-  TvError(this.statusCode, this.body, {this.about = ''});
+  TvError(this.statusCode, this.body, {this.about = '', this.custom});
 
   final int statusCode;
   final String body;
   final String about;
 
+  /// A line written for this one request, when the general line for the
+  /// status code would say the wrong thing.
+  final String? custom;
+
   /// What happened and what to do about it, in one line.
   String get message {
+    final String? c = custom;
+    if (c != null) return c;
     switch (statusCode) {
       case 401:
         return 'الشاشة مش عارفة الجهاز ده. الاقتران بكود الـPIN من جديد.';
@@ -144,6 +150,23 @@ class TvClient {
     await _post('/api/v1/call/$callId/answer', <String, dynamic>{
       if (by.isNotEmpty) 'by': by,
     });
+  }
+
+  /// Lets the screen out of kiosk mode.
+  ///
+  /// The exit password was already checked in the office program, so the
+  /// screen runs the command without asking anybody: no PIN, no prompt on the
+  /// screen, no local setting on the screen either.
+  Future<void> exitKiosk() async {
+    try {
+      await _post('/api/v1/kiosk/exit', <String, dynamic>{});
+    } on TvError catch (e) {
+      if (e.statusCode == 409) {
+        throw TvError(409, e.body,
+            custom: 'الشاشة مش في وضع الكشك. مفيش حاجة تتقفل.');
+      }
+      rethrow;
+    }
   }
 
   /// The screen's events: status, call.ringing, call.ended, playlist.applied,

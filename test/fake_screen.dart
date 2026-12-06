@@ -1,0 +1,155 @@
+import 'dart:convert';
+import 'dart:io';
+
+/// A reception screen on this machine: the same HTTP and UDP the real screen
+/// program answers on, so the office program is tested against the protocol
+/// and not against a stand-in.
+
+class FakeScreen {
+  static const String pin = '123456';
+  static const String token = 'tok-1';
+
+  late HttpServer _http;
+  late RawDatagramSocket _udp;
+  final List<WebSocket> _sockets = <WebSocket>[];
+  final Set<String> _calls = <String>{};
+  int _n = 0;
+
+  /// The screen starts locked in kiosk mode; one command from the office
+  /// program takes it out, and a second one has nothing to do.
+  bool inKiosk = true;
+  int kioskCommands = 0;
+
+  int get port => _http.port;
+  int get udpPort => _udp.port;
+
+  Future<void> start() async {
+    _http = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    _udp = await RawDatagramSocket.bind(InternetAddress.loopbackIPv4, 0);
+    _udp.listen((RawSocketEvent e) {
+      if (e != RawSocketEvent.read) return;
+      final Datagram? d = _udp.receive();
+      if (d != null) _onUdp(d);
+    });
+    _http.listen(_onHttp);
+  }
+
+  void _onUdp(Datagram d) {
+    final Object? j = jsonDecode(utf8.decode(d.data));
+    if (j is Map && j['type'] == 'discover') {
+      _udp.send(
+        utf8.encode(jsonEncode(<String, dynamic>{
+          'kayan': 'tv',
+          'v': 1,
+          'type': 'announce',
+          'device': <String, dynamic>{
+            'id': 'screen-1',
+            'name': 'شاشة السيرفر',
+            'role': 'screen',
+            'protocol': 1,
+            'version': '1.0.0',
+            'ip': '127.0.0.1',
+            'port': _http.port,
+          },
+        })),
+        d.address,
+        d.port,
+      );
+    }
+  }
+
+  Future<void> _onHttp(HttpRequest r) async {
+    final String path = r.uri.path;
+    final String body = await utf8.decoder.bind(r).join();
+    final Map<String, dynamic> j = body.isEmpty
+        ? <String, dynamic>{}
+        : Map<String, dynamic>.from(jsonDecode(body) as Map);
+    final bool authed = r.headers.value('authorization') == 'Bearer $token';
+
+    if (path == '/ws') {
+      _sockets.add(await WebSocketTransformer.upgrade(r));
+      return;
+    }
+    if (path == '/api/v1/pair') {
+      if (j['pin'] != pin) {
+        r.response.statusCode = 403;
+      } else {
+        r.response.headers.contentType = ContentType.json;
+        r.response.write(jsonEncode(<String, dynamic>{'token': token}));
+      }
+      await r.response.close();
+      return;
+    }
+    if (!authed) {
+      r.response.statusCode = 401;
+      await r.response.close();
+      return;
+    }
+    if (path == '/api/v1/info') {
+      r.response.headers.contentType = ContentType.json;
+      r.response.write(jsonEncode(<String, dynamic>{
+        'device': <String, dynamic>{'id': 'screen-1', 'name': 'شاشة السيرفر'},
+        'protocol': 1,
+      }));
+    } else if (path == '/api/v1/kiosk/exit') {
+      kioskCommands++;
+      if (!inKiosk) {
+        r.response.statusCode = 409;
+      } else {
+        inKiosk = false;
+        r.response.headers.contentType = ContentType.json;
+        r.response.write(jsonEncode(<String, dynamic>{'exited': true}));
+      }
+    } else if (path == '/api/v1/status') {
+      r.response.headers.contentType = ContentType.json;
+      r.response.write(jsonEncode(<String, dynamic>{'status': 'playing'}));
+    } else if (path == '/api/v1/call') {
+      _n++;
+      final Map<String, dynamic> call = <String, dynamic>{
+        'id': 'call-$_n',
+        'from': j['from'],
+        'role': j['role'],
+        'timeoutSec': j['timeoutSec'],
+        'answeredBy': '',
+      };
+      _calls.add('call-$_n');
+      _broadcast(<String, dynamic>{'type': 'call.ringing', 'call': call});
+      r.response.headers.contentType = ContentType.json;
+      r.response.write(jsonEncode(<String, dynamic>{'call': call}));
+    } else {
+      final RegExpMatch? m =
+          RegExp(r'^/api/v1/call/([^/]+)/answer$').firstMatch(path);
+      if (m == null || !_calls.contains(m.group(1))) {
+        r.response.statusCode = 404;
+      } else {
+        _broadcast(<String, dynamic>{
+          'type': 'call.ended',
+          'call': <String, dynamic>{
+            'id': m.group(1),
+            'from': 'أحمد',
+            'role': 'manager',
+            'timeoutSec': 45,
+            'answeredBy': 'manager',
+          },
+        });
+        r.response.headers.contentType = ContentType.json;
+        r.response.write(jsonEncode(<String, dynamic>{'ok': true}));
+      }
+    }
+    await r.response.close();
+  }
+
+  void _broadcast(Map<String, dynamic> j) {
+    for (final WebSocket ws in _sockets) {
+      ws.add(jsonEncode(j));
+    }
+  }
+
+  Future<void> stop() async {
+    for (final WebSocket ws in _sockets) {
+      await ws.close();
+    }
+    await _http.close(force: true);
+    _udp.close();
+  }
+}

@@ -10,6 +10,7 @@ import '../core/format.dart';
 import '../core/models.dart';
 import '../tv/tv_client.dart';
 import '../tv/tv_controller.dart';
+import '../tv/kiosk_exit.dart';
 import '../tv/tv_screen.dart';
 import 'alert_service.dart';
 import 'conversation.dart';
@@ -24,11 +25,15 @@ import 'widgets.dart';
 /// The manager program: a list of the devices on the office network, the bell,
 /// the tasks, and his own name.
 class ManagerApp extends StatefulWidget {
-  const ManagerApp({super.key, this.connectPort});
+  const ManagerApp({super.key, this.connectPort, this.tvController});
 
   /// When set, the program talks to a program on this machine instead of
   /// searching the network. Used by the screenshot test.
   final int? connectPort;
+
+  /// When set, the program uses this screen controller instead of searching
+  /// the network. Used by the screenshot test.
+  final TvController? tvController;
 
   @override
   State<ManagerApp> createState() => _ManagerAppState();
@@ -87,15 +92,15 @@ class _ManagerAppState extends State<ManagerApp>
     client.chosenServerName = settings.chosenServerName;
     client.onMessageArrived = (ChatMessage _) => MessageSound.play();
     client.addListener(_onChange);
-    final TvController tv = TvController(
-      clientName: settings.name,
-      role: 'manager',
-    );
+    final TvController tv = widget.tvController ??
+        TvController(clientName: settings.name, role: 'manager');
     tv.addListener(_onChange);
-    unawaited(tv.start());
+    if (widget.tvController == null) unawaited(tv.start());
     // A screen this phone already paired with is picked up again by itself,
     // with the token kept on the device. No PIN is asked twice.
-    if (settings.tvToken != null && settings.tvScreenId != null) {
+    if (widget.tvController == null &&
+        settings.tvToken != null &&
+        settings.tvScreenId != null) {
       void useStoredToken() {
         if (tv.isPaired) return;
         for (final TvScreen x in tv.screens) {
@@ -239,6 +244,7 @@ class _ManagerAppState extends State<ManagerApp>
           _home(client),
           _announcements(client),
           _tasks(client),
+          _screen(client),
           _myName(client),
         ],
       ),
@@ -268,6 +274,14 @@ class _ManagerAppState extends State<ManagerApp>
             icon: Icon(Icons.checklist_outlined),
             selectedIcon: Icon(Icons.checklist),
             label: 'المهام',
+          ),
+          NavigationDestination(
+            icon: Badge(
+              isLabelVisible: _tv?.callState == TvCallState.ringing,
+              child: const Icon(Icons.tv_outlined),
+            ),
+            selectedIcon: const Icon(Icons.tv),
+            label: 'الشاشة',
           ),
           const NavigationDestination(
             icon: Icon(Icons.person_outline),
@@ -441,18 +455,6 @@ class _ManagerAppState extends State<ManagerApp>
           ),
         ],
         const SizedBox(height: 12),
-        if (_tv != null && _tv!.screens.isNotEmpty) ...<Widget>[
-          TvScreenCard(
-            screenName: _tv!.screen?.name ?? _tv!.screens.first.name,
-            paired: _tv!.isPaired,
-            state: _tv!.callState,
-            problem: _tv!.problem,
-            onPair: () => _pairScreen(_tv!.screen ?? _tv!.screens.first),
-            onRing: () => _tv!.ring(from: _settings?.name ?? 'المدير'),
-            onAnswer: () => _tv!.answer(),
-          ),
-          const SizedBox(height: 12),
-        ],
         if (call != null) ...<Widget>[
           _callCard(
             call,
@@ -1024,6 +1026,226 @@ class _ManagerAppState extends State<ManagerApp>
   }
 
   // ------------------------------------------------------------------ name
+
+  // ---------------------------------------------------------------- screen
+
+  /// The reception screen on the office network: the bell, and the kiosk
+  /// exit. Both are controlled from here, not from the screen.
+  Widget _screen(ManagerClient client) {
+    final TvController? tv = _tv;
+    final List<TvScreen> screens = tv?.screens ?? <TvScreen>[];
+    final bool set = (_settings?.kioskExitHash ?? '').isNotEmpty;
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: <Widget>[
+        if (tv != null && screens.isNotEmpty)
+          TvScreenCard(
+            screenName: tv.screen?.name ?? screens.first.name,
+            paired: tv.isPaired,
+            state: tv.callState,
+            problem: tv.problem,
+            onPair: () => _pairScreen(tv.screen ?? screens.first),
+            onRing: () => tv.ring(from: _settings?.name ?? 'المدير'),
+            onAnswer: () => tv.answer(),
+          )
+        else
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: Brand.hair),
+            ),
+            child: const Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  'مفيش شاشة على الشبكة',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: Brand.navy,
+                  ),
+                ),
+                SizedBox(height: 6),
+                Text(
+                  'برنامج الشاشة بيتفتح على جهاز على نفس الشبكة الداخلية، '
+                  'وبعدها الشاشة تظهر هنا لوحدها.',
+                  style: TextStyle(fontSize: 13, color: Brand.textSecondary),
+                ),
+              ],
+            ),
+          ),
+        const SizedBox(height: 14),
+        _kioskCard(set: set, paired: tv?.isPaired ?? false),
+      ],
+    );
+  }
+
+  /// The kiosk exit: one command from here, checked with a password that
+  /// lives in this program. The screen runs it without asking anybody.
+  Widget _kioskCard({required bool set, required bool paired}) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Brand.hair),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          const Text(
+            'قفل الكشك',
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+              color: Brand.navy,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            set
+                ? 'الخروج من الكشك بكلمة سر من هنا. الشاشة بتنفذ الأمر من غير '
+                    'ما تسأل حد، ومفيش إعداد للخروج على الشاشة نفسها.'
+                : 'الخروج من الكشك بيتحكم منه هنا، مش من الشاشة. حط كلمة سر '
+                    'الخروج الأول، وبعدها الشاشة تخرج بكلمة السر دي من غير '
+                    'ما تسأل حد.',
+            style: const TextStyle(fontSize: 13, color: Brand.textSecondary),
+          ),
+          const SizedBox(height: 12),
+          if (!set)
+            FilledButton.icon(
+              onPressed: _setKioskPassword,
+              style: FilledButton.styleFrom(backgroundColor: Brand.navy),
+              icon: const Icon(Icons.lock_outline, size: 18),
+              label: const Text('حط كلمة سر الخروج'),
+            )
+          else ...<Widget>[
+            FilledButton.icon(
+              onPressed: paired ? _exitKiosk : null,
+              style: FilledButton.styleFrom(backgroundColor: Brand.navy),
+              icon: const Icon(Icons.lock_open, size: 18),
+              label: const Text('خروج من الكشك'),
+            ),
+            const SizedBox(height: 4),
+            TextButton(
+              onPressed: _setKioskPassword,
+              child: const Text('غيّر كلمة السر'),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  /// Sets the exit password. Only its fingerprint stays on this device.
+  Future<void> _setKioskPassword() async {
+    final TextEditingController first = TextEditingController();
+    final TextEditingController again = TextEditingController();
+    final String? chosen = await showDialog<String>(
+      context: context,
+      builder: (BuildContext ctx) {
+        String? line;
+        return StatefulBuilder(
+          builder: (BuildContext ctx, StateSetter setLocal) => AlertDialog(
+            title: const Text('كلمة سر الخروج من الكشك'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                TextField(
+                  controller: first,
+                  autofocus: true,
+                  obscureText: true,
+                  decoration: const InputDecoration(labelText: 'كلمة السر'),
+                ),
+                TextField(
+                  controller: again,
+                  obscureText: true,
+                  decoration:
+                      const InputDecoration(labelText: 'كلمة السر تاني'),
+                ),
+                if (line != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 10),
+                    child: Text(
+                      line!,
+                      style:
+                          const TextStyle(fontSize: 12, color: Brand.danger),
+                    ),
+                  ),
+              ],
+            ),
+            actions: <Widget>[
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Text('رجوع'),
+              ),
+              FilledButton(
+                onPressed: () {
+                  final String? p = kioskExitProblem(first.text, again.text);
+                  if (p != null) {
+                    setLocal(() => line = p);
+                    return;
+                  }
+                  Navigator.of(ctx).pop(first.text);
+                },
+                child: const Text('حفظ'),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+    first.dispose();
+    again.dispose();
+    if (chosen == null || chosen.isEmpty) return;
+    final AppSettings? s = _settings;
+    if (s == null) return;
+    s.kioskExitHash = kioskExitFingerprint(chosen);
+    await s.save();
+    if (mounted) setState(() {});
+    _toast('كلمة سر الخروج اتحفظت');
+  }
+
+  /// Asks for the password, checks it here, and only then tells the screen.
+  Future<void> _exitKiosk() async {
+    final TextEditingController typed = TextEditingController();
+    final String? entered = await showDialog<String>(
+      context: context,
+      builder: (BuildContext ctx) => AlertDialog(
+        title: const Text('خروج من الكشك'),
+        content: TextField(
+          controller: typed,
+          autofocus: true,
+          obscureText: true,
+          decoration: const InputDecoration(labelText: 'كلمة سر الخروج'),
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('رجوع'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(typed.text),
+            child: const Text('خروج'),
+          ),
+        ],
+      ),
+    );
+    typed.dispose();
+    if (entered == null) return;
+    if (!kioskExitMatches(entered, _settings?.kioskExitHash)) {
+      _toast('كلمة السر غلط. الشاشة زي ما هي، وجرب تاني.');
+      return;
+    }
+    final bool done = await (_tv?.exitKiosk() ?? Future<bool>.value(false));
+    if (!mounted) return;
+    _toast(done
+        ? 'الشاشة خرجت من الكشك'
+        : 'مش قادر أخرج الشاشة من الكشك. السبب مكتوب في كارت الشاشة.');
+    setState(() {});
+  }
 
   Widget _myName(ManagerClient client) {
     final TextEditingController c =

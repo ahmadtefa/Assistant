@@ -1366,7 +1366,7 @@ class TvScreenCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
                     const Text(
-                      'شاشة السكرتيرة',
+                      'شاشة الريسبشن',
                       style: TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w700,
@@ -1419,7 +1419,7 @@ class TvScreenCard extends StatelessWidget {
                     child: const Text('الرد على الاستدعاء'),
                   ),
                 )
-              else
+              else if (onRing != null)
                 Expanded(
                   child: FilledButton(
                     onPressed: onRing,

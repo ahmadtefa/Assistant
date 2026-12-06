@@ -18,6 +18,7 @@ class AppSettings {
     this.tvScreenId,
     this.tvScreenName,
     this.tvToken,
+    this.kioskExitHash,
   });
 
   String deviceId;
@@ -45,6 +46,10 @@ class AppSettings {
   String? tvScreenId;
   String? tvScreenName;
   String? tvToken;
+
+  /// The fingerprint of the kiosk exit password. The password itself is not
+  /// kept anywhere: it is typed again when the screen is let out of kiosk.
+  String? kioskExitHash;
 
   static Future<Directory> dataDir() async {
     final Directory base = await getApplicationDocumentsDirectory();
@@ -89,6 +94,7 @@ class AppSettings {
               tvScreenId: j['tvScreenId'] as String?,
               tvScreenName: j['tvScreenName'] as String?,
               tvToken: j['tvToken'] as String?,
+              kioskExitHash: j['kioskExitHash'] as String?,
             );
           }
         }
@@ -115,6 +121,7 @@ class AppSettings {
         'tvScreenId': tvScreenId,
         'tvScreenName': tvScreenName,
         'tvToken': tvToken,
+        'kioskExitHash': kioskExitHash,
       }),
       flush: true,
     );

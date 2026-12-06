@@ -86,14 +86,14 @@ $crt = Find-CrtFolder
 Write-Host "Visual C++ runtime source: $($crt.FullName)"
 foreach ($name in $required) {
     if (-not (Test-Path (Join-Path $crt.FullName $name))) {
-        throw "The redistributable CRT folder has no $name: $($crt.FullName)"
+        throw "The redistributable CRT folder has no ${name}: $($crt.FullName)"
     }
 }
 
 $dumpbin = Find-Dumpbin
 Write-Host "dumpbin: $($dumpbin.FullName)"
 
-Add-Type -AssemblyName System.IO.Compression.FileSystem
+try { Add-Type -AssemblyName System.IO.Compression.FileSystem -ErrorAction Stop } catch { }
 
 foreach ($app in $apps) {
     $folder = Join-Path $DistRoot $app.Folder
@@ -139,7 +139,7 @@ foreach ($app in $apps) {
 
     # 5. Read the ZIP back: the exe, the data and the runtime must all be inside.
     $archive = [System.IO.Compression.ZipFile]::OpenRead($zip)
-    try { $entries = @($archive.Entries | ForEach-Object { $_.FullName }) }
+    try { $entries = @($archive.Entries | ForEach-Object { $_.FullName.Replace('\', '/') }) }
     finally { $archive.Dispose() }
 
     $needed = @($app.Exe, 'data/app.so', 'data/icudtl.dat') + $required

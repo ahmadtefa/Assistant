@@ -154,8 +154,9 @@ foreach ($app in $apps) {
 
     # Every file in the folder must be inside the ZIP. A file left out is a
     # program that will not start on someone else's machine.
+    $base = (Resolve-Path $folder).Path
     $onDisk = @(Get-ChildItem $folder -Recurse -File | ForEach-Object {
-        $_.FullName.Substring((Resolve-Path $folder).Path.Length + 1).Replace('\\', '/')
+        [System.IO.Path]::GetRelativePath($base, $_.FullName).Replace([char]92, [char]47)
     })
     $leftOut = @($onDisk | Where-Object { $entries -notcontains $_ })
     if ($leftOut.Count -gt 0) {

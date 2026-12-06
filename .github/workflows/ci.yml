@@ -30,6 +30,25 @@ jobs:
           channel: stable
           cache: true
       - run: flutter pub get
+      - name: Signing key from repository secrets
+        env:
+          KAYAN_KEYSTORE_B64: ${{ secrets.KAYAN_KEYSTORE_B64 }}
+          KAYAN_STORE_PASSWORD: ${{ secrets.KAYAN_STORE_PASSWORD }}
+          KAYAN_KEY_ALIAS: ${{ secrets.KAYAN_KEY_ALIAS }}
+          KAYAN_KEY_PASSWORD: ${{ secrets.KAYAN_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KAYAN_KEYSTORE_B64" ]; then
+            printf '%s' "$KAYAN_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/kayan-release.jks"
+            {
+              printf 'storeFile=%s\n' "$RUNNER_TEMP/kayan-release.jks"
+              printf 'storePassword=%s\n' "$KAYAN_STORE_PASSWORD"
+              printf 'keyAlias=%s\n' "$KAYAN_KEY_ALIAS"
+              printf 'keyPassword=%s\n' "$KAYAN_KEY_PASSWORD"
+            } > android/key.properties
+            echo "Signing key written from repository secrets."
+          else
+            echo "::warning::No signing key in repository secrets: the APKs will carry the debug key."
+          fi
       - name: Secretary APK
         run: flutter build apk --release --flavor secretary -t lib/main_secretary.dart
       - name: Manager APK
@@ -38,6 +57,13 @@ jobs:
         run: >
           flutter build apk --release --flavor manager -t lib/main_manager.dart
           --split-per-abi
+      - name: Signing certificate of both APKs
+        run: |
+          for f in build/app/outputs/flutter-apk/app-secretary-release.apk \
+                   build/app/outputs/flutter-apk/app-manager-release.apk; do
+            echo "== $f"
+            keytool -printcert -jarfile "$f" | grep -E 'Owner|SHA256' || echo "no certificate found"
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: android-apks

@@ -1,8 +1,30 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
+
+val keyPropertiesFile = rootProject.file("key.properties")
+val keyProperties = Properties().apply {
+    if (keyPropertiesFile.exists()) {
+        keyPropertiesFile.inputStream().use { load(it) }
+    }
+}
+
+fun signingValue(name: String): String? =
+    keyProperties.getProperty(name) ?: System.getenv(name)
+
+val storePath = signingValue("storeFile")
+val storePasswordValue = signingValue("storePassword")
+val keyAliasValue = signingValue("keyAlias")
+val keyPasswordValue = signingValue("keyPassword")
+val hasSigningKey = storePath != null &&
+    File(storePath).exists() &&
+    !storePasswordValue.isNullOrEmpty() &&
+    !keyAliasValue.isNullOrEmpty() &&
+    !keyPasswordValue.isNullOrEmpty()
 
 android {
     namespace = "com.kayan.assistant"
@@ -39,25 +61,37 @@ android {
         }
     }
 
-    // One key for every build, kept in the repository on purpose: an Android
-    // update only installs over the old copy if it carries the same signing
-    // certificate, and a key made fresh on each build machine would force a
-    // reinstall (and lose the data) every time. This is an internal test key
-    // for the office, not a store key: replace it before any store release.
+    // The signing key never lives in this repository, which is public. Locally
+    // it comes from android/key.properties (gitignored); in CI the workflow
+    // writes that file from repository secrets. With no key at all the release
+    // build falls back to the debug key and says so, so a build still works.
     signingConfigs {
-        create("office") {
-            storeFile = file("kayan-test.jks")
-            storePassword = "kayan-office-2026"
-            keyAlias = "kayan"
-            keyPassword = "kayan-office-2026"
+        if (hasSigningKey) {
+            create("office") {
+                storeFile = File(storePath!!)
+                storePassword = storePasswordValue
+                keyAlias = keyAliasValue
+                keyPassword = keyPasswordValue
+            }
         }
     }
 
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName("office")
+            signingConfig = if (hasSigningKey) {
+                signingConfigs.getByName("office")
+            } else {
+                signingConfigs.getByName("debug")
+            }
         }
     }
+}
+
+if (!hasSigningKey) {
+    logger.warn(
+        "No signing key: this release build is signed with the debug key. " +
+            "Provide android/key.properties or the KAYAN_* environment variables."
+    )
 }
 
 kotlin {

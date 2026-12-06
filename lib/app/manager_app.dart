@@ -10,6 +10,7 @@ import '../core/format.dart';
 import '../core/models.dart';
 import '../tv/tv_client.dart';
 import '../tv/tv_controller.dart';
+import '../presentation/playlist.dart';
 import '../tv/kiosk_exit.dart';
 import '../tv/tv_screen.dart';
 import 'alert_service.dart';
@@ -42,6 +43,8 @@ class ManagerApp extends StatefulWidget {
 class _ManagerAppState extends State<ManagerApp>
     with WidgetsBindingObserver {
   AppSettings? _settings;
+  PresentationStore? _show;
+  bool _sending = false;
   TvController? _tv;
   ManagerClient? _client;
   int _tab = 0;
@@ -83,6 +86,7 @@ class _ManagerAppState extends State<ManagerApp>
   Future<void> _boot() async {
     await AlertService.setWindowTitle('مدير كيان');
     final AppSettings settings = await AppSettings.load();
+    final PresentationStore show = await PresentationStore.load();
     final ManagerClient client = ManagerClient(
       deviceId: settings.deviceId,
       name: settings.name,
@@ -117,6 +121,7 @@ class _ManagerAppState extends State<ManagerApp>
     if (!mounted) return;
     setState(() {
       _settings = settings;
+      _show = show;
       _client = client;
       _tv = tv;
     });
@@ -245,12 +250,19 @@ class _ManagerAppState extends State<ManagerApp>
           _announcements(client),
           _tasks(client),
           _screen(client),
+          if (_presentation) _showTab(client),
           _myName(client),
         ],
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tab,
-        onDestinationSelected: (int i) => setState(() => _tab = i),
+        onDestinationSelected: (int i) {
+          setState(() => _tab = i);
+          // The stick and the free space are read when the show is opened, so
+          // the line under the send button is about now and not about an hour
+          // ago.
+          if (_presentation && i == 4) unawaited(_tv?.refreshStatus());
+        },
         destinations: <Widget>[
           NavigationDestination(
             icon: Badge(
@@ -283,6 +295,12 @@ class _ManagerAppState extends State<ManagerApp>
             selectedIcon: const Icon(Icons.tv),
             label: 'الشاشة',
           ),
+          if (_presentation)
+            const NavigationDestination(
+              icon: Icon(Icons.slideshow_outlined),
+              selectedIcon: Icon(Icons.slideshow),
+              label: 'العرض',
+            ),
           const NavigationDestination(
             icon: Icon(Icons.person_outline),
             selectedIcon: Icon(Icons.person),
@@ -1245,6 +1263,501 @@ class _ManagerAppState extends State<ManagerApp>
         ? 'الشاشة خرجت من الكشك'
         : 'مش قادر أخرج الشاشة من الكشك. السبب مكتوب في كارت الشاشة.');
     setState(() {});
+  }
+
+  // ----------------------------------------------------------- presentation
+
+  /// The show lives on the Windows manager program: the files, their order,
+  /// how long each picture stays, the shape, the hours, and what was sent.
+  /// The Android version calls the desk and follows the screen only.
+  bool get _presentation =>
+      Platform.isWindows || widget.tvController != null;
+
+  Widget _showTab(ManagerClient client) {
+    final PresentationStore? store = _show;
+    if (store == null) return const SizedBox.shrink();
+    final Presentation show = store.presentation;
+    final Playlist list = show.playlist;
+    final TvScreenStatus? status = _tv?.screenStatus;
+    final bool paired = _tv?.isPaired ?? false;
+    final List<String> problems = list.problems;
+
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: <Widget>[
+        _card(<Widget>[
+          Row(
+            children: <Widget>[
+              const Icon(Icons.tv, size: 20, color: Brand.navy),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'الشاشة: ${_tv?.screen?.name ?? _settings?.tvScreenName ?? 'مش مقترنة'}',
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: Brand.navy,
+                  ),
+                ),
+              ),
+              TextButton(
+                onPressed: () async {
+                  await _tv?.refreshStatus();
+                  if (mounted) setState(() {});
+                },
+                child: const Text('تحديث'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            status?.line ??
+                (paired
+                    ? 'الشاشة مقترنة. اضغط «تحديث» علشان تشوف الفلاشة والمساحة.'
+                    : 'الشاشة مش مقترنة. اقترن بيها من تاب «الشاشة» الأول.'),
+            style: const TextStyle(fontSize: 12, color: Brand.textSecondary),
+          ),
+        ]),
+        const SizedBox(height: 12),
+        _card(<Widget>[
+          Row(
+            children: <Widget>[
+              const Expanded(
+                child: Text(
+                  'ملفات العرض',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: Brand.navy,
+                  ),
+                ),
+              ),
+              Text(
+                '${list.items.length} ملف',
+                style: const TextStyle(fontSize: 12, color: Brand.mute),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          if (list.items.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 10),
+              child: Text(
+                'مفيش ملفات لسه. ضيف صور أو فيديوهات، ورتبهم بالسحب.',
+                style: TextStyle(fontSize: 13, color: Brand.textSecondary),
+              ),
+            )
+          else
+            ReorderableListView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              buildDefaultDragHandles: false,
+              itemCount: list.items.length,
+              onReorder: (int from, int to) {
+                setState(() {
+                  if (to > from) to -= 1;
+                  final MediaItem item = list.items.removeAt(from);
+                  list.items.insert(to, item);
+                });
+                store.save();
+              },
+              itemBuilder: (BuildContext ctx, int i) {
+                final MediaItem item = list.items[i];
+                return Padding(
+                  key: ValueKey<String>(item.path),
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: _mediaRow(store, list, item, i),
+                );
+              },
+            ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: () => _addMedia(store),
+            icon: const Icon(Icons.add_photo_alternate_outlined, size: 18),
+            label: const Text('ضيف صور أو فيديوهات'),
+          ),
+        ]),
+        const SizedBox(height: 12),
+        _card(<Widget>[
+          const Text(
+            'شكل العرض',
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+              color: Brand.navy,
+            ),
+          ),
+          const SizedBox(height: 6),
+          DropdownButton<PlaylistLayout>(
+            value: list.layout,
+            isExpanded: true,
+            items: PlaylistLayout.values
+                .map((PlaylistLayout l) => DropdownMenuItem<PlaylistLayout>(
+                      value: l,
+                      child: Text(layoutLabel(l)),
+                    ))
+                .toList(),
+            onChanged: (PlaylistLayout? l) {
+              if (l == null) return;
+              setState(() => list.layout = l);
+              store.save();
+            },
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'اللي هيظهر على الشاشة: ${layoutLabel(list.shape)}',
+            style: const TextStyle(fontSize: 12, color: Brand.textSecondary),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            'الصور بتاخد ${list.roundSeconds} ثانية في اللفة'
+            '${list.videoCount > 0 ? '، و${list.videoCount} فيديو بيلعب لآخره' : ''}.',
+            style: const TextStyle(fontSize: 12, color: Brand.mute),
+          ),
+        ]),
+        const SizedBox(height: 12),
+        _card(<Widget>[
+          Row(
+            children: <Widget>[
+              const Expanded(
+                child: Text(
+                  'جدول التشغيل',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: Brand.navy,
+                  ),
+                ),
+              ),
+              TextButton(
+                onPressed: () => _addWindow(store),
+                child: const Text('ضيف موعد'),
+              ),
+            ],
+          ),
+          if (show.windows.isEmpty)
+            const Padding(
+              padding: EdgeInsets.only(top: 4),
+              child: Text(
+                'من غير مواعيد، العرض بيشتغل طول اليوم.',
+                style: TextStyle(fontSize: 12, color: Brand.textSecondary),
+              ),
+            ),
+          for (final ShowWindow w in show.windows)
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: Text(
+                    'من ${w.start} لـ ${w.end}',
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: w.valid ? Brand.textSecondary : Brand.danger,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  onPressed: () {
+                    setState(() => show.windows.remove(w));
+                    store.save();
+                  },
+                  icon: const Icon(Icons.close, size: 18),
+                ),
+              ],
+            ),
+        ]),
+        const SizedBox(height: 12),
+        if (problems.isNotEmpty)
+          _card(<Widget>[
+            for (final String line in problems)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Text(
+                  line,
+                  style: const TextStyle(fontSize: 12, color: Brand.danger),
+                ),
+              ),
+          ]),
+        FilledButton.icon(
+          onPressed: (_sending || problems.isNotEmpty || !paired)
+              ? null
+              : () => _sendShow(store),
+          style: FilledButton.styleFrom(backgroundColor: Brand.navy),
+          icon: const Icon(Icons.send, size: 18),
+          label: Text(_sending ? 'بيتبعت…' : 'إرسال للشاشة'),
+        ),
+        if (_tv?.problem != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              _tv!.problem!,
+              style: const TextStyle(fontSize: 12, color: Brand.danger),
+            ),
+          ),
+        const SizedBox(height: 16),
+        _card(<Widget>[
+          const Text(
+            'سجل الإرسال',
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+              color: Brand.navy,
+            ),
+          ),
+          const SizedBox(height: 6),
+          if (show.log.isEmpty)
+            const Text(
+              'لسه مفيش حاجة اتبعتت.',
+              style: TextStyle(fontSize: 12, color: Brand.textSecondary),
+            ),
+          for (final SendEntry e in show.log.take(8))
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Text(
+                '${e.at} — ${e.count} ملف لـ ${e.screen} (${e.layout})',
+                style: const TextStyle(fontSize: 12, color: Brand.textSecondary),
+              ),
+            ),
+        ]),
+      ],
+    );
+  }
+
+  Widget _card(List<Widget> children) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: Brand.hair),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: children,
+        ),
+      );
+
+  Widget _mediaRow(
+      PresentationStore store, Playlist list, MediaItem item, int index) {
+    final bool image = item.kind == MediaKind.image;
+    return Container(
+      padding: const EdgeInsets.all(8),
+      decoration: BoxDecoration(
+        color: Brand.background,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(
+        children: <Widget>[
+          GestureDetector(
+            onTap: () => _preview(item),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(6),
+              child: image
+                  ? Image.file(
+                      File(item.path),
+                      width: 56,
+                      height: 44,
+                      fit: BoxFit.cover,
+                      errorBuilder: (BuildContext c, Object e, StackTrace? s) =>
+                          const SizedBox(
+                        width: 56,
+                        height: 44,
+                        child: Icon(Icons.broken_image_outlined, size: 20),
+                      ),
+                    )
+                  : const SizedBox(
+                      width: 56,
+                      height: 44,
+                      child: Icon(Icons.movie_outlined, size: 22),
+                    ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  item.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: Brand.navy,
+                  ),
+                ),
+                if (image)
+                  Row(
+                    children: <Widget>[
+                      IconButton(
+                        onPressed: () {
+                          setState(() => item.seconds =
+                              item.seconds > 2 ? item.seconds - 1 : 2);
+                          store.save();
+                        },
+                        icon: const Icon(Icons.remove_circle_outline, size: 18),
+                      ),
+                      Text(
+                        '${item.seconds} ثانية',
+                        style: const TextStyle(
+                            fontSize: 12, color: Brand.textSecondary),
+                      ),
+                      IconButton(
+                        onPressed: () {
+                          setState(() => item.seconds =
+                              item.seconds < 600 ? item.seconds + 1 : 600);
+                          store.save();
+                        },
+                        icon: const Icon(Icons.add_circle_outline, size: 18),
+                      ),
+                    ],
+                  )
+                else
+                  const Text(
+                    'فيديو — بيلعب لآخره',
+                    style: TextStyle(fontSize: 12, color: Brand.textSecondary),
+                  ),
+              ],
+            ),
+          ),
+          Column(
+            children: <Widget>[
+              ReorderableDragStartListener(
+                index: index,
+                child: const Icon(Icons.drag_handle, size: 20),
+              ),
+              IconButton(
+                onPressed: () {
+                  setState(() => list.items.remove(item));
+                  store.save();
+                },
+                icon: const Icon(Icons.delete_outline, size: 18),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _preview(MediaItem item) async {
+    await showDialog<void>(
+      context: context,
+      builder: (BuildContext ctx) => AlertDialog(
+        title: Text(item.name),
+        content: item.kind == MediaKind.image
+            ? Image.file(File(item.path))
+            : const Text(
+                'الفيديو بيلعب على الشاشة نفسها. المعاينة هنا للصور.',
+                style: TextStyle(fontSize: 13),
+              ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('رجوع'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _addMedia(PresentationStore store) async {
+    final List<PlatformFile> picked = await FilePicker.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: <String>[
+        ...imageExtensions,
+        ...videoExtensions,
+      ],
+    );
+    if (picked.isEmpty) return;
+    final Playlist list = store.presentation.playlist;
+    setState(() {
+      for (final PlatformFile f in picked) {
+        final String? path = f.path;
+        if (path == null) continue;
+        final MediaKind? kind = kindOf(f.name);
+        if (kind == null) continue;
+        list.items.add(MediaItem(name: f.name, path: path, kind: kind));
+      }
+    });
+    await store.save();
+    final int skipped = picked.where((PlatformFile f) => kindOf(f.name) == null).length;
+    if (skipped > 0) {
+      _toast('اتضاف ${picked.length - skipped}، و$skipped ملف مش صورة ولا فيديو فاتخلى عنه.');
+    }
+  }
+
+  Future<void> _addWindow(PresentationStore store) async {
+    final TextEditingController from = TextEditingController(text: '09:00');
+    final TextEditingController to = TextEditingController(text: '17:00');
+    final bool? ok = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext ctx) => AlertDialog(
+        title: const Text('موعد تشغيل'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            TextField(
+              controller: from,
+              decoration: const InputDecoration(labelText: 'من (ساعة:دقيقة)'),
+            ),
+            TextField(
+              controller: to,
+              decoration: const InputDecoration(labelText: 'لـ (ساعة:دقيقة)'),
+            ),
+          ],
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('رجوع'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('حفظ'),
+          ),
+        ],
+      ),
+    );
+    final ShowWindow w = ShowWindow(start: from.text.trim(), end: to.text.trim());
+    from.dispose();
+    to.dispose();
+    if (ok != true) return;
+    if (!w.valid) {
+      _toast('الموعد مش مقبول. اكتب الوقت زي 09:00 و17:30، وخلي النهاية بعد البداية.');
+      return;
+    }
+    setState(() => store.presentation.windows.add(w));
+    await store.save();
+  }
+
+  Future<void> _sendShow(PresentationStore store) async {
+    final TvController? tv = _tv;
+    if (tv == null) return;
+    setState(() => _sending = true);
+    final bool done = await tv.sendShow(
+      store.presentation.playlist,
+      (MediaItem item) => File(item.path).readAsBytes(),
+    );
+    if (!mounted) return;
+    setState(() => _sending = false);
+    if (!done) {
+      _toast('العرض مش اتبعت. السبب مكتوب تحت زرار الإرسال.');
+      return;
+    }
+    final String at = DateTime.now()
+        .toIso8601String()
+        .substring(0, 16)
+        .replaceFirst('T', ' ');
+    store.presentation.record(SendEntry(
+      at: at,
+      screen: tv.screen?.name ?? '',
+      count: store.presentation.playlist.items.length,
+      layout: layoutId(store.presentation.playlist.shape),
+    ));
+    await store.save();
+    if (!mounted) return;
+    setState(() {});
+    _toast('العرض اتبعت للشاشة');
   }
 
   Widget _myName(ManagerClient client) {

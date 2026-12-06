@@ -58,8 +58,29 @@ class FakeScreen {
     }
   }
 
+  /// What reached the screen: the files, and the list it was told to show.
+  final List<String> uploaded = <String>[];
+  Map<String, dynamic>? playlist;
+
   Future<void> _onHttp(HttpRequest r) async {
     final String path = r.uri.path;
+    if (path == '/api/v1/media') {
+      if (r.headers.value('authorization') != 'Bearer $token') {
+        r.response.statusCode = 401;
+        await r.response.close();
+        return;
+      }
+      final List<int> bytes = await r.fold<List<int>>(
+          <int>[], (List<int> a, List<int> b) => a..addAll(b));
+      uploaded.add(r.headers.value('X-Kayan-Name') ?? '');
+      r.response.headers.contentType = ContentType.json;
+      r.response.write(jsonEncode(<String, dynamic>{
+        'name': r.headers.value('X-Kayan-Name') ?? '',
+        'size': bytes.length,
+      }));
+      await r.response.close();
+      return;
+    }
     final String body = await utf8.decoder.bind(r).join();
     final Map<String, dynamic> j = body.isEmpty
         ? <String, dynamic>{}
@@ -100,9 +121,20 @@ class FakeScreen {
         r.response.headers.contentType = ContentType.json;
         r.response.write(jsonEncode(<String, dynamic>{'exited': true}));
       }
+    } else if (path == '/api/v1/playlist') {
+      playlist = j;
+      r.response.headers.contentType = ContentType.json;
+      r.response.write(jsonEncode(<String, dynamic>{'applied': true}));
     } else if (path == '/api/v1/status') {
       r.response.headers.contentType = ContentType.json;
-      r.response.write(jsonEncode(<String, dynamic>{'status': 'playing'}));
+      r.response.write(jsonEncode(<String, dynamic>{
+        'status': 'playing',
+        'usb': <String, dynamic>{
+          'mounted': true,
+          'freeBytes': 3435973836,
+          'totalBytes': 8589934592,
+        },
+      }));
     } else if (path == '/api/v1/call') {
       _n++;
       final Map<String, dynamic> call = <String, dynamic>{

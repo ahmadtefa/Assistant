@@ -1,0 +1,307 @@
+import 'dart:convert';
+import 'dart:io';
+
+import '../app/settings.dart';
+
+/// What the reception screen shows: a list of files in an order, how long each
+/// picture stays, the shape the screen arranges them in, and the hours it
+/// plays. Everything here is written on the manager's machine and sent to the
+/// screen over the office network.
+
+enum MediaKind { image, video }
+
+const List<String> imageExtensions = <String>['jpg', 'jpeg', 'png', 'webp', 'bmp'];
+const List<String> videoExtensions = <String>['mp4', 'mov', 'mkv', 'webm'];
+
+/// How many seconds a picture stays unless the person says otherwise.
+const int defaultImageSeconds = 8;
+
+MediaKind? kindOf(String name) {
+  final int dot = name.lastIndexOf('.');
+  if (dot < 0 || dot == name.length - 1) return null;
+  final String ext = name.substring(dot + 1).toLowerCase();
+  if (imageExtensions.contains(ext)) return MediaKind.image;
+  if (videoExtensions.contains(ext)) return MediaKind.video;
+  return null;
+}
+
+class MediaItem {
+  MediaItem({
+    required this.name,
+    required this.path,
+    required this.kind,
+    this.seconds = defaultImageSeconds,
+  });
+
+  final String name;
+  final String path;
+  final MediaKind kind;
+
+  /// Seconds on screen for a picture. A video plays to its end, so the number
+  /// is only kept for pictures.
+  int seconds;
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'name': name,
+        'path': path,
+        'kind': kind.name,
+        'seconds': seconds,
+      };
+
+  static MediaItem? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final String name = (raw['name'] as String?) ?? '';
+    final String path = (raw['path'] as String?) ?? '';
+    if (name.isEmpty || path.isEmpty) return null;
+    final MediaKind kind = (raw['kind'] as String?) == 'video'
+        ? MediaKind.video
+        : MediaKind.image;
+    return MediaItem(
+      name: name,
+      path: path,
+      kind: kind,
+      seconds: (raw['seconds'] as num?)?.toInt() ?? defaultImageSeconds,
+    );
+  }
+}
+
+/// The shapes the screen knows. [auto] means the shape follows the count.
+enum PlaylistLayout { auto, single, pair, grid, wall }
+
+String layoutId(PlaylistLayout l) => l.name;
+
+/// The shape for a number of items: one fills the screen, two split it, a few
+/// make a grid, and more make the wall of small frames.
+PlaylistLayout layoutForCount(int count) {
+  if (count <= 1) return PlaylistLayout.single;
+  if (count == 2) return PlaylistLayout.pair;
+  if (count <= 6) return PlaylistLayout.grid;
+  return PlaylistLayout.wall;
+}
+
+String layoutLabel(PlaylistLayout l) {
+  switch (l) {
+    case PlaylistLayout.auto:
+      return 'حسب عدد العناصر';
+    case PlaylistLayout.single:
+      return 'عنصر واحد كبير';
+    case PlaylistLayout.pair:
+      return 'اتنين جانب بعض';
+    case PlaylistLayout.grid:
+      return 'شبكة';
+    case PlaylistLayout.wall:
+      return 'حيطة صور';
+  }
+}
+
+class Playlist {
+  Playlist({
+    List<MediaItem>? items,
+    this.layout = PlaylistLayout.auto,
+  }) : items = items ?? <MediaItem>[];
+
+  final List<MediaItem> items;
+  PlaylistLayout layout;
+
+  PlaylistLayout get shape =>
+      layout == PlaylistLayout.auto ? layoutForCount(items.length) : layout;
+
+  /// How long one round of the show takes. A video's length is not known
+  /// before the screen plays it, so it counts as its own length on the screen
+  /// and not here.
+  int get roundSeconds => items.fold<int>(
+      0, (int sum, MediaItem i) => sum + (i.kind == MediaKind.image ? i.seconds : 0));
+
+  int get videoCount => items.where((MediaItem i) => i.kind == MediaKind.video).length;
+
+  /// The lines that stop a send, each saying what is wrong and what to do.
+  List<String> get problems {
+    final List<String> out = <String>[];
+    if (items.isEmpty) {
+      out.add('مفيش ملفات في العرض. ضيف صور أو فيديوهات الأول، وبعدها ابعت.');
+    }
+    for (final MediaItem i in items) {
+      if (i.kind == MediaKind.image && (i.seconds < 2 || i.seconds > 600)) {
+        out.add('مدة «${i.name}» مش مقبولة. خليها بين ٢ و٦٠٠ ثانية.');
+      }
+      if (!File(i.path).existsSync()) {
+        out.add('الملف «${i.name}» مش موجود في مكانه. ضيفه تاني من مكانه.');
+      }
+    }
+    return out;
+  }
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'layout': layout.name,
+        'items': items.map((MediaItem i) => i.toJson()).toList(),
+      };
+
+  static Playlist fromJson(Object? raw) {
+    if (raw is! Map) return Playlist();
+    final List<MediaItem> items = <MediaItem>[];
+    final Object? list = raw['items'];
+    if (list is List) {
+      for (final Object? one in list) {
+        final MediaItem? i = MediaItem.fromJson(one);
+        if (i != null) items.add(i);
+      }
+    }
+    final String id = (raw['layout'] as String?) ?? 'auto';
+    final PlaylistLayout l = PlaylistLayout.values.firstWhere(
+      (PlaylistLayout x) => x.name == id,
+      orElse: () => PlaylistLayout.auto,
+    );
+    return Playlist(items: items, layout: l);
+  }
+}
+
+/// The hours the show plays, as local wall-clock times, every day.
+class ShowWindow {
+  ShowWindow({required this.start, required this.end});
+
+  String start;
+  String end;
+
+  /// True when both times are readable and the end is after the start.
+  bool get valid {
+    final int a = _minutes(start);
+    final int b = _minutes(end);
+    return a >= 0 && b >= 0 && b > a;
+  }
+
+  static int _minutes(String hhmm) {
+    final List<String> parts = hhmm.split(':');
+    if (parts.length != 2) return -1;
+    final int? h = int.tryParse(parts[0]);
+    final int? m = int.tryParse(parts[1]);
+    if (h == null || m == null) return -1;
+    if (h < 0 || h > 23 || m < 0 || m > 59) return -1;
+    return h * 60 + m;
+  }
+
+  Map<String, dynamic> toJson() =>
+      <String, dynamic>{'start': start, 'end': end};
+
+  static ShowWindow? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final String start = (raw['start'] as String?) ?? '';
+    final String end = (raw['end'] as String?) ?? '';
+    if (start.isEmpty || end.isEmpty) return null;
+    return ShowWindow(start: start, end: end);
+  }
+}
+
+/// One line in the send log: what went out, when, and to which screen.
+class SendEntry {
+  SendEntry({
+    required this.at,
+    required this.screen,
+    required this.count,
+    required this.layout,
+  });
+
+  final String at;
+  final String screen;
+  final int count;
+  final String layout;
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'at': at,
+        'screen': screen,
+        'count': count,
+        'layout': layout,
+      };
+
+  static SendEntry? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final String at = (raw['at'] as String?) ?? '';
+    if (at.isEmpty) return null;
+    return SendEntry(
+      at: at,
+      screen: (raw['screen'] as String?) ?? '',
+      count: (raw['count'] as num?)?.toInt() ?? 0,
+      layout: (raw['layout'] as String?) ?? '',
+    );
+  }
+}
+
+/// The show as it is kept on the manager's machine: the list, the shape, the
+/// hours, and the log of what was sent.
+class Presentation {
+  Presentation({
+    Playlist? playlist,
+    List<ShowWindow>? windows,
+    List<SendEntry>? log,
+  })  : playlist = playlist ?? Playlist(),
+        windows = windows ?? <ShowWindow>[],
+        log = log ?? <SendEntry>[];
+
+  Playlist playlist;
+  final List<ShowWindow> windows;
+  final List<SendEntry> log;
+
+  static const int logLimit = 50;
+
+  void record(SendEntry entry) {
+    log.insert(0, entry);
+    if (log.length > logLimit) log.removeRange(logLimit, log.length);
+  }
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'playlist': playlist.toJson(),
+        'windows': windows.map((ShowWindow w) => w.toJson()).toList(),
+        'log': log.map((SendEntry e) => e.toJson()).toList(),
+      };
+
+  static Presentation fromJson(Object? raw) {
+    if (raw is! Map) return Presentation();
+    final List<ShowWindow> windows = <ShowWindow>[];
+    final Object? w = raw['windows'];
+    if (w is List) {
+      for (final Object? one in w) {
+        final ShowWindow? x = ShowWindow.fromJson(one);
+        if (x != null) windows.add(x);
+      }
+    }
+    final List<SendEntry> log = <SendEntry>[];
+    final Object? l = raw['log'];
+    if (l is List) {
+      for (final Object? one in l) {
+        final SendEntry? x = SendEntry.fromJson(one);
+        if (x != null) log.add(x);
+      }
+    }
+    return Presentation(
+      playlist: Playlist.fromJson(raw['playlist']),
+      windows: windows,
+      log: log,
+    );
+  }
+}
+
+/// Reads and writes the show beside the program's own settings.
+class PresentationStore {
+  PresentationStore(this.file, this.presentation);
+
+  final File file;
+  final Presentation presentation;
+
+  static Future<PresentationStore> load() async {
+    final Directory dir = await AppSettings.dataDir();
+    final File f = File('${dir.path}${Platform.pathSeparator}presentation.json');
+    Presentation p = Presentation();
+    if (await f.exists()) {
+      try {
+        p = Presentation.fromJson(jsonDecode(await f.readAsString()));
+      } catch (_) {
+        // A file this version cannot read is replaced by an empty show; the
+        // person adds the files again instead of the program refusing to open.
+      }
+    }
+    return PresentationStore(f, p);
+  }
+
+  Future<void> save() async {
+    await file.writeAsString(jsonEncode(presentation.toJson()), flush: true);
+  }
+}

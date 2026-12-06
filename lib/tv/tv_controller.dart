@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
+import '../presentation/playlist.dart';
 import 'tv_client.dart';
 import 'tv_discovery.dart';
 import 'tv_screen.dart';
@@ -28,6 +29,7 @@ class TvController extends ChangeNotifier {
 
   TvClient? _client;
   TvCall? _call;
+  TvScreenStatus? _status;
   TvCallState _state = TvCallState.idle;
   String? _problem;
   StreamSubscription<TvEvent>? _events;
@@ -52,6 +54,61 @@ class TvController extends ChangeNotifier {
   Future<void> start({InternetAddress? target}) async {
     discovery.onChanged = notifyListeners;
     await discovery.start(target: target);
+  }
+
+  /// The screen's own status: what it plays, the stick, and the room left.
+  TvScreenStatus? get screenStatus => _status;
+
+  /// Reads the screen's status again, so the person sees the stick and the
+  /// space before sending anything.
+  Future<void> refreshStatus() async {
+    final TvClient? client = _client;
+    if (client == null) return;
+    try {
+      _status = await client.screenStatus();
+      notifyListeners();
+    } catch (_) {
+      // The card already says the screen is not answering; a status line is
+      // not worth a second error.
+    }
+  }
+
+  /// Sends the whole show: every file first, then the list and its shape.
+  Future<bool> sendShow(Playlist show, Future<List<int>> Function(MediaItem) read) async {
+    final TvClient? client = _client;
+    if (client == null) {
+      _problem = 'الشاشة مش مقترنة. الاقتران بكود الـPIN مرة واحدة.';
+      notifyListeners();
+      return false;
+    }
+    _problem = null;
+    try {
+      for (final MediaItem item in show.items) {
+        await client.uploadMedia(item.name, await read(item));
+      }
+      await client.sendPlaylist(
+        layoutId(show.shape),
+        show.items
+            .map((MediaItem i) => <String, dynamic>{
+                  'name': i.name,
+                  'kind': i.kind.name,
+                  'seconds': i.kind == MediaKind.image ? i.seconds : 0,
+                })
+            .toList(),
+      );
+      _status = await client.screenStatus();
+      notifyListeners();
+      return true;
+    } on TvError catch (e) {
+      _problem = e.message;
+      notifyListeners();
+      return false;
+    } catch (_) {
+      _problem = 'مش قادر أوصل للشاشة. التأكد إن برنامج الشاشة شغال على نفس '
+          'الشبكة الداخلية، وبعدها إعادة المحاولة.';
+      notifyListeners();
+      return false;
+    }
   }
 
   /// Lets the screen out of kiosk mode. The password was checked by the

@@ -1,0 +1,123 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:kayan_assistant/presentation/playlist.dart';
+import 'package:kayan_assistant/tv/tv_client.dart';
+import 'package:kayan_assistant/tv/tv_screen.dart';
+
+import 'fake_screen.dart';
+
+void main() {
+  test('the shape follows the count, and the person can pick one', () {
+    expect(layoutForCount(0), PlaylistLayout.single);
+    expect(layoutForCount(1), PlaylistLayout.single);
+    expect(layoutForCount(2), PlaylistLayout.pair);
+    expect(layoutForCount(5), PlaylistLayout.grid);
+    expect(layoutForCount(9), PlaylistLayout.wall);
+
+    final Playlist p = Playlist(items: <MediaItem>[
+      MediaItem(name: 'a.jpg', path: '/x/a.jpg', kind: MediaKind.image),
+      MediaItem(name: 'b.jpg', path: '/x/b.jpg', kind: MediaKind.image),
+    ]);
+    expect(p.shape, PlaylistLayout.pair);
+    p.layout = PlaylistLayout.single;
+    expect(p.shape, PlaylistLayout.single);
+  });
+
+  test('only pictures and videos are taken, and the extension decides', () {
+    expect(kindOf('منتج.JPG'), MediaKind.image);
+    expect(kindOf('فيلم.mp4'), MediaKind.video);
+    expect(kindOf('ملف.pdf'), isNull);
+    expect(kindOf('بلا امتداد'), isNull);
+  });
+
+  test('a show with no files says what to do before it is sent', () {
+    final Playlist empty = Playlist();
+    expect(empty.problems.single, contains('مفيش ملفات'));
+
+    final Playlist bad = Playlist(items: <MediaItem>[
+      MediaItem(
+          name: 'a.jpg', path: '/nope/a.jpg', kind: MediaKind.image, seconds: 1),
+    ]);
+    final List<String> lines = bad.problems;
+    expect(lines.any((String l) => l.contains('مدة')), isTrue);
+    expect(lines.any((String l) => l.contains('مش موجود')), isTrue);
+  });
+
+  test('the show survives being written and read again', () {
+    final Presentation p = Presentation(
+      playlist: Playlist(
+        items: <MediaItem>[
+          MediaItem(
+              name: 'a.jpg',
+              path: '/x/a.jpg',
+              kind: MediaKind.image,
+              seconds: 12),
+          MediaItem(name: 'v.mp4', path: '/x/v.mp4', kind: MediaKind.video),
+        ],
+        layout: PlaylistLayout.grid,
+      ),
+      windows: <ShowWindow>[ShowWindow(start: '09:00', end: '17:30')],
+    );
+    p.record(SendEntry(at: '2026-12-06T06:00:00', screen: 'شاشة', count: 2, layout: 'grid'));
+
+    final Presentation back = Presentation.fromJson(p.toJson());
+    expect(back.playlist.items.length, 2);
+    expect(back.playlist.items.first.seconds, 12);
+    expect(back.playlist.items.last.kind, MediaKind.video);
+    expect(back.playlist.layout, PlaylistLayout.grid);
+    expect(back.windows.single.end, '17:30');
+    expect(back.log.single.count, 2);
+  });
+
+  test('the log keeps the newest lines and stops at its limit', () {
+    final Presentation p = Presentation();
+    for (int i = 0; i < Presentation.logLimit + 5; i++) {
+      p.record(SendEntry(at: '2026-12-06T06:00:0$i', screen: 'شاشة', count: i, layout: 'grid'));
+    }
+    expect(p.log.length, Presentation.logLimit);
+    expect(p.log.first.count, Presentation.logLimit + 4);
+  });
+
+  test('a window with the end before the start is refused', () {
+    expect(ShowWindow(start: '09:00', end: '17:00').valid, isTrue);
+    expect(ShowWindow(start: '17:00', end: '09:00').valid, isFalse);
+    expect(ShowWindow(start: 'xx', end: '09:00').valid, isFalse);
+  });
+
+  test('the files and the list reach the screen over the network', () async {
+    final FakeScreen screen = FakeScreen();
+    await screen.start();
+    final TvClient client = TvClient(
+      screen: TvScreen(
+          id: 'screen-1', name: 'شاشة', ip: '127.0.0.1', port: screen.port),
+    );
+    await client.pair(pin: FakeScreen.pin, client: 'manager', name: 'أحمد');
+
+    await client.uploadMedia('a.jpg', <int>[1, 2, 3, 4]);
+    await client.uploadMedia('v.mp4', <int>[9, 9]);
+    expect(screen.uploaded, <String>['a.jpg', 'v.mp4']);
+
+    await client.sendPlaylist('pair', <Map<String, dynamic>>[
+      <String, dynamic>{'name': 'a.jpg', 'kind': 'image', 'seconds': 8},
+      <String, dynamic>{'name': 'v.mp4', 'kind': 'video', 'seconds': 0},
+    ]);
+    expect(screen.playlist?['layout'], 'pair');
+    expect((screen.playlist?['items'] as List).length, 2);
+
+    final TvScreenStatus status = await client.screenStatus();
+    expect(status.usbMounted, isTrue);
+    expect(status.freeBytes, greaterThan(0));
+    expect(status.line, contains('الفلاشة راكبة'));
+    await screen.stop();
+  });
+
+  test('the stick line says what to do when it is not in the screen', () {
+    final TvScreenStatus out = TvScreenStatus(usbMounted: false);
+    expect(out.line, contains('مش راكبة'));
+    final TvScreenStatus low = TvScreenStatus(
+      usbMounted: true,
+      freeBytes: 10,
+      totalBytes: 1000,
+    );
+    expect(low.lowSpace, isTrue);
+  });
+}

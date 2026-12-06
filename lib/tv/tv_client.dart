@@ -44,6 +44,49 @@ class TvError implements Exception {
   String toString() => 'TvError($statusCode) $body';
 }
 
+/// What the screen is doing right now: what it plays, whether the stick is in,
+/// and how much room is left on it.
+class TvScreenStatus {
+  TvScreenStatus({
+    this.playing = '',
+    this.usbMounted = false,
+    this.freeBytes = 0,
+    this.totalBytes = 0,
+  });
+
+  final String playing;
+  final bool usbMounted;
+  final int freeBytes;
+  final int totalBytes;
+
+  bool get lowSpace =>
+      totalBytes > 0 && freeBytes > 0 && freeBytes < totalBytes * 0.1;
+
+  /// The line under the send button: the stick and the room left on it.
+  String get line {
+    if (!usbMounted) {
+      return 'الفلاشة مش راكبة في الشاشة. ركبها وبعدها ابعت.';
+    }
+    if (totalBytes <= 0) return 'الفلاشة راكبة.';
+    return 'الفلاشة راكبة، فاضي ${_gb(freeBytes)} من ${_gb(totalBytes)}.';
+  }
+
+  static String _gb(int bytes) =>
+      '${(bytes / (1024 * 1024 * 1024)).toStringAsFixed(1)} جيجا';
+
+  static TvScreenStatus fromJson(Object? raw) {
+    if (raw is! Map) return TvScreenStatus();
+    final Object? usb = raw['usb'];
+    final Map<dynamic, dynamic> u = usb is Map ? usb : const <dynamic, dynamic>{};
+    return TvScreenStatus(
+      playing: (raw['status'] as String?) ?? '',
+      usbMounted: (u['mounted'] as bool?) ?? false,
+      freeBytes: (u['freeBytes'] as num?)?.toInt() ?? 0,
+      totalBytes: (u['totalBytes'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
 /// One bell call on a reception screen.
 class TvCall {
   TvCall({
@@ -151,6 +194,36 @@ class TvClient {
       if (by.isNotEmpty) 'by': by,
     });
   }
+
+  /// Sends one file to the screen, which writes it on the stick.
+  Future<void> uploadMedia(String name, List<int> bytes) async {
+    _requireLocal();
+    final HttpClient c = HttpClient()..connectionTimeout = _timeout;
+    try {
+      final HttpClientRequest r =
+          await c.postUrl(Uri.parse('${screen.baseUrl}/api/v1/media'));
+      r.headers.set('X-Kayan-Name', name);
+      r.headers.contentType = ContentType.binary;
+      _auth(r);
+      r.add(bytes);
+      await _read(r, 'الملف');
+    } finally {
+      c.close(force: true);
+    }
+  }
+
+  /// Tells the screen what to show and in what shape. The files themselves go
+  /// first, one by one.
+  Future<void> sendPlaylist(String layout, List<Map<String, dynamic>> items) async {
+    await _post('/api/v1/playlist', <String, dynamic>{
+      'layout': layout,
+      'items': items,
+    });
+  }
+
+  /// What the screen is doing and what is on its stick.
+  Future<TvScreenStatus> screenStatus() async =>
+      TvScreenStatus.fromJson(await _get('/api/v1/status'));
 
   /// Lets the screen out of kiosk mode.
   ///

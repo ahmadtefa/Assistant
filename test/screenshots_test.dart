@@ -355,6 +355,28 @@ void main() {
       await tvScreen.start();
       final TvController tv = await _pairedScreen(tvScreen, 'manager');
 
+      // Two pictures on the disk, so the show has real thumbnails and a real
+      // file beside them; the list, the hours and the log are the ones a
+      // manager would have after one send.
+      final Directory media = Directory('${dir.path}${Platform.pathSeparator}media');
+      await media.create(recursive: true);
+      final List<int> png = base64Decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQ'
+        'DwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+      );
+      for (final String n in <String>['منتج-1.png', 'منتج-2.png']) {
+        await File('${media.path}${Platform.pathSeparator}$n').writeAsBytes(png);
+      }
+      await File('${data.path}${Platform.pathSeparator}presentation.json')
+          .writeAsString(
+        '{"playlist":{"layout":"auto","items":['
+        '{"name":"منتج-1.png","path":"${media.path}${Platform.pathSeparator}منتج-1.png","kind":"image","seconds":8},'
+        '{"name":"منتج-2.png","path":"${media.path}${Platform.pathSeparator}منتج-2.png","kind":"image","seconds":12},'
+        '{"name":"فيلم-الشركة.mp4","path":"${media.path}${Platform.pathSeparator}فيلم-الشركة.mp4","kind":"video","seconds":8}'
+        ']},"windows":[{"start":"09:00","end":"17:00"}],'
+        '"log":[{"at":"2026-12-06 02:30","screen":"شاشة السيرفر","count":3,"layout":"grid"}]}',
+      );
+
       await _size(tester, 390, 844);
       await tester.pumpWidget(
         _shell(
@@ -392,6 +414,10 @@ void main() {
       await _shot(tester, 'manager-screen-ringing');
       await tv.answer();
       await _settle(tester);
+
+      await tester.tap(find.text('العرض').last);
+      await _settle(tester);
+      await _shot(tester, 'manager-presentation');
 
       await tester.tap(find.text('الرسائل').last);
       await _settle(tester);

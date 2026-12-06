@@ -267,6 +267,19 @@ class ChatMessage {
 /// What the secretary did about a bell call.
 enum CallAck { none, coming, busy }
 
+/// Whether this call was never answered and is old enough to count as missed.
+bool isMissedCall(CallRequest c, DateTime now) {
+  if (!c.isOpen) return false;
+  final DateTime? at = DateTime.tryParse(c.at);
+  if (at == null) return false;
+  return now.difference(at) >= callMissedAfter;
+}
+
+/// An unanswered bell call stops ringing after this and counts as missed: the
+/// person was away from the desk, so the call waits for them instead of
+/// ringing at an empty room.
+const Duration callMissedAfter = Duration(minutes: 2);
+
 const Map<CallAck, String> callAckLabels = {
   CallAck.none: 'من غير رد',
   CallAck.coming: 'في الطريق',
@@ -711,18 +724,35 @@ class ServerState {
   /// The oldest call that nobody answered yet, if any: it is the one the
   /// secretary has been waiting on longest.
   CallRequest? get openCall {
+    final DateTime now = DateTime.now();
     for (final CallRequest c in calls) {
-      if (c.isOpen) return c;
+      if (c.isOpen && !isMissed(c, now)) return c;
     }
     return null;
   }
 
+  /// Whether nobody answered this call and it has been waiting so long that it
+  /// stops ringing: a missed call, not a live alert.
+  bool isMissed(CallRequest c, DateTime now) => isMissedCall(c, now);
+
   /// The call still waiting for an answer from this device, if any.
   CallRequest? openCallOf(String deviceId) {
+    final DateTime now = DateTime.now();
     for (final CallRequest c in calls) {
-      if (c.isOpen && c.managerId == deviceId) return c;
+      if (c.isOpen && !isMissed(c, now) && c.managerId == deviceId) return c;
     }
     return null;
+  }
+
+  /// The newest call this device placed that nobody answered and that has been
+  /// waiting long enough to count as missed.
+  CallRequest? missedCallOf(String deviceId) {
+    final DateTime now = DateTime.now();
+    CallRequest? out;
+    for (final CallRequest c in calls) {
+      if (c.managerId == deviceId && isMissed(c, now)) out = c;
+    }
+    return out;
   }
 }
 

@@ -22,6 +22,7 @@ class ConversationScreen extends StatefulWidget {
     this.onOpen,
     this.onClose,
     this.peerId,
+    this.peerBlocked = false,
     this.online = true,
     this.phrases = const <String>[],
     this.hint = 'اكتب رسالة...',
@@ -35,6 +36,9 @@ class ConversationScreen extends StatefulWidget {
   final Listenable listenable;
   final List<ChatMessage> Function() messages;
   final String selfId;
+
+  /// The device on the other side is stopped: nothing sent here reaches it.
+  final bool peerBlocked;
   final Future<void> Function(String text) onSend;
   final Future<void> Function()? onAttach;
   final Future<void> Function(ChatMessage message)? onOpenFile;
@@ -145,6 +149,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
                                 read: widget.peerId == null
                                     ? false
                                     : m.readByDevice(widget.peerId!),
+                                blocked: widget.peerBlocked,
                                 onOpenFile: widget.onOpenFile == null
                                     ? null
                                     : () => widget.onOpenFile!(m),

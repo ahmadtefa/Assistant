@@ -784,6 +784,14 @@ class ManagerClient extends ChangeNotifier {
     return s.tasks.where((WorkTask t) => t.managerId == deviceId).toList();
   }
 
+  /// The call this device placed that nobody answered and that is now missed.
+  CallRequest? get myMissedCall {
+    final ServerState? s = state;
+    final CallRequest? c = myOpenCall;
+    if (s == null || c == null) return null;
+    return s.isMissed(c, DateTime.now()) ? c : null;
+  }
+
   CallRequest? get myOpenCall {
     final ServerState? s = state;
     if (s == null) return null;

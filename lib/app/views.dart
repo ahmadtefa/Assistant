@@ -373,10 +373,20 @@ class DateDivider extends StatelessWidget {
 
 /// One line that says a bell call happened in this conversation.
 class BellLine extends StatelessWidget {
-  const BellLine({super.key, required this.name, this.answer});
+  const BellLine({
+    super.key,
+    required this.name,
+    this.answer,
+    this.missed = false,
+    this.at,
+  });
 
   final String name;
   final String? answer;
+
+  /// Nobody answered this call and it is too old to still ring.
+  final bool missed;
+  final String? at;
 
   @override
   Widget build(BuildContext context) {
@@ -393,12 +403,19 @@ class BellLine extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
             Text(
-              'استدعاء من $name',
-              style: const TextStyle(fontSize: 13, color: Brand.textSecondary),
+              missed ? 'استدعاء فات من $name' : 'استدعاء من $name',
+              style: TextStyle(
+                fontSize: 13,
+                color: missed ? Brand.amber : Brand.textSecondary,
+              ),
             ),
             if (answer != null) ...<Widget>[
               const SizedBox(width: 10),
               StatusChip(text: answer!, color: Brand.green),
+            ],
+            if (missed && at != null) ...<Widget>[
+              const SizedBox(width: 10),
+              StatusChip(text: fmtTime(at!), color: Brand.amber),
             ],
           ],
         ),
@@ -483,6 +500,7 @@ class Bubble extends StatelessWidget {
     this.amber = false,
     this.delivered = false,
     this.read = false,
+    this.blocked = false,
   });
 
   final ChatMessage message;
@@ -496,6 +514,9 @@ class Bubble extends StatelessWidget {
 
   /// The other side opened the conversation and saw this message.
   final bool read;
+
+  /// The other device is stopped, so this message cannot reach it at all.
+  final bool blocked;
 
   @override
   Widget build(BuildContext context) {
@@ -560,7 +581,18 @@ class Bubble extends StatelessWidget {
                     color: mine && !amber ? Colors.white70 : Brand.mute,
                   ),
                 ),
-                if (mine && !amber) ...<Widget>[
+                if (mine && blocked)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 5),
+                    child: Text(
+                      'الجهاز موقوف',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: mine && !amber ? Colors.white70 : Brand.amber,
+                      ),
+                    ),
+                  )
+                else if (mine && !amber) ...<Widget>[
                   const SizedBox(width: 5),
                   MessageTicks(delivered: delivered, read: read),
                 ],

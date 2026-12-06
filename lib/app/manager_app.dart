@@ -414,7 +414,10 @@ class _ManagerAppState extends State<ManagerApp>
         ],
         const SizedBox(height: 12),
         if (call != null) ...<Widget>[
-          _callCard(call),
+          _callCard(
+            call,
+            missed: state != null && state.isMissed(call, DateTime.now()),
+          ),
           const SizedBox(height: 12),
         ],
         BellCard(
@@ -440,7 +443,7 @@ class _ManagerAppState extends State<ManagerApp>
     );
   }
 
-  Widget _callCard(CallRequest call) {
+  Widget _callCard(CallRequest call, {bool missed = false}) {
     final bool waiting = call.ack == CallAck.none;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
@@ -466,9 +469,11 @@ class _ManagerAppState extends State<ManagerApp>
           ),
           const SizedBox(height: 12),
           Text(
-            waiting
-                ? 'تم الاستدعاء، في انتظار الرد'
-                : call.ack == CallAck.coming
+            missed
+                ? 'استدعاء فات'
+                : waiting
+                    ? 'تم الاستدعاء، في انتظار الرد'
+                    : call.ack == CallAck.coming
                     ? 'الرد: في الطريق'
                     : 'الرد: مشغول',
             textAlign: TextAlign.center,
@@ -505,6 +510,7 @@ class _ManagerAppState extends State<ManagerApp>
           selfId: client.deviceId,
           online: client.online,
           peerId: other.id,
+          peerBlocked: other.blocked,
           onOpen: () {
             client.setOpenConversation(
               conversationIdFor(client.deviceId, other.id),

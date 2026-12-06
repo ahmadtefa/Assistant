@@ -47,6 +47,7 @@ class _SecretaryAppState extends State<SecretaryApp>
   DevicePermissions? _perm;
   bool _showPermissions = false;
   Timer? _permTimer;
+  Timer? _callTimer;
 
   static const List<String> _phrases = <String>[
     'حاضر',
@@ -76,6 +77,7 @@ class _SecretaryAppState extends State<SecretaryApp>
   void dispose() {
     _backupTimer?.cancel();
     _permTimer?.cancel();
+    _callTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _composer.dispose();
     _tick.dispose();
@@ -130,6 +132,12 @@ class _SecretaryAppState extends State<SecretaryApp>
       }
       _scheduleDailyBackup();
       _checkCall();
+      // A call nobody answers stops ringing after a while and becomes a missed
+      // call, so the red screen has to clear itself.
+      _callTimer = Timer.periodic(
+        const Duration(seconds: 15),
+        (_) => _checkCall(),
+      );
       if (!settings.named) {
         WidgetsBinding.instance
             .addPostFrameCallback((_) => _askFirstName(settings));
@@ -591,6 +599,7 @@ class _SecretaryAppState extends State<SecretaryApp>
           mine: m.fromId == selfId,
           delivered: m.deliveredToDevice(selected.id),
           read: m.readByDevice(selected.id),
+          blocked: selected.blocked,
           onOpenFile: () => _openStoredFile(m),
         ),
       );
@@ -599,6 +608,8 @@ class _SecretaryAppState extends State<SecretaryApp>
       out.add(
         BellLine(
           name: selected.name,
+          at: c.at,
+          missed: isMissedCall(c, DateTime.now()),
           answer: c.ack == CallAck.coming
               ? 'في الطريق'
               : c.ack == CallAck.busy
@@ -611,6 +622,43 @@ class _SecretaryAppState extends State<SecretaryApp>
   }
 
   // ---------------------------------------------------------- announcements
+
+  /// Who read this announcement and who did not, by name.
+  void _showReaders(ChatMessage m, List<Device> managers) {
+    showModalBottomSheet<void>(
+      context: context,
+      builder: (BuildContext ctx) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: <Widget>[
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 16, 16, 8),
+              child: Text(
+                'مين قرا الإعلان',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: Brand.navy,
+                ),
+              ),
+            ),
+            for (final Device d in managers)
+              ListTile(
+                leading: Icon(
+                  m.readByDevice(d.id) ? Icons.done_all : Icons.schedule,
+                  color: m.readByDevice(d.id) ? Brand.green : Brand.mute,
+                ),
+                title: Text(d.name),
+                subtitle: Text(
+                  m.readByDevice(d.id) ? 'قرأه' : 'لسه مقراش',
+                  style: const TextStyle(fontSize: 12),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
 
   Widget _announcements(ServerState state, String selfId) {
     final List<ChatMessage> messages = state.messagesIn(announcementsId);
@@ -666,6 +714,12 @@ class _SecretaryAppState extends State<SecretaryApp>
                   itemCount: messages.length,
                   itemBuilder: (BuildContext c, int i) {
                     final ChatMessage m = messages[messages.length - 1 - i];
+                    final List<Device> managers = state.devices
+                        .where((Device d) => !d.isSecretary)
+                        .toList();
+                    final int readers = managers
+                        .where((Device d) => m.readByDevice(d.id))
+                        .length;
                     return Container(
                       margin: const EdgeInsets.only(bottom: 10),
                       padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
@@ -716,6 +770,35 @@ class _SecretaryAppState extends State<SecretaryApp>
                               onTap: () => _openStoredFile(m),
                             ),
                           ],
+                          const SizedBox(height: 8),
+                          InkWell(
+                            onTap: managers.isEmpty
+                                ? null
+                                : () => _showReaders(m, managers),
+                            child: Row(
+                              children: <Widget>[
+                                const Icon(
+                                  Icons.done_all,
+                                  size: 16,
+                                  color: Brand.amber,
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  'قرأه $readers من ${managers.length}',
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    color: Brand.textSecondary,
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                const Icon(
+                                  Icons.expand_more,
+                                  size: 16,
+                                  color: Brand.textSecondary,
+                                ),
+                              ],
+                            ),
+                          ),
                         ],
                       ),
                     );

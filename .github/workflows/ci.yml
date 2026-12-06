@@ -59,15 +59,9 @@ jobs:
           --split-per-abi
       - name: Signing certificate of both APKs
         run: |
-          BT=$(ls -d "$ANDROID_SDK_ROOT"/build-tools/* | sort -V | tail -1)
-          echo "Using $BT"
-          for f in build/app/outputs/flutter-apk/app-secretary-release.apk \
-                   build/app/outputs/flutter-apk/app-manager-release.apk; do
-            echo "== $f"
-            "$BT/apksigner" verify --print-certs "$f" |
-              grep -E 'Signer #1 certificate (DN|SHA-256)' ||
-              echo "no certificate found"
-          done
+          python3 tooling/apk_cert.py \
+            build/app/outputs/flutter-apk/app-secretary-release.apk \
+            build/app/outputs/flutter-apk/app-manager-release.apk
       - uses: actions/upload-artifact@v4
         with:
           name: android-apks

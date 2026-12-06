@@ -47,6 +47,7 @@ class _ManagerAppState extends State<ManagerApp>
   PresentationStore? _show;
   LiveCapture? _live;
   bool _liveBusy = false;
+  int? _brightness;
   bool _sending = false;
   TvController? _tv;
   ManagerClient? _client;
@@ -1519,6 +1520,8 @@ class _ManagerAppState extends State<ManagerApp>
             ),
           ),
         const SizedBox(height: 12),
+        _brightnessCard(),
+        const SizedBox(height: 12),
         _tickerCard(store),
         const SizedBox(height: 12),
         _powerCard(store),
@@ -1553,6 +1556,55 @@ class _ManagerAppState extends State<ManagerApp>
         ]),
       ],
     );
+  }
+
+  /// The screen's brightness. It reads the value the screen is on now and
+  /// settles on what the screen answers, which may be inside a narrower range.
+  Widget _brightnessCard() {
+    final int shown = _brightness ?? _tv?.screenStatus?.brightness ?? 0;
+    final bool known = shown > 0;
+    final int value = known ? shown.clamp(10, 100) : 60;
+    return _card(<Widget>[
+      const Text(
+        'سطوع الشاشة',
+        style: TextStyle(
+          fontSize: 15,
+          fontWeight: FontWeight.w700,
+          color: Brand.navy,
+        ),
+      ),
+      const SizedBox(height: 6),
+      Text(
+        known
+            ? 'الشاشة على $shown٪ دلوقتي.'
+            : 'اضغط «اقرأ من الشاشة» الأول علشان السطوع الحالي يبان.',
+        style: const TextStyle(fontSize: 12, color: Brand.textSecondary),
+      ),
+      Row(
+        children: <Widget>[
+          const Text('١٠', style: TextStyle(fontSize: 11, color: Brand.mute)),
+          Expanded(
+            child: Slider(
+              value: value.toDouble(),
+              min: 10,
+              max: 100,
+              divisions: 18,
+              label: '$value٪',
+              onChanged: (double v) => setState(() => _brightness = v.round()),
+              onChangeEnd: (double v) async {
+                final int? settled = await _tv?.setBrightness(v.round());
+                if (!mounted) return;
+                setState(() => _brightness = settled ?? v.round());
+                if (settled == null) {
+                  _toast('السطوع مش اتبعت. السبب مكتوب تحت.');
+                }
+              },
+            ),
+          ),
+          const Text('١٠٠', style: TextStyle(fontSize: 11, color: Brand.mute)),
+        ],
+      ),
+    ]);
   }
 
   /// The scrolling line along the bottom of the screen. It goes out on its

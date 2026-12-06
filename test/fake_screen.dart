@@ -73,6 +73,9 @@ class FakeScreen {
   /// The scrolling line the screen was last told to show.
   Map<String, dynamic>? ticker;
 
+  /// The screen's brightness, 10..100.
+  int brightness = 70;
+
   Future<void> _onHttp(HttpRequest r) async {
     final String path = r.uri.path;
     if (path == '/api/v1/upload') {
@@ -159,6 +162,10 @@ class FakeScreen {
       r.response.headers.contentType = ContentType.json;
       r.response.write(jsonEncode(<String, dynamic>{'stopped': true}));
       _broadcast(<String, dynamic>{'type': 'live.stopped'});
+    } else if (path == '/api/v1/brightness') {
+      brightness = ((j['percent'] as num?)?.toInt() ?? 60).clamp(10, 100);
+      r.response.headers.contentType = ContentType.json;
+      r.response.write(jsonEncode(<String, dynamic>{'brightness': brightness}));
     } else if (path == '/api/v1/ticker') {
       ticker = j;
       r.response.headers.contentType = ContentType.json;
@@ -206,6 +213,7 @@ class FakeScreen {
         'usbPresent': true,
         'usbFreeBytes': 3435973836,
         'usbTotalBytes': 8589934592,
+        'brightness': brightness,
       }));
     } else if (path == '/api/v1/call') {
       _n++;

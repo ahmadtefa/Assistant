@@ -93,12 +93,16 @@ class TvScreenStatus {
     this.usbMounted = false,
     this.freeBytes = 0,
     this.totalBytes = 0,
+    this.brightness = 0,
   });
 
   final String playing;
   final bool usbMounted;
   final int freeBytes;
   final int totalBytes;
+
+  /// The screen's own brightness, 10..100, or 0 when it does not say.
+  final int brightness;
 
   bool get lowSpace =>
       totalBytes > 0 && freeBytes > 0 && freeBytes < totalBytes * 0.1;
@@ -127,6 +131,7 @@ class TvScreenStatus {
       usbMounted: (raw['usbPresent'] as bool?) ?? false,
       freeBytes: (raw['usbFreeBytes'] as num?)?.toInt() ?? 0,
       totalBytes: (raw['usbTotalBytes'] as num?)?.toInt() ?? 0,
+      brightness: (raw['brightness'] as num?)?.toInt() ?? 0,
     );
   }
 }
@@ -328,6 +333,14 @@ class TvClient {
                 'وبعدها ابعت تاني.',
       );
     }
+  }
+
+  /// Sets the screen's brightness and answers with the value it settled on,
+  /// which may be different when the request was outside what it allows.
+  Future<int> setBrightness(int percent) async {
+    final Map<String, dynamic> j = await _post(
+        '/api/v1/brightness', <String, dynamic>{'percent': percent});
+    return (j['brightness'] as num?)?.toInt() ?? percent;
   }
 
   /// The scrolling line at the bottom of the screen: on, its words, and how

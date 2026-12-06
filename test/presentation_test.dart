@@ -128,7 +128,11 @@ void main() {
     expect(screen.ticker?['text'], 'عروض الأسبوع');
     expect(screen.ticker?['speed'], 80);
 
+    expect(await client.setBrightness(150), 100);
+    expect(await client.setBrightness(5), 10);
+
     final TvScreenStatus status = await client.screenStatus();
+    expect(status.brightness, 10);
     expect(status.usbMounted, isTrue);
     expect(status.freeBytes, greaterThan(0));
     expect(status.line, contains('الفلاشة راكبة'));

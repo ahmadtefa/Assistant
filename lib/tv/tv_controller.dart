@@ -144,6 +144,41 @@ class TvController extends ChangeNotifier {
     }
   }
 
+  /// Sets the screen's brightness and keeps the value it settled on.
+  Future<int?> setBrightness(int percent) async {
+    final TvClient? client = _client;
+    if (client == null) {
+      _problem = 'الشاشة مش مقترنة. الاقتران بكود الـPIN مرة واحدة.';
+      notifyListeners();
+      return null;
+    }
+    _problem = null;
+    try {
+      final int settled = await client.setBrightness(percent);
+      final TvScreenStatus? now = _status;
+      if (now != null) {
+        _status = TvScreenStatus(
+          playing: now.playing,
+          usbMounted: now.usbMounted,
+          freeBytes: now.freeBytes,
+          totalBytes: now.totalBytes,
+          brightness: settled,
+        );
+      }
+      notifyListeners();
+      return settled;
+    } on TvError catch (e) {
+      _problem = e.message;
+      notifyListeners();
+      return null;
+    } catch (_) {
+      _problem = 'مش قادر أوصل للشاشة. التأكد إن برنامج الشاشة شغال على نفس '
+          'الشبكة الداخلية، وبعدها إعادة المحاولة.';
+      notifyListeners();
+      return null;
+    }
+  }
+
   /// Puts the scrolling line on the screen right now, without sending the
   /// files again.
   Future<bool> setTicker({

@@ -26,8 +26,11 @@ void main() {
   setUp(() async {
     screen = FakeScreen();
     await screen.start();
+    // The screen and the program share this machine here, so the program
+    // keeps a port of its own: on two machines both hold the same number.
     discovery = TvDiscovery(
       port: screen.udpPort,
+      listenPort: 0,
       interval: const Duration(milliseconds: 200),
     );
   });
@@ -45,6 +48,17 @@ void main() {
     expect(s.name, 'شاشة السيرفر');
     expect(s.port, screen.port);
     expect(s.canTalk, isTrue);
+  });
+
+  test('an answer on the discovery port is counted, the question is not',
+      () async {
+    await discovery.start(target: InternetAddress.loopbackIPv4);
+    await _until(() => discovery.screens.isNotEmpty);
+    // The question this program sends to itself must not look like an answer:
+    // a silent network would then look like a screen that is there.
+    expect(discovery.received, 1);
+    expect(discovery.lastFrom, '127.0.0.1');
+    expect(discovery.lastAt, isNotNull);
   });
 
   test('a wrong PIN is refused with a line that says what to do', () async {
@@ -122,6 +136,7 @@ void main() {
     final TvController c = TvController(
       discovery: TvDiscovery(
         port: screen.udpPort,
+        listenPort: 0,
         interval: const Duration(milliseconds: 200),
       ),
       clientName: 'أحمد',
@@ -150,6 +165,7 @@ void main() {
     final TvController c = TvController(
       discovery: TvDiscovery(
         port: screen.udpPort,
+        listenPort: 0,
         interval: const Duration(milliseconds: 200),
       ),
       clientName: 'أحمد',

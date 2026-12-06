@@ -58,6 +58,7 @@ class TvController extends ChangeNotifier {
 
   Future<void> start({InternetAddress? target}) async {
     discovery.onChanged = notifyListeners;
+    discovery.onHeard = notifyListeners;
     await discovery.start(target: target);
   }
 
@@ -71,6 +72,13 @@ class TvController extends ChangeNotifier {
   /// show. When there are none, the machine is not on the network at all, and
   /// that is the first thing to fix.
   List<String> get localAddresses => discovery.localAddresses;
+
+  /// How many answers came back on the discovery port, and where the last one
+  /// came from. A network that never answers looks exactly like a screen that
+  /// is not there, and this is the line that tells the two apart.
+  int get heardCount => discovery.received;
+  String? get lastHeardFrom => discovery.lastFrom;
+  DateTime? get lastHeardAt => discovery.lastAt;
 
   /// Reads what the person typed into the address box.
   ///

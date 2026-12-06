@@ -1187,6 +1187,16 @@ class _ManagerAppState extends State<ManagerApp>
           ),
           const SizedBox(height: 2),
           Text(state, style: TextStyle(fontSize: 13, color: stateColor)),
+          const SizedBox(height: 2),
+          Text(
+            _heardLine(tv),
+            style: TextStyle(
+              fontSize: 13,
+              color: (tv?.heardCount ?? 0) > 0
+                  ? Brand.textSecondary
+                  : Brand.amber,
+            ),
+          ),
           if (tv?.problem != null) ...<Widget>[
             const SizedBox(height: 6),
             Text(
@@ -1228,6 +1238,26 @@ class _ManagerAppState extends State<ManagerApp>
         ],
       ),
     );
+  }
+
+  /// What came back on the discovery port, in one line.
+  ///
+  /// A network that eats the answers and a screen that is not running look the
+  /// same from the outside. This line tells the two apart.
+  String _heardLine(TvController? tv) {
+    final int count = tv?.heardCount ?? 0;
+    if (count == 0) {
+      return 'بورت 47801: مفيش أي رد لحد دلوقتي — يا إما الفايروول قافل '
+          'البورت، يا إما الشاشة مش شغالة.';
+    }
+    final String from = tv?.lastHeardFrom ?? '';
+    final String how = count == 1 ? 'رد واحد' : '$count ردود';
+    final DateTime? at = tv?.lastHeardAt;
+    final String time = at == null
+        ? ''
+        : ' (${at.hour.toString().padLeft(2, '0')}:'
+            '${at.minute.toString().padLeft(2, '0')})';
+    return 'بورت 47801: وصل $how، آخر واحد من $from$time';
   }
 
   /// Connects to the address in the box, and says what happened.

@@ -56,6 +56,7 @@ Future<TvController> _pairedScreen(FakeScreen screen, String role) async {
   final TvController tv = TvController(
     discovery: TvDiscovery(
       port: screen.udpPort,
+      listenPort: 0,
       interval: const Duration(milliseconds: 200),
     ),
     clientName: 'أحمد',
@@ -404,6 +405,12 @@ void main() {
       await _settle(tester);
       await _shot(tester, 'manager-announcements');
 
+      // A picture of a screen that answered, with the same numbers every run:
+      // the search is stopped and the count is set to one real answer.
+      tv.discovery.stop();
+      tv.discovery.received = 3;
+      tv.discovery.lastFrom = '192.168.1.110';
+      tv.discovery.lastAt = DateTime(2026, 12, 6, 17, 34);
       await tester.tap(find.text('الشاشة').last);
       await _settle(tester);
       await _shot(tester, 'manager-screen');

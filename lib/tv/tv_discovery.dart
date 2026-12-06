@@ -11,16 +11,37 @@ import 'tv_screen.dart';
 class TvDiscovery {
   TvDiscovery({
     this.port = TvScreen.discoveryPort,
+    int? listenPort,
     this.interval = const Duration(seconds: 2),
-  });
+  }) : listenPort = listenPort ?? port;
 
+  /// The port the questions go to: the screen listens on it.
   final int port;
+
+  /// The port this program keeps for itself while it asks. It is the same
+  /// number as [port] in the office, because a screen answers to the port it
+  /// was asked from, and a screen on another machine holds its own copy of it.
+  /// Zero lets the system pick one, which is what a test does when the screen
+  /// and the program share a machine.
+  final int listenPort;
+
   final Duration interval;
 
   final Map<String, TvScreen> screens = <String, TvScreen>{};
 
   /// Called whenever the list of screens changes.
   void Function()? onChanged;
+
+  /// Called when any packet arrives, so the screen can say what it heard.
+  void Function()? onHeard;
+
+  /// How many packets have arrived on the discovery port, and where the last
+  /// one came from. This is the line that tells a person whether the network
+  /// answers at all, which is the difference between a firewall and a screen
+  /// that is not running.
+  int received = 0;
+  String? lastFrom;
+  DateTime? lastAt;
 
   RawDatagramSocket? _socket;
   RawDatagramSocket? _listener;
@@ -30,41 +51,81 @@ class TvDiscovery {
 
   Future<void> start({InternetAddress? target}) async {
     if (_socket != null) return;
-    // The question goes out from a free port, and the answers come back to it.
-    final RawDatagramSocket socket =
-        await RawDatagramSocket.bind(InternetAddress.anyIPv4, 0);
+    // One socket does the asking and the hearing: the question goes out from
+    // the discovery port and the answers come back to the same port, which is
+    // what a screen answering to the address it was asked from expects.
+    RawDatagramSocket? socket;
+    try {
+      socket = await RawDatagramSocket.bind(
+          InternetAddress.anyIPv4, listenPort,
+          reuseAddress: true);
+    } catch (_) {
+      socket = null;
+    }
+    if (socket != null) {
+      _socket = socket;
+    } else {
+      // Something else holds the discovery port on this machine (a screen, or
+      // a second office program). A free port still sends and hears the
+      // answers that come back to it, and the fixed port is listened on as
+      // well for a screen that answers there.
+      _socket = await RawDatagramSocket.bind(InternetAddress.anyIPv4, 0);
+      try {
+        _listener = await RawDatagramSocket.bind(
+            InternetAddress.anyIPv4, listenPort,
+            reuseAddress: true);
+      } catch (_) {
+        _listener = null;
+      }
+    }
+    _attach(_socket!);
+    final RawDatagramSocket? extra = _listener;
+    if (extra != null) _attach(extra);
+
+    await _readLocalAddresses();
+    await _burst(target);
+    _timer = Timer.periodic(interval, (_) => _send(target));
+  }
+
+  /// Listens on one socket. Every packet is read whatever its source: the
+  /// screen may answer to this port, to the port the question came from, or to
+  /// the whole network, and all three are the same answer.
+  void _attach(RawDatagramSocket socket) {
     socket.broadcastEnabled = true;
     socket.listen((RawSocketEvent event) {
       if (event != RawSocketEvent.read) return;
       final Datagram? d = socket.receive();
       if (d == null) return;
+      // A question coming back to this socket is this machine hearing itself,
+      // not a screen answering. Counting it would make a silent network look
+      // like a screen that is there.
+      if (_isQuestion(d.data)) return;
+      received++;
+      lastFrom = d.address.address;
+      lastAt = DateTime.now();
       _handle(d.data);
+      onHeard?.call();
     });
-    _socket = socket;
+  }
 
-    // The discovery port is opened as well, best effort: a screen that answers
-    // to the fixed port instead of to the port it was asked from is heard here.
-    // When something else already holds that port (a screen on this very
-    // machine, or a second office program), the free port above still works.
+  /// True when the packet is a discovery question, ours or another program's,
+  /// rather than an answer.
+  static bool _isQuestion(List<int> data) {
     try {
-      final RawDatagramSocket listener = await RawDatagramSocket.bind(
-          InternetAddress.anyIPv4, port,
-          reuseAddress: true);
-      listener.broadcastEnabled = true;
-      listener.listen((RawSocketEvent event) {
-        if (event != RawSocketEvent.read) return;
-        final Datagram? d = listener.receive();
-        if (d == null) return;
-        _handle(d.data);
-      });
-      _listener = listener;
+      final Object? decoded = jsonDecode(utf8.decode(data));
+      return decoded is Map && decoded['type'] == 'discover';
     } catch (_) {
-      _listener = null;
+      return false;
     }
+  }
 
-    await _readLocalAddresses();
+  /// The first seconds are the ones that matter, and a UDP packet is easily
+  /// lost: the question goes out a few times instead of once.
+  Future<void> _burst(InternetAddress? target) async {
     _send(target);
-    _timer = Timer.periodic(interval, (_) => _send(target));
+    for (final int after in <int>[300, 900, 1800, 3000]) {
+      Timer(Duration(milliseconds: after), () => _send(target));
+    }
   }
 
   void _send(InternetAddress? target) {
@@ -107,7 +168,7 @@ class TvDiscovery {
 
   /// Asks the network again right now, for the button on the screen.
   void rescan() {
-    _send(null);
+    _burst(null);
   }
 
   /// Adds a screen the person typed the address of, so it behaves like one the

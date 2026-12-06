@@ -60,6 +60,14 @@ class ManagerClient extends ChangeNotifier {
     await connectTo(server);
   }
 
+  /// Asks the network again right now, for the button on the screen.
+  ///
+  /// The search already repeats on its own; this only shortens the wait when
+  /// someone is standing in front of the screen.
+  Future<void> rescan() async {
+    if (_running) await _scanner.broadcastNow();
+  }
+
   /// The devices the program that listens says are connected right now.
   final Set<String> onlineIds = <String>{};
 

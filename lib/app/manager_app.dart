@@ -62,6 +62,11 @@ class _ManagerAppState extends State<ManagerApp>
   DateTime? _taskDue;
   bool _newTaskOpen = false;
 
+  /// True for the first seconds after the program opens, so the screen says it
+  /// is still getting ready instead of looking broken.
+  bool _settling = true;
+  Timer? _settleTimer;
+
   static const List<String> _phrases = <String>[
     'تعالي',
     'القهوة',
@@ -72,11 +77,15 @@ class _ManagerAppState extends State<ManagerApp>
   @override
   void initState() {
     super.initState();
+    _settleTimer = Timer(const Duration(seconds: 8), () {
+      if (mounted) setState(() => _settling = false);
+    });
     _boot();
   }
 
   @override
   void dispose() {
+    _settleTimer?.cancel();
     _permTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _composer.dispose();
@@ -88,6 +97,7 @@ class _ManagerAppState extends State<ManagerApp>
   }
 
   Future<void> _boot() async {
+    unawaited(AlertService.warmUp());
     await AlertService.setWindowTitle('مدير كيان');
     final AppSettings settings = await AppSettings.load();
     final PresentationStore show = await PresentationStore.load();
@@ -361,7 +371,8 @@ class _ManagerAppState extends State<ManagerApp>
       client.servers,
     );
     if (found.isEmpty) {
-      _toast('مفيش سكرتاريا على الشبكة دلوقتي');
+      await client.rescan();
+      _toast('مفيش سكرتاريا على الشبكة دلوقتي. بدوّر تاني...');
       return;
     }
     final DiscoveredServer? picked = await showModalBottomSheet<DiscoveredServer>(
@@ -437,15 +448,26 @@ class _ManagerAppState extends State<ManagerApp>
             subtitle: client.problem ??
                 (client.blocked
                     ? 'الجهاز ده موقوف من شاشة السكرتاريا.'
-                    : 'بيدور على السكرتاريا على الشبكة الداخلية...'),
+                    : _settling
+                        ? 'بيجهّز... بيدوّر على السكرتاريا'
+                        : 'بيدور على السكرتاريا على الشبكة الداخلية...'),
           ),
         if (client.chosenServerId == null)
-          const EmptyHint(
-            icon: Icons.wifi_tethering,
-            title: 'اختار السكرتاريا',
-            hint: 'فيه سكرتاريا على الشبكة. اختيار واحدة بيخلي الجهاز ده عليها '
-                'لحد ما تتغير من هنا.',
-          )
+          client.servers.isEmpty
+              ? EmptyHint(
+                  icon: Icons.wifi_tethering_off,
+                  title: _settling ? 'بيجهّز...' : 'مفيش سكرتير متصل',
+                  hint: _settling
+                      ? 'البرنامج بيفتح وبيدوّر على السكرتاريا على نفس الشبكة.'
+                      : 'بيدوّر لوحده كل ثانيتين. اتأكد إن برنامج السكرتارية شغال '
+                          'على نفس الشبكة، وبعدين اضغط «دوّر تاني».',
+                )
+              : const EmptyHint(
+                  icon: Icons.wifi_tethering,
+                  title: 'اختار السكرتاريا',
+                  hint: 'فيه سكرتاريا على الشبكة. اختيار واحدة بيخلي الجهاز ده '
+                      'عليها لحد ما تتغير من هنا.',
+                )
         else
           SecretaryCard(
             name: client.chosenServerName ??
@@ -456,17 +478,25 @@ class _ManagerAppState extends State<ManagerApp>
                 ? null
                 : () => _openConversation(client, secretary),
           ),
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: TextButton.icon(
-            onPressed: () => _chooseSecretary(client),
-            icon: const Icon(Icons.swap_horiz, size: 18),
-            label: Text(
-              client.chosenServerId == null
-                  ? 'اختار من القايمة'
-                  : 'غيّر السكرتاريا',
+        Wrap(
+          alignment: WrapAlignment.start,
+          spacing: 4,
+          children: <Widget>[
+            TextButton.icon(
+              onPressed: () => _chooseSecretary(client),
+              icon: const Icon(Icons.swap_horiz, size: 18),
+              label: Text(
+                client.chosenServerId == null
+                    ? 'اختار من القايمة'
+                    : 'غيّر السكرتاريا',
+              ),
             ),
-          ),
+            TextButton.icon(
+              onPressed: () => client.rescan(),
+              icon: const Icon(Icons.refresh, size: 18),
+              label: const Text('دوّر تاني'),
+            ),
+          ],
         ),
         for (final Device d in rest) ...<Widget>[
           const SizedBox(height: 10),

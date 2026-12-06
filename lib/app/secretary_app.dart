@@ -98,6 +98,7 @@ class _SecretaryAppState extends State<SecretaryApp>
   Future<void> _boot() async {
     try {
       await AlertService.init();
+      unawaited(AlertService.warmUp());
       await AlertService.setWindowTitle('سكرتاريا كيان');
       final Directory base = await AppSettings.dataDir();
       final Directory data =

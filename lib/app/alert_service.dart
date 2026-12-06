@@ -26,6 +26,31 @@ class AlertService {
     } catch (_) {}
   }
 
+  /// Gets the ring ready before the first call arrives.
+  ///
+  /// The ring file is written the first time it is needed and the player is a
+  /// cold PowerShell process, so a call in the first seconds after the program
+  /// opens used to land late or in silence. Writing both files and starting one
+  /// throwaway player at start-up makes the first ring immediate.
+  static Future<void> warmUp() async {
+    if (!Platform.isWindows) return;
+    try {
+      final File ring = await RingTone.file();
+      await RingTone.pingFile();
+      await Process.run(
+        'powershell',
+        <String>[
+          '-NoProfile',
+          '-NonInteractive',
+          '-WindowStyle',
+          'Hidden',
+          '-Command',
+          r"$p = New-Object System.Media.SoundPlayer '" + ring.path + r"'; $p.Load()",
+        ],
+      );
+    } catch (_) {}
+  }
+
   static Future<void> setWindowTitle(String title) async {
     if (!Platform.isWindows) return;
     try {
@@ -96,10 +121,14 @@ class AlertService {
     if (!Platform.isWindows) return;
     try {
       final File ring = await RingTone.file();
+      // If the player starts but the file will not play, the beeps keep the
+      // call audible instead of leaving it silent.
       final String script =
-          r"$p = New-Object System.Media.SoundPlayer '" +
+          r"try { $p = New-Object System.Media.SoundPlayer '" +
               ring.path +
-              r"'; $p.PlayLooping(); Start-Sleep -Seconds 1800";
+              r"'; $p.PlayLooping(); Start-Sleep -Seconds 1800 } "
+              r"catch { 1..600 | ForEach-Object { [console]::beep(880,220); "
+              r"Start-Sleep -Milliseconds 140 } }";
       _ringProcess = await Process.start(
         'powershell',
         <String>[

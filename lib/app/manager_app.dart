@@ -1480,6 +1480,28 @@ class _ManagerAppState extends State<ManagerApp>
                 ),
               ),
           ]),
+        if (_sending) ...<Widget>[
+          _card(<Widget>[
+            Text(
+              'بيتبعت: ${_tv?.uploadingFile ?? 'بيبدأ'}',
+              style: const TextStyle(fontSize: 13, color: Brand.navy),
+            ),
+            const SizedBox(height: 8),
+            LinearProgressIndicator(
+              value: _tv?.uploadProgress,
+              backgroundColor: Brand.hair,
+              color: Brand.navy,
+            ),
+            const SizedBox(height: 6),
+            Text(
+              _tv?.uploadProgress == null
+                  ? 'بيحسب المساحة الأول.'
+                  : 'خلص ${((_tv!.uploadProgress!) * 100).round()}٪',
+              style: const TextStyle(fontSize: 12, color: Brand.mute),
+            ),
+          ]),
+          const SizedBox(height: 12),
+        ],
         FilledButton.icon(
           onPressed: (_sending || problems.isNotEmpty || !paired)
               ? null
@@ -1496,6 +1518,8 @@ class _ManagerAppState extends State<ManagerApp>
               style: const TextStyle(fontSize: 12, color: Brand.danger),
             ),
           ),
+        const SizedBox(height: 12),
+        _onScreenCard(),
         const SizedBox(height: 12),
         _liveCard(),
         const SizedBox(height: 16),
@@ -1525,6 +1549,75 @@ class _ManagerAppState extends State<ManagerApp>
         ]),
       ],
     );
+  }
+
+  /// What the screen actually has: the show it saved (so it plays after a
+  /// power cut too) and the files on its stick. Read from the screen, not from
+  /// what this program last sent.
+  Widget _onScreenCard() {
+    final TvMediaList? media = _tv?.media;
+    final Map<String, dynamic>? saved = _tv?.savedShow;
+    String gb(int bytes) =>
+        '${(bytes / (1024 * 1024 * 1024)).toStringAsFixed(1)} جيجا';
+    return _card(<Widget>[
+      Row(
+        children: <Widget>[
+          const Expanded(
+            child: Text(
+              'اللي على الشاشة',
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                color: Brand.navy,
+              ),
+            ),
+          ),
+          TextButton(
+            onPressed: () async {
+              await _tv?.refreshStatus();
+              if (mounted) setState(() {});
+            },
+            child: const Text('اقرأ من الشاشة'),
+          ),
+        ],
+      ),
+      if (media == null && saved == null)
+        const Text(
+          'لسه مقريتش من الشاشة. اضغط «اقرأ من الشاشة» تشوف العرض المحفوظ '
+          'وملفات الفلاشة.',
+          style: TextStyle(fontSize: 12, color: Brand.textSecondary),
+        )
+      else ...<Widget>[
+        Text(
+          saved == null
+              ? 'مفيش عرض محفوظ على الشاشة.'
+              : 'العرض المحفوظ: ${saved['images'] is List ? (saved['images'] as List).length : 0} صورة و'
+                  '${saved['videos'] is List ? (saved['videos'] as List).length : 0} فيديو'
+                  '${(saved['sentBy'] as String?)?.isNotEmpty == true ? '، بعته ${saved['sentBy']}' : ''}'
+                  ' (${saved['mode'] ?? ''}).',
+          style: const TextStyle(fontSize: 12, color: Brand.textSecondary),
+        ),
+        if (media != null) ...<Widget>[
+          const SizedBox(height: 6),
+          Text(
+            media.usbPresent
+                ? 'الفلاشة: ${media.files.length} ملف، فاضي ${gb(media.freeBytes)} من ${gb(media.totalBytes)}.'
+                : 'الفلاشة مش راكبة في الشاشة.',
+            style: const TextStyle(fontSize: 12, color: Brand.textSecondary),
+          ),
+          for (final String f in media.files.take(6))
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text(
+                '• $f',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 12, color: Brand.mute),
+              ),
+            ),
+        ],
+      ],
+    ]);
   }
 
   /// The live mirror: this machine's screen, with its sound, in the video

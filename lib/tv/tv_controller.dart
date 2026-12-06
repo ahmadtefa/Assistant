@@ -31,6 +31,10 @@ class TvController extends ChangeNotifier {
   TvCall? _call;
   TvScreenStatus? _status;
   String? _live;
+  double? _uploadProgress;
+  String? _uploadingFile;
+  TvMediaList? _media;
+  Map<String, dynamic>? _savedShow;
   TvCallState _state = TvCallState.idle;
   String? _problem;
   StreamSubscription<TvEvent>? _events;
@@ -60,13 +64,25 @@ class TvController extends ChangeNotifier {
   /// The screen's own status: what it plays, the stick, and the room left.
   TvScreenStatus? get screenStatus => _status;
 
-  /// Reads the screen's status again, so the person sees the stick and the
-  /// space before sending anything.
+  /// How far the file being sent has gone, 0..1, and which file it is.
+  double? get uploadProgress => _uploadProgress;
+  String? get uploadingFile => _uploadingFile;
+
+  /// The files on the screen's stick right now.
+  TvMediaList? get media => _media;
+
+  /// The show the screen has saved and plays after a power cut too.
+  Map<String, dynamic>? get savedShow => _savedShow;
+
+  /// Reads the screen again: what it plays, what is on its stick, and the
+  /// show it has saved, so the person sees all of it before sending.
   Future<void> refreshStatus() async {
     final TvClient? client = _client;
     if (client == null) return;
     try {
       _status = await client.screenStatus();
+      _media = await client.mediaList();
+      _savedShow = await client.savedPlaylist();
       notifyListeners();
     } catch (_) {
       // The card already says the screen is not answering; a status line is
@@ -141,6 +157,9 @@ class TvController extends ChangeNotifier {
       return false;
     }
     _problem = null;
+    _uploadProgress = 0;
+    _uploadingFile = null;
+    notifyListeners();
     try {
       // The room check first: the screen refuses in the middle of a send when
       // the stick fills up, and half a show is worse than none.
@@ -163,6 +182,10 @@ class TvController extends ChangeNotifier {
         windows: windows,
       ));
       _status = await client.screenStatus();
+      _media = await client.mediaList();
+      _savedShow = await client.savedPlaylist();
+      _uploadProgress = null;
+      _uploadingFile = null;
       notifyListeners();
       return true;
     } on TvError catch (e) {
@@ -276,6 +299,19 @@ class TvController extends ChangeNotifier {
               _state = TvCallState.ringing;
               notifyListeners();
             }
+            break;
+          case 'upload.progress':
+            final double? total = (e.raw['total'] as num?)?.toDouble();
+            final double? got = (e.raw['received'] as num?)?.toDouble();
+            _uploadingFile = e.raw['file'] as String?;
+            if (total != null && total > 0 && got != null) {
+              _uploadProgress = (got / total).clamp(0.0, 1.0);
+              if (e.raw['done'] == true) _uploadProgress = 1;
+            }
+            notifyListeners();
+            break;
+          case 'playlist.applied':
+            unawaited(refreshStatus());
             break;
           case 'call.ended':
             final TvCall? c = e.call;

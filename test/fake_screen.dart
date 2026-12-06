@@ -83,6 +83,13 @@ class FakeScreen {
           <int>[], (List<int> a, List<int> b) => a..addAll(b));
       uploaded.add(name);
       uploadedBytes += bytes.length;
+      _broadcast(<String, dynamic>{
+        'type': 'upload.progress',
+        'file': name,
+        'received': bytes.length,
+        'total': bytes.length,
+        'done': true,
+      });
       r.response.headers.contentType = ContentType.json;
       r.response.write(jsonEncode(<String, dynamic>{'ok': true, 'file': name}));
       await r.response.close();

@@ -3,8 +3,10 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'app/secretary_app.dart';
 import 'app/theme.dart';
+import 'core/startup_log.dart';
 
 void main() {
+  StartupLog.start('secretary');
   WidgetsFlutterBinding.ensureInitialized();
   runApp(const SecretaryProgram());
 }

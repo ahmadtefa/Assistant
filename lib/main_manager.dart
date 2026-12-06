@@ -3,8 +3,10 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'app/manager_app.dart';
 import 'app/theme.dart';
+import 'core/startup_log.dart';
 
 void main() {
+  StartupLog.start('manager');
   WidgetsFlutterBinding.ensureInitialized();
   runApp(const ManagerProgram());
 }

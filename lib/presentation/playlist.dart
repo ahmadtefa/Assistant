@@ -170,6 +170,7 @@ class Playlist {
     List<ShowWindow> windows = const <ShowWindow>[],
     Ticker? ticker,
     Power? power,
+    CompanyBrand? brand,
   }) {
     Map<String, dynamic> item(MediaItem i) => <String, dynamic>{
           'file': i.name,
@@ -199,6 +200,10 @@ class Playlist {
           .map(item)
           .toList(),
       'ticker': (ticker ?? Ticker()).toJson(),
+      'brand': <String, dynamic>{
+        'name': (brand ?? CompanyBrand()).name,
+        'logo': (brand ?? CompanyBrand()).logoFileName,
+      },
       'schedule': <Map<String, dynamic>>[
         for (int i = 0; i < windows.length; i++)
           <String, dynamic>{
@@ -240,18 +245,76 @@ class Playlist {
   }
 }
 
-/// The line of text that scrolls along the bottom of the screen.
+/// Which way the words travel across the screen.
+enum TickerDirection { rightToLeft, leftToRight }
+
+/// The line of text that scrolls on the screen: its words, how fast they go,
+/// which way, and how it looks and sits.
+///
+/// The place is kept as a fraction of the screen, never in pixels, so the same
+/// strip lands in the same spot on a small screen and a big one.
 class Ticker {
-  Ticker({this.enabled = false, this.text = '', this.speed = 60});
+  Ticker({
+    this.enabled = false,
+    this.text = '',
+    this.speed = 60,
+    this.direction = TickerDirection.rightToLeft,
+    this.background = defaultBackground,
+    this.noBackground = false,
+    this.textColor = defaultTextColor,
+    this.fontFamily = defaultFont,
+    this.fontSize = 34,
+    this.x = 0.5,
+    this.y = 0.9,
+    this.width = 1.0,
+  });
+
+  /// The colours a strip starts with: the office navy and white, which read on
+  /// any picture behind them.
+  static const int defaultBackground = 0xFF16293F;
+  static const int defaultTextColor = 0xFFFFFFFF;
+  static const String defaultFont = 'IBMPlexSansArabic';
 
   bool enabled;
   String text;
   int speed;
+  TickerDirection direction;
+
+  /// The colour behind the words, as 0xAARRGGBB.
+  int background;
+
+  /// True when the words sit straight on the picture with no strip behind
+  /// them.
+  bool noBackground;
+
+  /// The colour of the words, as 0xAARRGGBB.
+  int textColor;
+  String fontFamily;
+  int fontSize;
+
+  /// Where the middle of the strip sits, as a fraction of the screen: 0 is the
+  /// left or the top edge, 1 the right or the bottom.
+  double x;
+  double y;
+
+  /// How much of the screen's width the strip covers, from 0.2 to 1.
+  double width;
+
+  bool get isRightToLeft => direction == TickerDirection.rightToLeft;
 
   Map<String, dynamic> toJson() => <String, dynamic>{
         'enabled': enabled,
         'text': text,
         'speed': speed,
+        'direction': isRightToLeft ? 'rightToLeft' : 'leftToRight',
+        'background': argbHex(background),
+        'noBackground': noBackground,
+        'textColor': argbHex(textColor),
+        'font': fontFamily,
+        'fontSize': fontSize,
+        'x': x,
+        'y': y,
+        'width': width,
       };
 
   static Ticker fromJson(Object? raw) {
@@ -260,7 +323,34 @@ class Ticker {
       enabled: (raw['enabled'] as bool?) ?? false,
       text: (raw['text'] as String?) ?? '',
       speed: (raw['speed'] as num?)?.toInt() ?? 60,
+      direction: (raw['direction'] as String?) == 'leftToRight'
+          ? TickerDirection.leftToRight
+          : TickerDirection.rightToLeft,
+      background: parseArgb(raw['background'], defaultBackground),
+      noBackground: (raw['noBackground'] as bool?) ?? false,
+      textColor: parseArgb(raw['textColor'], defaultTextColor),
+      fontFamily: (raw['font'] as String?) ?? defaultFont,
+      fontSize: (raw['fontSize'] as num?)?.toInt() ?? 34,
+      x: ((raw['x'] as num?)?.toDouble() ?? 0.5).clamp(0.0, 1.0),
+      y: ((raw['y'] as num?)?.toDouble() ?? 0.9).clamp(0.0, 1.0),
+      width: ((raw['width'] as num?)?.toDouble() ?? 1.0).clamp(0.2, 1.0),
     );
+  }
+
+  /// A colour as `#AARRGGBB`, which is readable in the saved show and in the
+  /// manifest the screen reads.
+  static String argbHex(int value) =>
+      '#${value.toRadixString(16).padLeft(8, '0').toUpperCase()}';
+
+  /// Reads `#AARRGGBB` or `#RRGGBB`, and falls back instead of failing: a show
+  /// saved by an older version has no colours at all.
+  static int parseArgb(Object? raw, int fallback) {
+    if (raw is num) return raw.toInt();
+    if (raw is! String) return fallback;
+    String v = raw.trim().replaceFirst('#', '');
+    if (v.length == 6) v = 'FF$v';
+    final int? parsed = int.tryParse(v, radix: 16);
+    return parsed ?? fallback;
   }
 }
 
@@ -362,6 +452,47 @@ class SendEntry {
   }
 }
 
+/// The company's own face on the reception screen: its name, and the picture
+/// it signs with.
+///
+/// The picture is a file on the manager's machine. Empty means the logo the
+/// program ships with, which is the mark the two programs already wear.
+class CompanyBrand {
+  CompanyBrand({this.name = '', this.logoPath = ''});
+
+  /// The logo that travels with the program, used until the person picks one.
+  static const String shippedLogo = 'assets/logo/kayan.png';
+
+  String name;
+
+  /// The picture file on this machine, or empty for [shippedLogo].
+  String logoPath;
+
+  bool get usesShippedLogo => logoPath.trim().isEmpty;
+
+  /// The name the file is sent under: the screen keeps files by name, so a
+  /// logo is never sent under a name another file already has.
+  String get logoFileName {
+    if (usesShippedLogo) return '';
+    final int cut = logoPath.lastIndexOf(RegExp(r'[\\/]'));
+    final String base = cut >= 0 ? logoPath.substring(cut + 1) : logoPath;
+    return base.isEmpty ? 'logo.png' : base;
+  }
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'name': name,
+        'logoPath': logoPath,
+      };
+
+  static CompanyBrand fromJson(Object? raw) {
+    if (raw is! Map) return CompanyBrand();
+    return CompanyBrand(
+      name: (raw['name'] as String?) ?? '',
+      logoPath: (raw['logoPath'] as String?) ?? '',
+    );
+  }
+}
+
 /// The show as it is kept on the manager's machine: the list, the shape, the
 /// hours, and the log of what was sent.
 class Presentation {
@@ -371,17 +502,20 @@ class Presentation {
     List<SendEntry>? log,
     Ticker? ticker,
     Power? power,
+    CompanyBrand? brand,
   })  : playlist = playlist ?? Playlist(),
         windows = windows ?? <ShowWindow>[],
         log = log ?? <SendEntry>[],
         ticker = ticker ?? Ticker(),
-        power = power ?? Power();
+        power = power ?? Power(),
+        brand = brand ?? CompanyBrand();
 
   Playlist playlist;
   final List<ShowWindow> windows;
   final List<SendEntry> log;
   Ticker ticker;
   Power power;
+  CompanyBrand brand;
 
   static const int logLimit = 50;
 
@@ -396,6 +530,7 @@ class Presentation {
         'log': log.map((SendEntry e) => e.toJson()).toList(),
         'ticker': ticker.toJson(),
         'power': power.toJson(),
+        'brand': brand.toJson(),
       };
 
   static Presentation fromJson(Object? raw) {
@@ -422,6 +557,7 @@ class Presentation {
       log: log,
       ticker: Ticker.fromJson(raw['ticker']),
       power: Power.fromJson(raw['power']),
+      brand: CompanyBrand.fromJson(raw['brand']),
     );
   }
 }

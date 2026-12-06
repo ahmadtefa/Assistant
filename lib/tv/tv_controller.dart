@@ -305,6 +305,8 @@ class TvController extends ChangeNotifier {
     List<ShowWindow> windows = const <ShowWindow>[],
     Ticker? ticker,
     Power? power,
+    CompanyBrand? brand,
+    Future<List<int>> Function()? readLogo,
   }) async {
     final TvClient? client = _client;
     if (client == null) {
@@ -332,12 +334,18 @@ class TvController extends ChangeNotifier {
       for (final MediaItem item in show.items) {
         await client.uploadMedia(item.name, await read(item));
       }
+      // The company's own picture goes with the show, under its own name, so
+      // the screen has it the moment it applies the manifest.
+      if (brand != null && !brand.usesShippedLogo && readLogo != null) {
+        await client.uploadMedia(brand.logoFileName, await readLogo());
+      }
       await client.applyManifest(show.toManifest(
         playlistId: 'show-${DateTime.now().millisecondsSinceEpoch}',
         sentBy: clientName,
         windows: windows,
         ticker: ticker,
         power: power,
+        brand: brand,
       ));
       _status = await client.screenStatus();
       _media = await client.mediaList();

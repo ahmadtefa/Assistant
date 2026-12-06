@@ -12,6 +12,7 @@ import '../tv/tv_client.dart';
 import '../tv/tv_controller.dart';
 import '../presentation/live_capture.dart';
 import '../presentation/playlist.dart';
+import '../presentation/ticker_preview.dart';
 import '../tv/kiosk_exit.dart';
 import '../tv/tv_screen.dart';
 import 'alert_service.dart';
@@ -1699,6 +1700,8 @@ class _ManagerAppState extends State<ManagerApp>
         const SizedBox(height: 12),
         _brightnessCard(),
         const SizedBox(height: 12),
+        _brandCard(store),
+        const SizedBox(height: 12),
         _tickerCard(store),
         const SizedBox(height: 12),
         _powerCard(store),
@@ -1786,10 +1789,165 @@ class _ManagerAppState extends State<ManagerApp>
 
   /// The scrolling line along the bottom of the screen. It goes out on its
   /// own command, so the words change without sending the files again.
+  /// The company's face on the screen: its name and its logo, with the picture
+  /// of how they will look, and one button that puts them on the screen.
+  Widget _brandCard(PresentationStore store) {
+    final CompanyBrand brand = store.presentation.brand;
+    final TextEditingController name =
+        TextEditingController(text: brand.name);
+    final bool shipped = brand.usesShippedLogo;
+    return _card(<Widget>[
+      const Text(
+        'اسم الشركة واللوجو',
+        style: TextStyle(
+          fontSize: 15,
+          fontWeight: FontWeight.w700,
+          color: Brand.navy,
+        ),
+      ),
+      const SizedBox(height: 8),
+      // The same picture the screen will show: the logo on the left of the
+      // name, on the strip the screen already has.
+      Container(
+        height: 92,
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(
+            begin: Alignment.centerLeft,
+            end: Alignment.centerRight,
+            colors: <Color>[Color(0xFF16293F), Color(0xFF274B6D)],
+          ),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Row(
+          children: <Widget>[
+            Container(
+              width: 62,
+              height: 62,
+              padding: const EdgeInsets.all(6),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: shipped
+                  ? Image.asset(CompanyBrand.shippedLogo, fit: BoxFit.contain)
+                  : Image.file(
+                      File(brand.logoPath),
+                      fit: BoxFit.contain,
+                      errorBuilder: (BuildContext c, Object e, StackTrace? s) =>
+                          const Icon(Icons.broken_image_outlined,
+                              color: Brand.mute),
+                    ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                brand.name.trim().isEmpty ? 'اسم الشركة' : brand.name,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
+                  color: Colors.white,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 10),
+      TextField(
+        controller: name,
+        decoration: const InputDecoration(
+          labelText: 'اسم الشركة',
+          hintText: 'كيان',
+          isDense: true,
+        ),
+        onChanged: (String v) => brand.name = v,
+      ),
+      const SizedBox(height: 8),
+      Row(
+        children: <Widget>[
+          OutlinedButton.icon(
+            onPressed: () => _pickLogo(store),
+            icon: const Icon(Icons.image_outlined, size: 18),
+            label: const Text('اختار صورة اللوجو'),
+          ),
+          const SizedBox(width: 8),
+          if (!shipped)
+            TextButton(
+              onPressed: () async {
+                setState(() => brand.logoPath = '');
+                await store.save();
+              },
+              child: const Text('رجّع لوجو البرنامج'),
+            ),
+        ],
+      ),
+      const SizedBox(height: 2),
+      Text(
+        shipped
+            ? 'اللوجو الحالي هو لوجو البرنامج. اختار صورة لو عايز تغيّره.'
+            : 'اللوجو: ${brand.logoFileName}',
+        style: const TextStyle(fontSize: 11, color: Brand.textSecondary),
+      ),
+      const SizedBox(height: 10),
+      FilledButton.icon(
+        onPressed: () => _applyBrand(store),
+        style: FilledButton.styleFrom(backgroundColor: Brand.navy),
+        icon: const Icon(Icons.check_circle_outline, size: 18),
+        label: const Text('طبّق على الشاشة'),
+      ),
+    ]);
+  }
+
+  /// Picks the picture the company signs with, from the machine's own files.
+  Future<void> _pickLogo(PresentationStore store) async {
+    final List<PlatformFile> picked = await FilePicker.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: imageExtensions,
+    );
+    if (picked.isEmpty) return;
+    final String? path = picked.first.path;
+    if (path == null) return;
+    setState(() => store.presentation.brand.logoPath = path);
+    await store.save();
+  }
+
+  /// Sends the show again with the name and the logo on it.
+  Future<void> _applyBrand(PresentationStore store) async {
+    final TvController? tv = _tv;
+    if (tv == null) return;
+    final CompanyBrand brand = store.presentation.brand;
+    setState(() => _sending = true);
+    final bool done = await tv.sendShow(
+      store.presentation.playlist,
+      (MediaItem item) => File(item.path).readAsBytes(),
+      windows: store.presentation.windows,
+      ticker: store.presentation.ticker,
+      power: store.presentation.power,
+      brand: brand,
+      readLogo: brand.usesShippedLogo
+          ? null
+          : () => File(brand.logoPath).readAsBytes(),
+    );
+    if (!mounted) return;
+    setState(() => _sending = false);
+    _toast(done
+        ? 'اسم الشركة واللوجو اتبعتوا للشاشة'
+        : 'اللوجو مش اتبعت. السبب مكتوب تحت زرار الإرسال.');
+    setState(() {});
+  }
+
   Widget _tickerCard(PresentationStore store) {
     final Ticker ticker = store.presentation.ticker;
     final TextEditingController text =
         TextEditingController(text: ticker.text);
+    void keep() {
+      setState(() {});
+      store.save();
+    }
+
     return _card(<Widget>[
       Row(
         children: <Widget>[
@@ -1806,40 +1964,227 @@ class _ManagerAppState extends State<ManagerApp>
           Switch(
             value: ticker.enabled,
             onChanged: (bool v) {
-              setState(() => ticker.enabled = v);
-              store.save();
+              ticker.enabled = v;
+              keep();
             },
           ),
         ],
       ),
       const SizedBox(height: 4),
+      // The picture the person is really choosing: the strip over a sample
+      // screen, moving the way it will move and as fast as it will move.
+      TickerPreview(
+        ticker: ticker,
+        onMoved: (double x, double y) => setState(() {
+          ticker.x = x;
+          ticker.y = y;
+        }),
+        onMovedEnd: () => store.save(),
+      ),
+      const SizedBox(height: 6),
+      const Text(
+        'اسحب الشريط على المعاينة تحطه في أي مكان.',
+        style: TextStyle(fontSize: 11, color: Brand.textSecondary),
+      ),
+      const SizedBox(height: 6),
+      Wrap(
+        spacing: 6,
+        children: <Widget>[
+          for (final ({String label, double y}) spot in <({String label, double y})>[
+            (label: 'فوق', y: 0.10),
+            (label: 'وسط', y: 0.50),
+            (label: 'تحت', y: 0.90),
+          ])
+            OutlinedButton(
+              onPressed: () {
+                setState(() => ticker.y = spot.y);
+                store.save();
+              },
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size(0, 32),
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                visualDensity: VisualDensity.compact,
+              ),
+              child: Text(spot.label, style: const TextStyle(fontSize: 12)),
+            ),
+        ],
+      ),
+      const SizedBox(height: 10),
       TextField(
         controller: text,
         decoration: const InputDecoration(hintText: 'نص التعميم'),
         onChanged: (String v) => ticker.text = v,
       ),
-      const SizedBox(height: 8),
+      const SizedBox(height: 10),
+      _tickerLabel('اتجاه الحركة'),
+      const SizedBox(height: 4),
       Row(
         children: <Widget>[
-          const Text(
-            'السرعة',
-            style: TextStyle(fontSize: 12, color: Brand.textSecondary),
-          ),
           Expanded(
-            child: Slider(
-              value: ticker.speed.toDouble().clamp(20, 140),
-              min: 20,
-              max: 140,
-              divisions: 12,
-              label: '${ticker.speed}',
-              onChanged: (double v) {
-                setState(() => ticker.speed = v.round());
+            child: _tickerChoice(
+              label: 'يمين ← شمال',
+              on: ticker.isRightToLeft,
+              onTap: () {
+                setState(() => ticker.direction = TickerDirection.rightToLeft);
+                store.save();
+              },
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: _tickerChoice(
+              label: 'شمال ← يمين',
+              on: !ticker.isRightToLeft,
+              onTap: () {
+                setState(() => ticker.direction = TickerDirection.leftToRight);
                 store.save();
               },
             ),
           ),
         ],
       ),
+      const SizedBox(height: 10),
+      Row(
+        children: <Widget>[
+          _tickerLabel('لون الخلفية'),
+          const Spacer(),
+          Row(
+            children: <Widget>[
+              const Text(
+                'بدون خلفية',
+                style: TextStyle(fontSize: 11, color: Brand.textSecondary),
+              ),
+              Switch(
+                value: ticker.noBackground,
+                onChanged: (bool v) {
+                  setState(() => ticker.noBackground = v);
+                  store.save();
+                },
+              ),
+            ],
+          ),
+        ],
+      ),
+      const SizedBox(height: 4),
+      Opacity(
+        opacity: ticker.noBackground ? 0.4 : 1,
+        child: IgnorePointer(
+          ignoring: ticker.noBackground,
+          child: _tickerSwatches(
+            colors: _tickerBackgrounds,
+            selected: ticker.background,
+            onPick: (int c) {
+              setState(() {
+                ticker.background = c;
+                ticker.noBackground = false;
+              });
+              store.save();
+            },
+          ),
+        ),
+      ),
+      const SizedBox(height: 10),
+      _tickerLabel('لون الكلام'),
+      const SizedBox(height: 4),
+      _tickerSwatches(
+        colors: _tickerTextColors,
+        selected: ticker.textColor,
+        onPick: (int c) {
+          setState(() => ticker.textColor = c);
+          store.save();
+        },
+      ),
+      const SizedBox(height: 10),
+      Row(
+        children: <Widget>[
+          Expanded(
+            child: DropdownButtonFormField<String>(
+              initialValue: _tickerFonts.containsKey(ticker.fontFamily)
+                  ? ticker.fontFamily
+                  : Ticker.defaultFont,
+              isExpanded: true,
+              decoration: const InputDecoration(
+                labelText: 'نوع الخط',
+                isDense: true,
+              ),
+              items: <DropdownMenuItem<String>>[
+                for (final MapEntry<String, String> f in _tickerFonts.entries)
+                  DropdownMenuItem<String>(
+                    value: f.key,
+                    child: Text(f.value, style: const TextStyle(fontSize: 13)),
+                  ),
+              ],
+              onChanged: (String? v) {
+                if (v == null) return;
+                setState(() => ticker.fontFamily = v);
+                store.save();
+              },
+            ),
+          ),
+          const SizedBox(width: 10),
+          SizedBox(
+            width: 92,
+            child: Text(
+              'حجم ${ticker.fontSize}',
+              style: const TextStyle(fontSize: 12, color: Brand.textSecondary),
+              textAlign: TextAlign.end,
+            ),
+          ),
+        ],
+      ),
+      Slider(
+        value: ticker.fontSize.toDouble().clamp(18, 72),
+        min: 18,
+        max: 72,
+        divisions: 18,
+        label: '${ticker.fontSize}',
+        onChanged: (double v) {
+          setState(() => ticker.fontSize = v.round());
+          store.save();
+        },
+      ),
+      _tickerLabel('عرض الشريط'),
+      Slider(
+        value: ticker.width.clamp(0.3, 1.0),
+        min: 0.3,
+        max: 1,
+        divisions: 14,
+        label: '${(ticker.width * 100).round()}%',
+        onChanged: (double v) {
+          setState(() => ticker.width = v);
+          store.save();
+        },
+      ),
+      Row(
+        children: <Widget>[
+          _tickerLabel('السرعة'),
+          const Spacer(),
+          Text(
+            '${ticker.speed} بكسل/ثانية',
+            style: const TextStyle(fontSize: 11, color: Brand.textSecondary),
+          ),
+        ],
+      ),
+      Slider(
+        value: ticker.speed.toDouble().clamp(20, 140),
+        min: 20,
+        max: 140,
+        divisions: 12,
+        label: '${ticker.speed}',
+        onChanged: (double v) {
+          setState(() => ticker.speed = v.round());
+          store.save();
+        },
+      ),
+      Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: const <Widget>[
+          Text('بطيء', style: TextStyle(fontSize: 11, color: Brand.textSecondary)),
+          Text('متوسط', style: TextStyle(fontSize: 11, color: Brand.textSecondary)),
+          Text('سريع', style: TextStyle(fontSize: 11, color: Brand.textSecondary)),
+        ],
+      ),
+      const SizedBox(height: 10),
       FilledButton.icon(
         onPressed: () async {
           await store.save();
@@ -1860,6 +2205,109 @@ class _ManagerAppState extends State<ManagerApp>
         label: const Text('ابعت الشريط للشاشة'),
       ),
     ]);
+  }
+
+  /// The colours the strip can be behind, and the colours its words can be.
+  static const List<int> _tickerBackgrounds = <int>[
+    0xFF16293F,
+    0xFF000000,
+    0xFF1E3A5F,
+    0xFFC62828,
+    0xFF1B7F3B,
+    0xFFE08A00,
+    0xFFF5F7FA,
+  ];
+  static const List<int> _tickerTextColors = <int>[
+    0xFFFFFFFF,
+    0xFF000000,
+    0xFF16293F,
+    0xFFE08A00,
+    0xFFC62828,
+  ];
+
+  /// The fonts a person can pick. The first is the one the program ships with,
+  /// so it looks the same on every machine; the rest are the ones every
+  /// Windows machine has.
+  static const Map<String, String> _tickerFonts = <String, String>{
+    Ticker.defaultFont: 'خط البرنامج',
+    'Arial': 'Arial',
+    'Tahoma': 'Tahoma',
+    'Segoe UI': 'Segoe UI',
+    'Times New Roman': 'Times New Roman',
+    'Courier New': 'Courier New',
+  };
+
+  Widget _tickerLabel(String text) => Text(
+        text,
+        style: const TextStyle(fontSize: 12, color: Brand.textSecondary),
+      );
+
+  /// One of two: a direction, picked by pressing it.
+  Widget _tickerChoice({
+    required String label,
+    required bool on,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(10),
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: on ? Brand.soft : Colors.white,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: on ? Brand.navy : Brand.hair),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: on ? FontWeight.w700 : FontWeight.w500,
+            color: on ? Brand.navy : Brand.textSecondary,
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// A row of colours to pick from, with the chosen one marked.
+  Widget _tickerSwatches({
+    required List<int> colors,
+    required int selected,
+    required void Function(int color) onPick,
+  }) {
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: <Widget>[
+        for (final int c in colors)
+          GestureDetector(
+            onTap: () => onPick(c),
+            child: Container(
+              width: 34,
+              height: 30,
+              decoration: BoxDecoration(
+                color: Color(c),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(
+                  color: c == selected ? Brand.accent : Brand.hair,
+                  width: c == selected ? 2.5 : 1,
+                ),
+              ),
+              child: c == selected
+                  ? Icon(
+                      Icons.check,
+                      size: 16,
+                      color: Color(c).computeLuminance() > 0.6
+                          ? Brand.navy
+                          : Colors.white,
+                    )
+                  : null,
+            ),
+          ),
+      ],
+    );
   }
 
   /// The hours the screen turns itself on and off. They travel with the show,
@@ -2309,6 +2757,10 @@ class _ManagerAppState extends State<ManagerApp>
       windows: store.presentation.windows,
       ticker: store.presentation.ticker,
       power: store.presentation.power,
+      brand: store.presentation.brand,
+      readLogo: store.presentation.brand.usesShippedLogo
+          ? null
+          : () => File(store.presentation.brand.logoPath).readAsBytes(),
     );
     if (!mounted) return;
     setState(() => _sending = false);

@@ -114,11 +114,11 @@ jobs:
           $failed = @()
           foreach ($app in $apps) {
             # Two runs of the same program: one exactly as shipped, one with the
-            # runtime that ships beside it removed, so Windows uses its own. If
+            # runtime that ships beside it removed so Windows uses its own. If
             # only one of them opens, the runtime is what decides.
             foreach ($strip in @($false, $true)) {
-              $label = if ($strip) { 'without the app-local runtime' } else { 'as shipped' }
-              $folder = Join-Path $env:RUNNER_TEMP ("run_" + [IO.Path]::GetFileNameWithoutExtension($app.Zip) + "_" + [int]$strip)
+              if ($strip) { $label = 'without the app-local runtime' } else { $label = 'as shipped' }
+              $folder = Join-Path $env:RUNNER_TEMP ([IO.Path]::GetFileNameWithoutExtension($app.Zip) + '_' + [int]$strip)
               if (Test-Path $folder) { Remove-Item $folder -Recurse -Force }
               Expand-Archive -Path $app.Zip -DestinationPath $folder
               if ($strip) { foreach ($dll in $runtime) { Remove-Item (Join-Path $folder $dll) -Force -ErrorAction SilentlyContinue } }
@@ -135,83 +135,9 @@ jobs:
                 $process.WaitForExit()
               }
               $log = Join-Path $folder 'kayan-startup.log'
-              if (Test-Path $log) { Write-Host "--- log"; Get-Content $log }
+              if (Test-Path $log) { Write-Host '--- log'; Get-Content $log }
               $local = Join-Path $env:LOCALAPPDATA 'KayanAssistant\startup.log'
-              if (Test-Path $local) { Write-Host "--- LOCALAPPDATA log"; Get-Content $local; Remove-Item $local -Force }
-            }
-          }
-          if ($failed.Count -gt 0) { throw ($failed -join '; ') }
-      - uses: actions/upload-artifact@v4
-        with:
-          name: android-apks
-          if-no-files-found: error
-          path: |
-            build/app/outputs/flutter-apk/app-secretary-release.apk
-            build/app/outputs/flutter-apk/app-manager-release.apk
-            build/app/outputs/flutter-apk/app-*arm64*-release.apk
-            build/app/outputs/flutter-apk/app-*armeabi*-release.apk
-
-  windows:
-    runs-on: windows-latest
-    needs: [test]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
-        with:
-          flutter-version: '3.50.2'
-          channel: stable
-          cache: true
-      - run: flutter pub get
-      - name: Secretary (Windows)
-        run: flutter build windows --release -t lib/main_secretary.dart
-      - name: Keep the secretary build
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force dist | Out-Null
-          Copy-Item -Recurse build/windows/x64/runner/Release dist/secretary
-          Rename-Item dist/secretary/kayan_assistant.exe 'Kayan-Secretary.exe'
-      - name: Manager (Windows)
-        run: flutter build windows --release -t lib/main_manager.dart
-      - name: Keep the manager build
-        shell: pwsh
-        run: |
-          Copy-Item -Recurse build/windows/x64/runner/Release dist/manager
-          Rename-Item dist/manager/kayan_assistant.exe 'Kayan-Manager.exe'
-      - name: Runtime and ZIP for both apps
-        shell: pwsh
-        run: ./tooling/windows_package.ps1 -DistRoot dist
-      - name: The package starts on Windows
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $failed = @()
-          foreach ($app in @(
-              @{ Zip = 'dist\Kayan-Secretary-Windows.zip'; Exe = 'Kayan-Secretary.exe' },
-              @{ Zip = 'dist\Kayan-Manager-Windows.zip';   Exe = 'Kayan-Manager.exe' })) {
-            $folder = Join-Path $env:RUNNER_TEMP ([IO.Path]::GetFileNameWithoutExtension($app.Zip))
-            if (Test-Path $folder) { Remove-Item $folder -Recurse -Force }
-            Expand-Archive -Path $app.Zip -DestinationPath $folder
-            $exe = Join-Path $folder $app.Exe
-            Write-Host "== $($app.Exe): unpacked to $folder"
-            $process = Start-Process -FilePath $exe -WorkingDirectory $folder -PassThru
-            Start-Sleep -Seconds 15
-            if ($process.HasExited) {
-              $code = $process.ExitCode
-              Write-Host "== $($app.Exe) EXITED after a few seconds with code $code"
-              $failed += "$($app.Exe) exited with $code"
-            } else {
-              Write-Host "== $($app.Exe) is still running after 15 seconds: the window opened"
-              $process.Kill()
-              $process.WaitForExit()
-            }
-            foreach ($log in @((Join-Path $folder 'kayan-startup.log'),
-                               (Join-Path $env:LOCALAPPDATA 'KayanAssistant\startup.log'))) {
-              if (Test-Path $log) {
-                Write-Host "--- $log"
-                Get-Content $log
-              } else {
-                Write-Host "--- no log at $log"
-              }
+              if (Test-Path $local) { Write-Host '--- LOCALAPPDATA log'; Get-Content $local; Remove-Item $local -Force }
             }
           }
           if ($failed.Count -gt 0) { throw ($failed -join '; ') }

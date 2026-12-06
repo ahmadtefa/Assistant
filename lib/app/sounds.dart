@@ -31,8 +31,16 @@ class MessageSound {
     required String selfId,
     String? openConversationId,
   }) {
+    // A device with no identity yet is not the addressee of anything.
+    if (selfId.isEmpty) return false;
     if (message.fromId == selfId) return false;
-    if (!conversationHas(message.conversationId, selfId)) return false;
+    // The conversation has to be exactly this device's own conversation with
+    // the sender, or the announcements everybody reads. Anything else, a
+    // message between two other devices included, is not this device's
+    // business and stays silent.
+    final bool mine = message.isAnnouncement ||
+        message.conversationId == conversationIdFor(selfId, message.fromId);
+    if (!mine) return false;
     return message.conversationId != openConversationId;
   }
 

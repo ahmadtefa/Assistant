@@ -10,6 +10,8 @@ class AppSettings {
   AppSettings({
     required this.deviceId,
     required this.name,
+    this.manager = false,
+    this.home,
     this.named = false,
     this.permissionsSeen = false,
     this.backupFolder,
@@ -23,6 +25,19 @@ class AppSettings {
 
   String deviceId;
   String name;
+
+  /// Whether this is the manager program's own identity.
+  ///
+  /// The two programs used to keep one identity in one file, so a manager on
+  /// the same machine as the secretary was the secretary as far as the network
+  /// was concerned: a message between two managers then looked like a message
+  /// to the secretary, and the secretary's own program made the sound. The
+  /// manager now keeps its identity in its own file.
+  bool manager;
+
+  /// The folder this identity was read from, so it is written back to the same
+  /// place. Null until a program loads it.
+  Directory? home;
 
   /// Whether the owner already chose this device's name. Until they do, the
   /// secretary program asks for it once.
@@ -59,8 +74,12 @@ class AppSettings {
     return dir;
   }
 
-  static File _file(Directory dir) =>
-      File('${dir.path}${Platform.pathSeparator}settings.json');
+  /// The file one program keeps its identity in. The secretary keeps
+  /// `settings.json`, where it has always been, so its data and its device id
+  /// stay exactly as they are on every machine already running.
+  static File _file(Directory dir, {bool manager = false}) => File(
+      '${dir.path}${Platform.pathSeparator}'
+      '${manager ? 'manager-settings.json' : 'settings.json'}');
 
   /// The name a device starts with: the machine's own name, so two devices on
   /// the same network are told apart from the first second.
@@ -72,43 +91,90 @@ class AppSettings {
     return Platform.isWindows ? 'جهاز المكتب' : 'جهاز الأندرويد';
   }
 
-  static Future<AppSettings> load() async {
-    final Directory dir = await dataDir();
-    final File f = _file(dir);
-    if (await f.exists()) {
-      try {
-        final Object? raw = jsonDecode(await f.readAsString());
-        if (raw is Map) {
-          final Map<String, dynamic> j = Map<String, dynamic>.from(raw);
-          final String id = (j['deviceId'] as String?) ?? '';
-          final String name = (j['name'] as String?) ?? '';
-          if (id.isNotEmpty) {
-            return AppSettings(
-              deviceId: id,
-              name: name.isEmpty ? defaultName() : name,
-              named: (j['named'] as bool?) ?? false,
-              permissionsSeen: (j['permissionsSeen'] as bool?) ?? false,
-              backupFolder: j['backupFolder'] as String?,
-              chosenServerId: j['chosenServerId'] as String?,
-              chosenServerName: j['chosenServerName'] as String?,
-              tvScreenId: j['tvScreenId'] as String?,
-              tvScreenName: j['tvScreenName'] as String?,
-              tvToken: j['tvToken'] as String?,
-              kioskExitHash: j['kioskExitHash'] as String?,
-            );
-          }
-        }
-      } catch (_) {}
+  static Future<AppSettings> load({bool manager = false}) async =>
+      loadFrom(await dataDir(), manager: manager);
+
+  /// Reads one program's identity out of one folder.
+  ///
+  /// A manager program that ran before this version kept its identity in the
+  /// file both programs share. On a machine that is also the secretary that
+  /// identity is the secretary's, so the manager takes a new one and pairs
+  /// again. On a machine with no secretary data the identity was the manager's
+  /// alone, and it is kept so nothing has to be paired a second time.
+  static Future<AppSettings> loadFrom(
+    Directory dir, {
+    bool manager = false,
+  }) async {
+    final File own = _file(dir, manager: manager);
+    final AppSettings? mine = await _read(own, manager: manager);
+    if (mine != null) return mine;
+
+    AppSettings settings = AppSettings(
+      deviceId: newId('dev'),
+      name: defaultName(),
+      manager: manager,
+      home: dir,
+    );
+    if (manager) {
+      final File shared = _file(dir);
+      final bool secretaryHere =
+          await File('${dir.path}${Platform.pathSeparator}state.json').exists();
+      final AppSettings? old = await _read(shared, manager: true);
+      if (old != null) {
+        settings = AppSettings(
+          deviceId: secretaryHere ? newId('dev') : old.deviceId,
+          name: old.name,
+          manager: true,
+          home: dir,
+          named: old.named,
+          permissionsSeen: old.permissionsSeen,
+          backupFolder: old.backupFolder,
+          chosenServerId: old.chosenServerId,
+          chosenServerName: old.chosenServerName,
+          tvScreenId: old.tvScreenId,
+          tvScreenName: old.tvScreenName,
+          tvToken: old.tvToken,
+          kioskExitHash: old.kioskExitHash,
+        );
+      }
     }
-    final AppSettings settings =
-        AppSettings(deviceId: newId('dev'), name: defaultName());
     await settings.save();
     return settings;
   }
 
+  /// One identity file, or null when it is missing or unreadable.
+  static Future<AppSettings?> _read(File f, {bool manager = false}) async {
+    if (!await f.exists()) return null;
+    try {
+      final Object? raw = jsonDecode(await f.readAsString());
+      if (raw is! Map) return null;
+      final Map<String, dynamic> j = Map<String, dynamic>.from(raw);
+      final String id = (j['deviceId'] as String?) ?? '';
+      if (id.isEmpty) return null;
+      final String name = (j['name'] as String?) ?? '';
+      return AppSettings(
+        deviceId: id,
+        name: name.isEmpty ? defaultName() : name,
+        manager: manager,
+        home: f.parent,
+        named: (j['named'] as bool?) ?? false,
+        permissionsSeen: (j['permissionsSeen'] as bool?) ?? false,
+        backupFolder: j['backupFolder'] as String?,
+        chosenServerId: j['chosenServerId'] as String?,
+        chosenServerName: j['chosenServerName'] as String?,
+        tvScreenId: j['tvScreenId'] as String?,
+        tvScreenName: j['tvScreenName'] as String?,
+        tvToken: j['tvToken'] as String?,
+        kioskExitHash: j['kioskExitHash'] as String?,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<void> save() async {
-    final Directory dir = await dataDir();
-    final File f = _file(dir);
+    final Directory dir = home ?? await dataDir();
+    final File f = _file(dir, manager: manager);
     await f.writeAsString(
       jsonEncode(<String, dynamic>{
         'deviceId': deviceId,

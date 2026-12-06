@@ -377,9 +377,14 @@ class ManagerClient extends ChangeNotifier {
           } else {
             s.messages[i] = m;
           }
+          // Only this device's own conversation with the sender, or the
+          // announcements everybody reads. A message between two other
+          // devices never makes this program ring.
+          final bool mine = m.isAnnouncement ||
+              m.conversationId == conversationIdFor(deviceId, m.fromId);
           if (isNew &&
               m.fromId != deviceId &&
-              conversationHas(m.conversationId, deviceId) &&
+              mine &&
               m.conversationId != openConversationId) {
             onMessageArrived?.call(m);
           }

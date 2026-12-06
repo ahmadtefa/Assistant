@@ -75,6 +75,29 @@ void main() {
     );
   });
 
+  test('a message between two other managers rings on no third manager', () {
+    expect(
+      MessageSound.shouldRingFor(_message('manager-1', 'manager-2'),
+          selfId: 'manager-3'),
+      isFalse,
+    );
+  });
+
+  test('a device with no identity yet rings for nothing', () {
+    expect(
+      MessageSound.shouldRingFor(_message('manager-1', 'manager-2'), selfId: ''),
+      isFalse,
+    );
+  });
+
+  test('a manager rings for the message that was sent to it', () {
+    expect(
+      MessageSound.shouldRingFor(_message('manager-1', 'manager-2'),
+          selfId: 'manager-2'),
+      isTrue,
+    );
+  });
+
   test('an announcement rings on every device, the secretary included', () {
     expect(
       MessageSound.shouldRingFor(_message('manager-1', announcementsId),

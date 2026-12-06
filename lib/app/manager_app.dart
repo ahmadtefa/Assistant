@@ -101,7 +101,9 @@ class _ManagerAppState extends State<ManagerApp>
   Future<void> _boot() async {
     unawaited(AlertService.warmUp());
     await AlertService.setWindowTitle('مدير كيان');
-    final AppSettings settings = await AppSettings.load();
+    // The manager program keeps its own identity: on a machine that also runs
+    // the secretary, the shared one is the secretary's.
+    final AppSettings settings = await AppSettings.load(manager: true);
     final PresentationStore show = await PresentationStore.load();
     final ManagerClient client = ManagerClient(
       deviceId: settings.deviceId,

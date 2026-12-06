@@ -304,6 +304,10 @@ class _SecretaryAppState extends State<SecretaryApp>
     c.dispose();
   }
 
+  /// The messages that already made a sound, so a delivery or read update
+  /// of the same message stays quiet.
+  final Set<String> _rangFor = <String>{};
+
   void _onEvent(String event, Map<String, dynamic> data) {
     if (!mounted) return;
     _checkCall();
@@ -312,9 +316,17 @@ class _SecretaryAppState extends State<SecretaryApp>
         Map<String, dynamic>.from(data['message'] as Map),
       );
       final String? open = _selectedDevice;
-      final bool onScreen =
-          open != null && m.conversationId == conversationIdFor(_selfId(), open);
-      if (m.fromId != _selfId() && !onScreen) {
+      final String? openConversation =
+          open == null ? null : conversationIdFor(_selfId(), open);
+      final bool forThisDevice = MessageSound.shouldRingFor(
+        m,
+        selfId: _selfId(),
+        openConversationId: openConversation,
+      );
+      // One sound per message: the same message comes back when the other
+      // side confirms it was delivered and when it is read.
+      if (forThisDevice && _rangFor.add(m.id)) {
+        if (_rangFor.length > 300) _rangFor.clear();
         MessageSound.play();
       }
     }

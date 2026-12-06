@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 
+import '../core/models.dart';
 import 'ring.dart';
 
 /// The small sound a message makes when it lands on this device.
@@ -18,6 +19,22 @@ class MessageSound {
   static const Duration burstWindow = Duration(seconds: 3);
 
   static DateTime? _lastPlayed;
+
+  /// Whether a message that just reached the secretary program is a message
+  /// for this device at all.
+  ///
+  /// The secretary program relays every message between the managers, and the
+  /// relay hands the event to its own screen too. A message between two other
+  /// devices is not a message for the secretary: it must stay silent here.
+  static bool shouldRingFor(
+    ChatMessage message, {
+    required String selfId,
+    String? openConversationId,
+  }) {
+    if (message.fromId == selfId) return false;
+    if (!conversationHas(message.conversationId, selfId)) return false;
+    return message.conversationId != openConversationId;
+  }
 
   /// Whether this message should make a sound, and remembers it when it does.
   static bool shouldPlay(DateTime now) {

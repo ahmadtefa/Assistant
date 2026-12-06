@@ -222,6 +222,21 @@ void main() {
       expect((manifest['brand'] as Map<String, dynamic>)['logo'], 'kayan.png');
     });
 
+    test('hiding the screen top bar is kept and travels with the show', () {
+      final Presentation p = Presentation(hideHeader: true);
+      expect(Presentation.fromJson(p.toJson()).hideHeader, isTrue);
+      expect(
+        Playlist().toManifest(
+          playlistId: 'show-1',
+          sentBy: 'أحمد',
+          hideHeader: true,
+        )['hideHeader'],
+        isTrue,
+      );
+      // A show saved before the switch existed opens with the bar showing.
+      expect(Presentation.fromJson(<String, dynamic>{}).hideHeader, isFalse);
+    });
+
     test('a saved show keeps the name and the logo', () {
       final Presentation p = Presentation(
         brand: CompanyBrand(name: 'كيان', logoPath: '/tmp/kayan.png'),

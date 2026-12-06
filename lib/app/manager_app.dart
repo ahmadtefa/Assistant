@@ -1819,7 +1819,20 @@ class _ManagerAppState extends State<ManagerApp>
           ),
           borderRadius: BorderRadius.circular(12),
         ),
-        child: Row(
+        child: store.presentation.hideHeader
+            ? const Row(
+                children: <Widget>[
+                  Icon(Icons.fullscreen, color: Colors.white70, size: 20),
+                  SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'الشريط العلوي مخفي — العرض ملء الشاشة',
+                      style: TextStyle(fontSize: 12, color: Colors.white70),
+                    ),
+                  ),
+                ],
+              )
+            : Row(
           children: <Widget>[
             Container(
               width: 62,
@@ -1855,7 +1868,25 @@ class _ManagerAppState extends State<ManagerApp>
           ],
         ),
       ),
-      const SizedBox(height: 10),
+      const SizedBox(height: 6),
+      Row(
+        children: <Widget>[
+          const Expanded(
+            child: Text(
+              'اخفاء الشريط العلوي',
+              style: TextStyle(fontSize: 13, color: Brand.textSecondary),
+            ),
+          ),
+          Switch(
+            value: store.presentation.hideHeader,
+            onChanged: (bool v) async {
+              setState(() => store.presentation.hideHeader = v);
+              await store.save();
+            },
+          ),
+        ],
+      ),
+      const SizedBox(height: 4),
       TextField(
         controller: name,
         decoration: const InputDecoration(
@@ -2763,6 +2794,7 @@ class _ManagerAppState extends State<ManagerApp>
       readLogo: store.presentation.brand.usesShippedLogo
           ? null
           : () => File(store.presentation.brand.logoPath).readAsBytes(),
+      hideHeader: store.presentation.hideHeader,
     );
     if (!mounted) return;
     setState(() => _sending = false);

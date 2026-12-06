@@ -377,6 +377,7 @@ class TvController extends ChangeNotifier {
     Power? power,
     CompanyBrand? brand,
     Future<List<int>> Function()? readLogo,
+    bool hideHeader = false,
   }) async {
     final TvClient? client = _client;
     if (client == null) {
@@ -416,6 +417,7 @@ class TvController extends ChangeNotifier {
         ticker: ticker,
         power: power,
         brand: brand,
+        hideHeader: hideHeader,
       ));
       _status = await client.screenStatus();
       _media = await client.mediaList();

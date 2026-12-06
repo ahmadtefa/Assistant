@@ -171,6 +171,7 @@ class Playlist {
     Ticker? ticker,
     Power? power,
     CompanyBrand? brand,
+    bool hideHeader = false,
   }) {
     Map<String, dynamic> item(MediaItem i) => <String, dynamic>{
           'file': i.name,
@@ -200,6 +201,7 @@ class Playlist {
           .map(item)
           .toList(),
       'ticker': (ticker ?? Ticker()).toJson(),
+      'hideHeader': hideHeader,
       'brand': <String, dynamic>{
         'name': (brand ?? CompanyBrand()).name,
         'logo': (brand ?? CompanyBrand()).logoFileName,
@@ -530,12 +532,14 @@ class Presentation {
     Ticker? ticker,
     Power? power,
     CompanyBrand? brand,
+    bool hideHeader = false,
   })  : playlist = playlist ?? Playlist(),
         windows = windows ?? <ShowWindow>[],
         log = log ?? <SendEntry>[],
         ticker = ticker ?? Ticker(),
         power = power ?? Power(),
-        brand = brand ?? CompanyBrand();
+        brand = brand ?? CompanyBrand(),
+        hideHeader = hideHeader;
 
   Playlist playlist;
   final List<ShowWindow> windows;
@@ -543,6 +547,10 @@ class Presentation {
   Ticker ticker;
   Power power;
   CompanyBrand brand;
+
+  /// True when the screen hides its own top bar, so the show covers the whole
+  /// screen and the logo and the screen's name do not sit over it.
+  bool hideHeader;
 
   static const int logLimit = 50;
 
@@ -558,6 +566,7 @@ class Presentation {
         'ticker': ticker.toJson(),
         'power': power.toJson(),
         'brand': brand.toJson(),
+        'hideHeader': hideHeader,
       };
 
   static Presentation fromJson(Object? raw) {
@@ -585,6 +594,7 @@ class Presentation {
       ticker: Ticker.fromJson(raw['ticker']),
       power: Power.fromJson(raw['power']),
       brand: CompanyBrand.fromJson(raw['brand']),
+      hideHeader: (raw['hideHeader'] as bool?) ?? false,
     );
   }
 }

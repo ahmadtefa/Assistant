@@ -124,6 +124,10 @@ void main() {
     expect(tight.ok, isFalse);
     expect(tight.error, contains('مش كافية'));
 
+    await client.setTicker(enabled: true, text: 'عروض الأسبوع', speed: 80);
+    expect(screen.ticker?['text'], 'عروض الأسبوع');
+    expect(screen.ticker?['speed'], 80);
+
     final TvScreenStatus status = await client.screenStatus();
     expect(status.usbMounted, isTrue);
     expect(status.freeBytes, greaterThan(0));

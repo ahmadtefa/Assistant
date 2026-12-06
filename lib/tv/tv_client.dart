@@ -330,6 +330,19 @@ class TvClient {
     }
   }
 
+  /// The scrolling line at the bottom of the screen: on, its words, and how
+  /// fast it moves. Changes without sending the files again.
+  Future<void> setTicker({
+    required bool enabled,
+    required String text,
+    int speed = 60,
+  }) =>
+      _post('/api/v1/ticker', <String, dynamic>{
+        'enabled': enabled,
+        'text': text,
+        'speed': speed,
+      });
+
   /// Applies the manifest: what to show, in what shape, and the hours it
   /// plays. The files themselves go first, one by one.
   Future<void> applyManifest(Map<String, dynamic> manifest) async {

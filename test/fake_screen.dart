@@ -70,6 +70,9 @@ class FakeScreen {
   /// itself arrived and not only its name.
   int uploadedBytes = 0;
 
+  /// The scrolling line the screen was last told to show.
+  Map<String, dynamic>? ticker;
+
   Future<void> _onHttp(HttpRequest r) async {
     final String path = r.uri.path;
     if (path == '/api/v1/upload') {
@@ -156,6 +159,10 @@ class FakeScreen {
       r.response.headers.contentType = ContentType.json;
       r.response.write(jsonEncode(<String, dynamic>{'stopped': true}));
       _broadcast(<String, dynamic>{'type': 'live.stopped'});
+    } else if (path == '/api/v1/ticker') {
+      ticker = j;
+      r.response.headers.contentType = ContentType.json;
+      r.response.write(jsonEncode(<String, dynamic>{'ok': true}));
     } else if (path == '/api/v1/space/check') {
       final int bytes = (j['bytes'] as num?)?.toInt() ?? 0;
       final bool room = bytes < 8589934592;

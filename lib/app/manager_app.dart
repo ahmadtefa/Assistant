@@ -1519,6 +1519,10 @@ class _ManagerAppState extends State<ManagerApp>
             ),
           ),
         const SizedBox(height: 12),
+        _tickerCard(store),
+        const SizedBox(height: 12),
+        _powerCard(store),
+        const SizedBox(height: 12),
         _onScreenCard(),
         const SizedBox(height: 12),
         _liveCard(),
@@ -1549,6 +1553,159 @@ class _ManagerAppState extends State<ManagerApp>
         ]),
       ],
     );
+  }
+
+  /// The scrolling line along the bottom of the screen. It goes out on its
+  /// own command, so the words change without sending the files again.
+  Widget _tickerCard(PresentationStore store) {
+    final Ticker ticker = store.presentation.ticker;
+    final TextEditingController text =
+        TextEditingController(text: ticker.text);
+    return _card(<Widget>[
+      Row(
+        children: <Widget>[
+          const Expanded(
+            child: Text(
+              'شريط النص المتحرك',
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                color: Brand.navy,
+              ),
+            ),
+          ),
+          Switch(
+            value: ticker.enabled,
+            onChanged: (bool v) {
+              setState(() => ticker.enabled = v);
+              store.save();
+            },
+          ),
+        ],
+      ),
+      const SizedBox(height: 4),
+      TextField(
+        controller: text,
+        decoration: const InputDecoration(hintText: 'نص التعميم'),
+        onChanged: (String v) => ticker.text = v,
+      ),
+      const SizedBox(height: 8),
+      Row(
+        children: <Widget>[
+          const Text(
+            'السرعة',
+            style: TextStyle(fontSize: 12, color: Brand.textSecondary),
+          ),
+          Expanded(
+            child: Slider(
+              value: ticker.speed.toDouble().clamp(20, 140),
+              min: 20,
+              max: 140,
+              divisions: 12,
+              label: '${ticker.speed}',
+              onChanged: (double v) {
+                setState(() => ticker.speed = v.round());
+                store.save();
+              },
+            ),
+          ),
+        ],
+      ),
+      FilledButton.icon(
+        onPressed: () async {
+          await store.save();
+          final bool ok = await (_tv?.setTicker(
+                enabled: ticker.enabled,
+                text: text.text.trim(),
+                speed: ticker.speed,
+              ) ??
+              Future<bool>.value(false));
+          if (!mounted) return;
+          _toast(ok
+              ? (ticker.enabled ? 'الشريط ظهر على الشاشة' : 'الشريط وقف')
+              : 'الشريط مش اتبعت. السبب مكتوب تحت.');
+          setState(() {});
+        },
+        style: FilledButton.styleFrom(backgroundColor: Brand.navy),
+        icon: const Icon(Icons.campaign_outlined, size: 18),
+        label: const Text('ابعت الشريط للشاشة'),
+      ),
+    ]);
+  }
+
+  /// The hours the screen turns itself on and off. They travel with the show,
+  /// because the screen has to keep them after a power cut.
+  Widget _powerCard(PresentationStore store) {
+    final Power power = store.presentation.power;
+    return _card(<Widget>[
+      Row(
+        children: <Widget>[
+          const Expanded(
+            child: Text(
+              'إطفاء وتشغيل بمواعيد',
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                color: Brand.navy,
+              ),
+            ),
+          ),
+          Switch(
+            value: power.enabled,
+            onChanged: (bool v) {
+              setState(() => power.enabled = v);
+              store.save();
+            },
+          ),
+        ],
+      ),
+      if (power.enabled) ...<Widget>[
+        const SizedBox(height: 6),
+        Row(
+          children: <Widget>[
+            Expanded(
+              child: TextField(
+                controller: TextEditingController(text: power.onTime),
+                decoration: const InputDecoration(labelText: 'تشغيل'),
+                onChanged: (String v) => power.onTime = v.trim(),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: TextField(
+                controller: TextEditingController(text: power.offTime),
+                decoration: const InputDecoration(labelText: 'إطفاء'),
+                onChanged: (String v) => power.offTime = v.trim(),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Text(
+          power.valid
+              ? 'الشاشة هتشتغل ${power.onTime} وتطفي ${power.offTime} كل يوم، وده بيفضل محفوظ عندها بعد الكهرباء.'
+              : 'الوقت مش مقبول. اكتبه زي 08:30 و23:00، وخلي الإطفاء بعد التشغيل.',
+          style: TextStyle(
+            fontSize: 12,
+            color: power.valid ? Brand.textSecondary : Brand.danger,
+          ),
+        ),
+        const SizedBox(height: 8),
+        OutlinedButton(
+          onPressed: () async {
+            if (!power.valid) {
+              _toast('الوقت مش مقبول. اكتبه زي 08:30 و23:00.');
+              return;
+            }
+            await store.save();
+            if (!mounted) return;
+            setState(() {});
+            _toast('المواعيد اتحفظت، وهتتبعت مع العرض في الإرسال الجاي.');
+          },
+          child: const Text('حفظ المواعيد'),
+        ),
+      ],
+    ]);
   }
 
   /// What the screen actually has: the show it saved (so it plays after a
@@ -1921,6 +2078,8 @@ class _ManagerAppState extends State<ManagerApp>
       store.presentation.playlist,
       (MediaItem item) => File(item.path).readAsBytes(),
       windows: store.presentation.windows,
+      ticker: store.presentation.ticker,
+      power: store.presentation.power,
     );
     if (!mounted) return;
     setState(() => _sending = false);

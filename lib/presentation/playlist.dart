@@ -168,6 +168,8 @@ class Playlist {
     required String sentBy,
     int revision = 1,
     List<ShowWindow> windows = const <ShowWindow>[],
+    Ticker? ticker,
+    Power? power,
   }) {
     Map<String, dynamic> item(MediaItem i) => <String, dynamic>{
           'file': i.name,
@@ -196,7 +198,7 @@ class Playlist {
           .where((MediaItem i) => i.kind == MediaKind.video)
           .map(item)
           .toList(),
-      'ticker': <String, dynamic>{'enabled': false, 'text': '', 'speed': 60},
+      'ticker': (ticker ?? Ticker()).toJson(),
       'schedule': <Map<String, dynamic>>[
         for (int i = 0; i < windows.length; i++)
           <String, dynamic>{
@@ -208,12 +210,7 @@ class Playlist {
             'days': <String>['daily'],
           }
       ],
-      'power': <String, dynamic>{
-        'enabled': false,
-        'onTime': '08:30',
-        'offTime': '23:00',
-        'days': <String>['daily'],
-      },
+      'power': (power ?? Power()).toJson(),
       'sentBy': sentBy,
       'sentAt': DateTime.now().toUtc().toIso8601String(),
     };
@@ -240,6 +237,58 @@ class Playlist {
       orElse: () => PlaylistLayout.auto,
     );
     return Playlist(items: items, layout: l);
+  }
+}
+
+/// The line of text that scrolls along the bottom of the screen.
+class Ticker {
+  Ticker({this.enabled = false, this.text = '', this.speed = 60});
+
+  bool enabled;
+  String text;
+  int speed;
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'enabled': enabled,
+        'text': text,
+        'speed': speed,
+      };
+
+  static Ticker fromJson(Object? raw) {
+    if (raw is! Map) return Ticker();
+    return Ticker(
+      enabled: (raw['enabled'] as bool?) ?? false,
+      text: (raw['text'] as String?) ?? '',
+      speed: (raw['speed'] as num?)?.toInt() ?? 60,
+    );
+  }
+}
+
+/// When the screen turns itself on and off, every day.
+class Power {
+  Power({this.enabled = false, this.onTime = '08:30', this.offTime = '23:00'});
+
+  bool enabled;
+  String onTime;
+  String offTime;
+
+  bool get valid =>
+      !enabled || ShowWindow(start: onTime, end: offTime).valid;
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'enabled': enabled,
+        'onTime': onTime,
+        'offTime': offTime,
+        'days': <String>['daily'],
+      };
+
+  static Power fromJson(Object? raw) {
+    if (raw is! Map) return Power();
+    return Power(
+      enabled: (raw['enabled'] as bool?) ?? false,
+      onTime: (raw['onTime'] as String?) ?? '08:30',
+      offTime: (raw['offTime'] as String?) ?? '23:00',
+    );
   }
 }
 
@@ -320,13 +369,19 @@ class Presentation {
     Playlist? playlist,
     List<ShowWindow>? windows,
     List<SendEntry>? log,
+    Ticker? ticker,
+    Power? power,
   })  : playlist = playlist ?? Playlist(),
         windows = windows ?? <ShowWindow>[],
-        log = log ?? <SendEntry>[];
+        log = log ?? <SendEntry>[],
+        ticker = ticker ?? Ticker(),
+        power = power ?? Power();
 
   Playlist playlist;
   final List<ShowWindow> windows;
   final List<SendEntry> log;
+  Ticker ticker;
+  Power power;
 
   static const int logLimit = 50;
 
@@ -339,6 +394,8 @@ class Presentation {
         'playlist': playlist.toJson(),
         'windows': windows.map((ShowWindow w) => w.toJson()).toList(),
         'log': log.map((SendEntry e) => e.toJson()).toList(),
+        'ticker': ticker.toJson(),
+        'power': power.toJson(),
       };
 
   static Presentation fromJson(Object? raw) {
@@ -363,6 +420,8 @@ class Presentation {
       playlist: Playlist.fromJson(raw['playlist']),
       windows: windows,
       log: log,
+      ticker: Ticker.fromJson(raw['ticker']),
+      power: Power.fromJson(raw['power']),
     );
   }
 }

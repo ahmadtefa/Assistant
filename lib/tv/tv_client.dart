@@ -25,6 +25,9 @@ class TvError implements Exception {
         return 'الاستدعاء ده اترد عليه خلاص.';
       case 429:
         return 'طلبات كتير ورا بعض. الانتظار شوية وإعادة المحاولة.';
+      case 0:
+        return 'العنوان ده مش على الشبكة الداخلية. البرنامج بيتكلم مع أجهزة '
+            'الشبكة الداخلية بس، من غير إنترنت.';
       default:
         return 'الشاشة رفضت الطلب ($statusCode). التأكد إن برنامج الشاشة '
             'شغال على نفس الشبكة الداخلية.';
@@ -154,6 +157,7 @@ class TvClient {
     bool closed = false;
     Future<void> open() async {
       try {
+        _requireLocal();
         final String? t = token;
         socket = await WebSocket.connect(
           screen.wsUrl,
@@ -193,7 +197,15 @@ class TvClient {
     return out.stream;
   }
 
+  /// Refuses anything that is not on the office network, before it is sent.
+  void _requireLocal() {
+    if (!screen.isLocal) {
+      throw TvError(0, 'not local: ${screen.ip}', about: 'عنوان الشاشة');
+    }
+  }
+
   Future<Map<String, dynamic>> _get(String path) async {
+    _requireLocal();
     final HttpClient c = HttpClient()..connectionTimeout = _timeout;
     try {
       final HttpClientRequest r = await c.getUrl(Uri.parse('${screen.baseUrl}$path'));
@@ -209,6 +221,7 @@ class TvClient {
     Map<String, dynamic> body, {
     bool withToken = true,
   }) async {
+    _requireLocal();
     final HttpClient c = HttpClient()..connectionTimeout = _timeout;
     try {
       final HttpClientRequest r =

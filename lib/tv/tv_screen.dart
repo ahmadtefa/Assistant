@@ -1,3 +1,25 @@
+/// Whether this address belongs to the local network only.
+///
+/// The office programs are internal by design: they reach the private ranges,
+/// loopback and link-local addresses, and nothing else. Anything else is
+/// refused before a single byte goes out.
+bool isLocalNetworkAddress(String ip) {
+  final String v = ip.trim().toLowerCase();
+  if (v.isEmpty) return false;
+  if (v == '::1' || v.startsWith('fe80:')) return true;
+  final List<String> parts = v.split('.');
+  if (parts.length != 4) return false;
+  final List<int?> nums = <int?>[for (final String p in parts) int.tryParse(p)];
+  if (nums.any((int? n) => n == null || n < 0 || n > 255)) return false;
+  final int a = nums[0]!;
+  final int b = nums[1]!;
+  if (a == 10 || a == 127) return true;
+  if (a == 192 && b == 168) return true;
+  if (a == 172 && b >= 16 && b <= 31) return true;
+  if (a == 169 && b == 254) return true;
+  return false;
+}
+
 /// One reception screen on the local network.
 ///
 /// The screen is the server: it answers on a fixed TCP port, announces itself
@@ -45,6 +67,9 @@ class TvScreen {
     final String ip = (d['ip'] as String?) ?? '';
     final int port = (d['port'] as num?)?.toInt() ?? screenPort;
     if (ip.isEmpty || port <= 0) return null;
+    // A screen announced from outside the local network is not ours: the
+    // office programs never leave the internal network.
+    if (!isLocalNetworkAddress(ip)) return null;
     return TvScreen(
       id: (d['id'] as String?) ?? '$ip:$port',
       name: (d['name'] as String?) ?? 'شاشة السكرتيرة',
@@ -58,4 +83,8 @@ class TvScreen {
   /// A screen on a newer protocol than this program understands cannot be
   /// driven safely, and says so instead of failing silently later.
   bool get canTalk => protocol <= protocolVersion;
+
+  /// Whether this screen is on the local network. The office programs talk to
+  /// the office only: no internet, no cloud, ever.
+  bool get isLocal => isLocalNetworkAddress(ip);
 }

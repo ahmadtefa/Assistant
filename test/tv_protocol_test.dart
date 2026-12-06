@@ -209,6 +209,48 @@ void main() {
     expect((await client.status())['status'], 'playing');
   });
 
+  test('only local addresses count as office screens', () {
+    expect(isLocalNetworkAddress('192.168.1.20'), isTrue);
+    expect(isLocalNetworkAddress('10.0.0.5'), isTrue);
+    expect(isLocalNetworkAddress('172.16.4.9'), isTrue);
+    expect(isLocalNetworkAddress('127.0.0.1'), isTrue);
+    expect(isLocalNetworkAddress('8.8.8.8'), isFalse);
+    expect(isLocalNetworkAddress('172.32.0.1'), isFalse);
+    expect(isLocalNetworkAddress('example.com'), isFalse);
+  });
+
+  test('a screen announced from the internet is ignored', () {
+    Map<String, dynamic> announce(String ip) => <String, dynamic>{
+          'kayan': 'tv',
+          'v': 1,
+          'type': 'announce',
+          'device': <String, dynamic>{
+            'id': 'x',
+            'name': 'شاشة',
+            'ip': ip,
+            'port': 47800,
+            'protocol': 1,
+          },
+        };
+    expect(TvScreen.fromAnnounce(announce('192.168.1.20')), isNotNull);
+    expect(TvScreen.fromAnnounce(announce('8.8.8.8')), isNull);
+  });
+
+  test('talking to an address outside the network is refused locally',
+      () async {
+    final TvClient client = TvClient(
+      screen: TvScreen(id: 'x', name: 'شاشة', ip: '8.8.8.8', port: 47800),
+    );
+    await expectLater(
+      client.info(),
+      throwsA(isA<TvError>().having(
+        (TvError e) => e.message,
+        'message',
+        contains('الشبكة الداخلية'),
+      )),
+    );
+  });
+
   test('a call rings on the screen and ends when someone answers', () async {
     final TvScreen s = TvScreen(
         id: 'screen-1', name: 'شاشة', ip: '127.0.0.1', port: screen.port);

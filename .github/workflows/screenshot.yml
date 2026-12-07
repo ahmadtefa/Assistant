@@ -1,0 +1,42 @@
+name: screenshot
+on:
+  workflow_dispatch:
+  push:
+    branches: [instinct/assistant-mvp]
+    paths:
+      - '.github/workflows/screenshot.yml'
+      - 'tooling/shot_windows.ps1'
+      - 'tooling/fake_screen_shot.dart'
+jobs:
+  manager-window:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - name: Build the manager for Windows
+        run: flutter build windows --release -t lib/main_manager.dart
+      - name: A reception screen on this machine
+        shell: pwsh
+        run: |
+          $dart = (Get-Command dart).Source
+          Start-Process -FilePath $dart -ArgumentList 'run','tooling/fake_screen_shot.dart' `
+            -RedirectStandardOutput fake-screen.log -RedirectStandardError fake-screen.err -NoNewWindow
+          Start-Sleep -Seconds 6
+          Get-Content fake-screen.log -ErrorAction SilentlyContinue
+          Get-Content fake-screen.err -ErrorAction SilentlyContinue
+      - name: Run the program and keep pictures of its window
+        shell: pwsh
+        run: ./tooling/shot_windows.ps1
+      - name: The pictures
+        uses: actions/upload-artifact@v4
+        with:
+          name: manager-shots
+          path: |
+            shots/*.png
+            fake-screen.log
+            fake-screen.err
+          if-no-files-found: error

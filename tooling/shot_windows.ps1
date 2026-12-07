@@ -1,0 +1,56 @@
+# Runs the real manager program on this machine, clicks through the bottom bar
+# one tab at a time and keeps a picture of the window each time, so the office
+# can see the tab it asked for as it actually looks.
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.Drawing
+Add-Type @"
+using System;
+using System.Runtime.InteropServices;
+public class Win32 {
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
+  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
+  [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extra);
+  [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
+}
+"@
+New-Item -ItemType Directory -Force shots | Out-Null
+$exe = 'build\windows\x64\runner\Release\kayan_assistant.exe'
+$p = Start-Process -FilePath $exe -PassThru
+$deadline = (Get-Date).AddSeconds(45)
+while ($p.MainWindowHandle -eq 0 -and (Get-Date) -lt $deadline) {
+  Start-Sleep -Milliseconds 500
+  $p.Refresh()
+}
+$h = $p.MainWindowHandle
+Write-Host "window handle: $h"
+Start-Sleep -Seconds 12
+[Win32]::SetForegroundWindow($h) | Out-Null
+function Capture([string]$path) {
+  $r = New-Object Win32+RECT
+  [Win32]::GetWindowRect($h, [ref]$r) | Out-Null
+  $w = $r.Right - $r.Left
+  $ht = $r.Bottom - $r.Top
+  $bmp = New-Object System.Drawing.Bitmap $w, $ht
+  $g = [System.Drawing.Graphics]::FromImage($bmp)
+  $g.CopyFromScreen($r.Left, $r.Top, 0, 0, $bmp.Size)
+  $bmp.Save($path, [System.Drawing.Imaging.ImageFormat]::Png)
+  $g.Dispose()
+  $bmp.Dispose()
+  Write-Host "saved $path ($w x $ht)"
+}
+Capture 'shots\0-start.png'
+for ($i = 0; $i -lt 6; $i++) {
+  $r = New-Object Win32+RECT
+  [Win32]::GetWindowRect($h, [ref]$r) | Out-Null
+  $x = [int]($r.Left + ($r.Right - $r.Left) * (($i + 0.5) / 6))
+  $y = [int]($r.Bottom - 40)
+  [Win32]::SetCursorPos($x, $y) | Out-Null
+  Start-Sleep -Milliseconds 200
+  [Win32]::mouse_event(0x0002, 0, 0, 0, [UIntPtr]::Zero)
+  [Win32]::mouse_event(0x0004, 0, 0, 0, [UIntPtr]::Zero)
+  Start-Sleep -Milliseconds 1600
+  Capture ("shots\tab-{0}.png" -f $i)
+}
+Stop-Process -Id $p.Id -Force
+Write-Host 'done'

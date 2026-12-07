@@ -15,6 +15,18 @@ public class Win32 {
 }
 "@
 New-Item -ItemType Directory -Force shots | Out-Null
+# The program asks for the device's name on its first run. The office machine
+# has one already, and this picture is of a machine that is set up, so the
+# identity file is written before the program opens instead of answering a
+# dialog with a keyboard.
+$docs = Join-Path $env:USERPROFILE 'Documents\KayanAssistant'
+New-Item -ItemType Directory -Force $docs | Out-Null
+$identity = @'
+{"deviceId":"dev-shot-manager","name":"مدير كيان","named":true,"permissionsSeen":true,"backupFolder":null,"chosenServerId":null,"chosenServerName":null,"tvScreenId":"screen-1","tvScreenName":"شاشة الريسبشن","tvToken":"shot-token","kioskExitHash":null}
+'@
+[System.IO.File]::WriteAllText((Join-Path $docs 'manager-settings.json'), $identity, (New-Object System.Text.UTF8Encoding($false)))
+Write-Host 'identity written'
+
 $exe = 'build\windows\x64\runner\Release\kayan_assistant.exe'
 $p = Start-Process -FilePath $exe -PassThru
 $deadline = (Get-Date).AddSeconds(45)
@@ -27,6 +39,8 @@ Write-Host "window handle: $h"
 Start-Sleep -Seconds 12
 [Win32]::SetForegroundWindow($h) | Out-Null
 function Capture([string]$path) {
+  [Win32]::SetForegroundWindow($h) | Out-Null
+  Start-Sleep -Milliseconds 300
   $r = New-Object Win32+RECT
   [Win32]::GetWindowRect($h, [ref]$r) | Out-Null
   $w = $r.Right - $r.Left

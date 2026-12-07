@@ -39,8 +39,12 @@ Future<void> main() async {
       },
     }));
     udp.send(answer, d.address, d.port);
-    stdout.writeln('answered ${d.address.address}:${d.port}');
+    File('fake-screen-hits.log').writeAsStringSync(
+        'answered ${d.address.address}:${d.port}\n',
+        mode: FileMode.append);
   });
+  File('fake-screen-hits.log').writeAsStringSync(
+      'fake reception screen on 47800/47801\n');
   stdout.writeln('fake reception screen on 47800/47801');
   await for (final HttpRequest r in http) {
     await _answer(r, token);

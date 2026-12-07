@@ -39,4 +39,5 @@ jobs:
             shots/*.png
             fake-screen.log
             fake-screen.err
+            fake-screen-hits.log
           if-no-files-found: error

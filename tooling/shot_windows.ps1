@@ -16,6 +16,13 @@ public class Win32 {
 }
 "@
 New-Item -ItemType Directory -Force shots | Out-Null
+# The screen program runs for as long as this step does: a process started in
+# an earlier step is gone by the time the program opens.
+$dart = (Get-Command dart).Source
+$fake = Start-Process -FilePath $dart -ArgumentList 'run','tooling/fake_screen_shot.dart' -PassThru -WindowStyle Hidden
+Start-Sleep -Seconds 6
+Write-Host "fake screen process: $($fake.Id)"
+
 # The program asks for the device's name on its first run. The office machine
 # has one already, and this picture is of a machine that is set up, so the
 # identity file is written before the program opens instead of answering a
@@ -92,4 +99,5 @@ for ($i = 0; $i -lt 6; $i++) {
   }
 }
 Stop-Process -Id $p.Id -Force
+Stop-Process -Id $fake.Id -Force -ErrorAction SilentlyContinue
 Write-Host 'done'

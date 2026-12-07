@@ -19,15 +19,6 @@ jobs:
       - run: flutter pub get
       - name: Build the manager for Windows
         run: flutter build windows --release -t lib/main_manager.dart
-      - name: A reception screen on this machine
-        shell: pwsh
-        run: |
-          $dart = (Get-Command dart).Source
-          Start-Process -FilePath $dart -ArgumentList 'run','tooling/fake_screen_shot.dart' `
-            -RedirectStandardOutput fake-screen.log -RedirectStandardError fake-screen.err -NoNewWindow
-          Start-Sleep -Seconds 6
-          Get-Content fake-screen.log -ErrorAction SilentlyContinue
-          Get-Content fake-screen.err -ErrorAction SilentlyContinue
       - name: Run the program and keep pictures of its window
         shell: pwsh
         run: ./tooling/shot_windows.ps1

@@ -10,6 +10,7 @@ public class Win32 {
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] public static extern bool MoveWindow(IntPtr hWnd, int x, int y, int w, int h, bool repaint);
   [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extra);
   [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
 }
@@ -38,6 +39,11 @@ $h = $p.MainWindowHandle
 Write-Host "window handle: $h"
 Start-Sleep -Seconds 12
 [Win32]::SetForegroundWindow($h) | Out-Null
+# The window opens at its own size, which on this machine is taller than the
+# desktop: the bar at the bottom would sit under the taskbar and never be in
+# the picture. It is brought inside the screen first.
+[Win32]::MoveWindow($h, 0, 0, 1010, 650, $true) | Out-Null
+Start-Sleep -Seconds 2
 function Capture([string]$path) {
   [Win32]::SetForegroundWindow($h) | Out-Null
   Start-Sleep -Milliseconds 300

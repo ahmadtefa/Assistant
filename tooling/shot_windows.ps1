@@ -30,7 +30,7 @@ Write-Host "fake screen process: $($fake.Id)"
 $docs = Join-Path $env:USERPROFILE 'Documents\KayanAssistant'
 New-Item -ItemType Directory -Force $docs | Out-Null
 $identity = @'
-{"deviceId":"dev-shot-manager","name":"مدير كيان","named":true,"permissionsSeen":true,"backupFolder":null,"chosenServerId":null,"chosenServerName":null,"tvScreenId":"127.0.0.1:47800","tvScreenName":"شاشة الريسبشن","tvToken":"shot-token","kioskExitHash":null}
+{"deviceId":"dev-shot-manager","name":"مدير كيان","named":true,"permissionsSeen":true,"backupFolder":null,"chosenServerId":null,"chosenServerName":null,"tvScreenId":"screen-1","tvScreenName":"شاشة الريسبشن","tvToken":"shot-token","kioskExitHash":null}
 '@
 [System.IO.File]::WriteAllText((Join-Path $docs 'manager-settings.json'), $identity, (New-Object System.Text.UTF8Encoding($false)))
 Write-Host 'identity written'
@@ -78,25 +78,6 @@ for ($i = 0; $i -lt 6; $i++) {
   [Win32]::mouse_event(0x0004, 0, 0, 0, [UIntPtr]::Zero)
   Start-Sleep -Milliseconds 1600
   Capture ("shots\tab-{0}.png" -f $i)
-  if ($i -eq 2) {
-    # The screen tab: the address of the screen is typed in and connected to,
-    # the same line a person in the office uses when the search finds nothing.
-    [Win32]::SetCursorPos(545, 326) | Out-Null
-    Start-Sleep -Milliseconds 300
-    [Win32]::mouse_event(0x0002, 0, 0, 0, [UIntPtr]::Zero)
-    [Win32]::mouse_event(0x0004, 0, 0, 0, [UIntPtr]::Zero)
-    Start-Sleep -Milliseconds 800
-    Add-Type -AssemblyName System.Windows.Forms
-    [System.Windows.Forms.SendKeys]::SendWait('127.0.0.1')
-    Start-Sleep -Milliseconds 500
-    Capture 'shots\screen-typed.png'
-    [Win32]::SetCursorPos(80, 326) | Out-Null
-    Start-Sleep -Milliseconds 300
-    [Win32]::mouse_event(0x0002, 0, 0, 0, [UIntPtr]::Zero)
-    [Win32]::mouse_event(0x0004, 0, 0, 0, [UIntPtr]::Zero)
-    Start-Sleep -Seconds 4
-    Capture 'shots\screen-connected.png'
-  }
 }
 Stop-Process -Id $p.Id -Force
 Stop-Process -Id $fake.Id -Force -ErrorAction SilentlyContinue

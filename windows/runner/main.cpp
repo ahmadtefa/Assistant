@@ -184,7 +184,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   FlutterWindow window(project);
   Win32Window::Point origin(10, 10);
   Win32Window::Size size(1200, 820);
-  if (!window.Create(L"Al Marwa Assistant", origin, size)) {
+  if (!window.Create(L"\u0643\u064a\u0627\u0646", origin, size)) {
     WriteLog(log, NowText() + L"  the window could not be created");
     ::MessageBoxW(nullptr,
                   L"البرنامج ما قدرش يفتح النافذة. الملف kayan-startup.log "

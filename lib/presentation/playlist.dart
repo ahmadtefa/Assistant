@@ -232,6 +232,8 @@ class Playlist {
     List<PlaylistSlot>? slots,
     this.gap = 12,
     this.singleImage = false,
+    this.background = defaultBackground,
+    this.slotShadow = true,
   })  : items = items ?? <MediaItem>[],
         slots = slots ?? <PlaylistSlot>[];
 
@@ -244,6 +246,15 @@ class Playlist {
 
   /// The space between parts, in logical pixels, 0..64.
   int gap;
+
+  /// The colour behind the parts and between them, as 0xAARRGGBB. Black is
+  /// what the screen shows today, so a show nobody touched looks the same.
+  static const int defaultBackground = 0xFF000000;
+  int background;
+
+  /// A soft shadow round every part, so the parts read as separate pictures on
+  /// the screen instead of one flat wall. On unless someone turns it off.
+  bool slotShadow;
 
   /// One picture on the whole screen, chosen on purpose. While this is on the
   /// program hides every part and layout choice, because none of them apply.
@@ -381,6 +392,8 @@ class Playlist {
           ? <String, dynamic>{
               'arrangement': arrangement,
               'gap': gap.clamp(0, 64),
+              'background': Ticker.rgbHex(background),
+              'shadow': slotShadow,
               'slots': <Map<String, dynamic>>[
                 for (final PlaylistSlot slot in slots) slot.toWire(),
               ],
@@ -391,6 +404,8 @@ class Playlist {
                   ? 0
                   : int.parse(screenLayoutId.split('_')[1]),
               'videoSlots': screenLayoutId.endsWith('video') ? 1 : 0,
+              'background': Ticker.rgbHex(background),
+              'shadow': slotShadow,
               'label': '',
             },
       'images': items
@@ -430,7 +445,71 @@ class Playlist {
         'gap': gap,
         'slots': slots.map((PlaylistSlot s) => s.toJson()).toList(),
         'singleImage': singleImage,
+        'background': Ticker.argbHex(background),
+        'slotShadow': slotShadow,
       };
+
+  /// The show as the screen last applied it, read back into the editor.
+  ///
+  /// A second manager program that connects to a screen starts from what the
+  /// screen already shows, not from empty fields: opening the program must not
+  /// wipe the office's show. Files come back by name; one that is already in
+  /// this program's own list comes back with its path, so it can be sent
+  /// again without picking it a second time.
+  static Playlist? fromManifest(Object? raw, {List<MediaItem> local = const <MediaItem>[]}) {
+    if (raw is! Map) return null;
+    final Playlist show = Playlist();
+    final Object? layout = raw['layout'];
+    if (layout is Map) {
+      final String arrangement = (layout['arrangement'] as String?) ?? '';
+      show.layout = switch (arrangement) {
+        'single' => PlaylistLayout.single,
+        'columns' => PlaylistLayout.pair,
+        'rows' => PlaylistLayout.wall,
+        'grid' => PlaylistLayout.grid,
+        _ => PlaylistLayout.auto,
+      };
+      show.gap = (layout['gap'] as num?)?.toInt() ?? 12;
+      show.background = Ticker.parseArgb(layout['background'], defaultBackground);
+      show.slotShadow = (layout['shadow'] as bool?) ?? true;
+      final Object? rawSlots = layout['slots'];
+      if (rawSlots is List) {
+        for (final Object? one in rawSlots) {
+          if (one is! Map) continue;
+          final String id = (one['id'] as String?) ?? '';
+          if (id.isEmpty) continue;
+          final List<String> files = <String>[];
+          final Object? rawFiles = one['files'];
+          if (rawFiles is List) {
+            for (final Object? name in rawFiles) {
+              if (name is! String) continue;
+              final MediaItem? known = local
+                  .where((MediaItem i) => baseName(i.path) == name)
+                  .cast<MediaItem?>()
+                  .firstWhere((MediaItem? _) => true, orElse: () => null);
+              files.add(known?.path ?? name);
+            }
+          }
+          show.slots.add(PlaylistSlot(
+            id: id,
+            kind: slotKindFromWire(one['kind']),
+            fit: slotFitFromWire(one['fit']),
+            play: slotPlayFromWire(one['play']),
+            intervalMs: (one['intervalMs'] as num?)?.toInt() ?? 5000,
+            files: files,
+          ));
+        }
+      }
+    }
+    return show;
+  }
+
+  /// The strip as the screen last applied it, or null when it sent none.
+  static Ticker? tickerFromManifest(Object? raw) {
+    if (raw is! Map) return null;
+    final Object? ticker = raw['ticker'];
+    return ticker is Map ? Ticker.fromJson(ticker) : null;
+  }
 
   static Playlist fromJson(Object? raw) {
     if (raw is! Map) return Playlist();
@@ -461,6 +540,8 @@ class Playlist {
       slots: slots,
       gap: (raw['gap'] as num?)?.toInt() ?? 12,
       singleImage: raw['singleImage'] == true,
+      background: Ticker.parseArgb(raw['background'], defaultBackground),
+      slotShadow: (raw['slotShadow'] as bool?) ?? true,
     );
   }
 }

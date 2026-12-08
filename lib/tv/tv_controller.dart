@@ -42,6 +42,18 @@ class TvController extends ChangeNotifier {
 
   List<TvScreen> get screens => discovery.screens.values.toList();
 
+  /// Asks the screen what it is showing now, so a program that just connected
+  /// starts from that and not from empty fields.
+  Future<Map<String, dynamic>?> fetchSavedShow() async {
+    final TvClient? client = _client;
+    if (client == null || !isPaired) return null;
+    try {
+      _savedShow = await client.savedPlaylist();
+      notifyListeners();
+    } catch (_) {}
+    return _savedShow;
+  }
+
   TvScreen? get screen => _client?.screen;
 
   TvCall? get call => _call;

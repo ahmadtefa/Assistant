@@ -304,6 +304,7 @@ class _ManagerAppState extends State<ManagerApp>
         selectedIndex: _tab,
         onDestinationSelected: (int i) {
           setState(() => _tab = i);
+          if (i == 1) unawaited(_adoptScreenShow());
           // The stick and the free space are read when the show is opened, so
           // the line under the send button is about now and not about an hour
           // ago.
@@ -1271,6 +1272,35 @@ class _ManagerAppState extends State<ManagerApp>
 
   static const int _screenDownNotice = 7301;
   static const int _screenBackNotice = 7302;
+
+  /// Starts the show tab from what the screen is showing now.
+  ///
+  /// A manager that just connected, or that was closed and opened again, must
+  /// not begin from empty fields: sending from empty fields wipes the office's
+  /// show. The screen is the one that remembers what was last applied.
+  Future<void> _adoptScreenShow() async {
+    final PresentationStore? store = _show;
+    final TvController? tv = _tv;
+    if (store == null || tv == null || !tv.isPaired) return;
+    final Map<String, dynamic>? saved = await tv.fetchSavedShow();
+    if (saved == null) return;
+    final Playlist? shown =
+        Playlist.fromManifest(saved, local: store.presentation.playlist.items);
+    if (shown == null || !mounted) return;
+    final Ticker? strip = Playlist.tickerFromManifest(saved);
+    setState(() {
+      store.presentation.playlist
+        ..layout = shown.layout
+        ..gap = shown.gap
+        ..background = shown.background
+        ..slotShadow = shown.slotShadow;
+      store.presentation.playlist.slots
+        ..clear()
+        ..addAll(shown.slots);
+      if (strip != null) store.presentation.ticker = strip;
+    });
+    await store.save();
+  }
 
   /// Asks the screen whether it is still there, and says it once when it goes
   /// and once when it comes back. Nothing is said again while the state stays

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../presentation/playlist.dart';
+import 'color_picker.dart';
 import 'theme.dart';
 
 /// The show's parts: what each part of the screen shows, how it behaves, and
@@ -65,6 +66,47 @@ class LayoutCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 4),
+          Row(
+            children: <Widget>[
+              const Text(
+                'لون الخلفية',
+                style: TextStyle(fontSize: 12, color: Brand.textSecondary),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                width: 24,
+                height: 18,
+                decoration: BoxDecoration(
+                  color: Color(list.background),
+                  borderRadius: BorderRadius.circular(4),
+                  border: Border.all(color: Brand.hair),
+                ),
+              ),
+              const Spacer(),
+              TextButton.icon(
+                onPressed: () => _pickBackground(context),
+                icon: const Icon(Icons.palette_outlined, size: 16),
+                label: const Text('لون تاني'),
+              ),
+            ],
+          ),
+          Row(
+            children: <Widget>[
+              const Text(
+                'ظل حوالين الأجزاء',
+                style: TextStyle(fontSize: 12, color: Brand.textSecondary),
+              ),
+              const Spacer(),
+              Switch(
+                value: list.slotShadow,
+                onChanged: (bool v) {
+                  list.slotShadow = v;
+                  onChanged();
+                },
+              ),
+            ],
+          ),
+          _preview(list),
           if (list.singleImage) ...<Widget>[
             const Text(
               'وضع صورة واحدة: صورة واحدة ملء الشاشة، ومفيش أجزاء تانية.',
@@ -204,7 +246,9 @@ class LayoutCard extends StatelessWidget {
               ),
             ],
           ),
-          Row(
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
             children: <Widget>[
               _chip(
                 label: 'صور',
@@ -214,7 +258,6 @@ class LayoutCard extends StatelessWidget {
                   onChanged();
                 },
               ),
-              const SizedBox(width: 6),
               _chip(
                 label: 'فيديو',
                 on: !images,
@@ -223,7 +266,6 @@ class LayoutCard extends StatelessWidget {
                   onChanged();
                 },
               ),
-              const SizedBox(width: 10),
               _chip(
                 label: 'يعرض اللي بعده',
                 on: slot.play == SlotPlay.next,
@@ -232,7 +274,6 @@ class LayoutCard extends StatelessWidget {
                   onChanged();
                 },
               ),
-              const SizedBox(width: 6),
               _chip(
                 label: 'يتكرر',
                 on: slot.play == SlotPlay.repeat,
@@ -341,6 +382,79 @@ class LayoutCard extends StatelessWidget {
       }
     }
     return best;
+  }
+
+  /// A small picture of the arrangement, so the colour behind the parts and
+  /// the shadow are seen before the show goes to the screen.
+  Widget _preview(Playlist list) {
+    final int count = list.slots.isEmpty ? 1 : list.slots.length;
+    final int columns = list.layout == PlaylistLayout.pair
+        ? 2
+        : list.layout == PlaylistLayout.wall
+            ? 1
+            : list.layout == PlaylistLayout.single
+                ? 1
+                : (count <= 1 ? 1 : 2);
+    final int rows = (count / columns).ceil();
+    return AspectRatio(
+      aspectRatio: 16 / 9,
+      child: Container(
+        decoration: BoxDecoration(
+          color: Color(list.background),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: Brand.hair),
+        ),
+        padding: EdgeInsets.all((list.gap / 4).clamp(1, 8)),
+        child: Column(
+          children: <Widget>[
+            for (int r = 0; r < rows; r++) ...<Widget>[
+              if (r > 0) SizedBox(height: (list.gap / 4).clamp(1, 8)),
+              Expanded(
+                child: Row(
+                  children: <Widget>[
+                    for (int c = 0; c < columns; c++) ...<Widget>[
+                      if (c > 0) SizedBox(width: (list.gap / 4).clamp(1, 8)),
+                      Expanded(
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: Brand.soft,
+                            borderRadius: BorderRadius.circular(4),
+                            boxShadow: list.slotShadow
+                                ? const <BoxShadow>[
+                                    BoxShadow(
+                                      color: Color(0x55000000),
+                                      blurRadius: 8,
+                                      spreadRadius: 1,
+                                    ),
+                                  ]
+                                : null,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// The colour behind the parts and between them, chosen with the same
+  /// full picker the strip uses.
+  Future<void> _pickBackground(BuildContext context) async {
+    final int? picked = await showDialog<int>(
+      context: context,
+      builder: (BuildContext c) => ColorPickerDialog(
+        current: playlist.background,
+        title: 'لون خلفية الشاشة',
+      ),
+    );
+    if (picked == null) return;
+    playlist.background = picked;
+    onChanged();
   }
 
   Widget _label(String text) => Text(

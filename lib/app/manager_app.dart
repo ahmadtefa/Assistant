@@ -16,11 +16,13 @@ import '../presentation/playlist.dart';
 import '../tv/kiosk_exit.dart';
 import '../tv/tv_screen.dart';
 import 'alert_service.dart';
+import 'brand_name_block.dart';
 import 'conversation.dart';
 import 'sounds.dart';
 import 'pairing.dart';
 import 'permissions.dart';
 import 'layout_card.dart';
+import 'model_field.dart';
 import 'settings.dart';
 import 'ticker_card.dart';
 import 'theme.dart';
@@ -79,6 +81,11 @@ class _ManagerAppState extends State<ManagerApp>
   /// The show page scrolls, and the reason a send failed sits at its top.
   final ScrollController _showScroll = ScrollController();
 
+  /// One rebuild for a burst of events. The office sends something every couple
+  /// of seconds, and rebuilding the page for each one made typing in a field on
+  /// it heavy; the events are collected and drawn once instead.
+  Timer? _rebuildTimer;
+
   static const List<String> _phrases = <String>[
     'تعالي',
     'القهوة',
@@ -105,6 +112,7 @@ class _ManagerAppState extends State<ManagerApp>
     _watchTimer?.cancel();
     _permTimer?.cancel();
     _showScroll.dispose();
+    _rebuildTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _composer.dispose();
     _taskTitle.dispose();
@@ -229,7 +237,7 @@ class _ManagerAppState extends State<ManagerApp>
 
   void _onChange() {
     if (!mounted) return;
-    setState(() {});
+    _rebuildSoon();
     final CallRequest? call = _client?.myOpenCall;
     if (call != null && call.ack != CallAck.none && _shownAck != call.id) {
       _shownAck = call.id;
@@ -240,6 +248,15 @@ class _ManagerAppState extends State<ManagerApp>
         _toast(call.ack == CallAck.coming ? 'الرد: في الطريق' : 'الرد: مشغول');
       });
     }
+  }
+
+  /// Draws the page once for a burst of events instead of once for each one.
+  void _rebuildSoon() {
+    if (_rebuildTimer?.isActive ?? false) return;
+    _rebuildTimer = Timer(const Duration(milliseconds: 150), () {
+      _rebuildTimer = null;
+      if (mounted) setState(() {});
+    });
   }
 
   void _toast(String text) {
@@ -1970,8 +1987,6 @@ class _ManagerAppState extends State<ManagerApp>
   /// of how they will look, and one button that puts them on the screen.
   Widget _brandCard(PresentationStore store) {
     final CompanyBrand brand = store.presentation.brand;
-    final TextEditingController name =
-        TextEditingController(text: brand.name);
     final bool shipped = brand.usesShippedLogo;
     return _card(<Widget>[
       const Text(
@@ -1983,67 +1998,13 @@ class _ManagerAppState extends State<ManagerApp>
         ),
       ),
       const SizedBox(height: 8),
-      // The same picture the screen will show: the logo on the left of the
-      // name, on the strip the screen already has.
-      Container(
-        height: 92,
-        padding: const EdgeInsets.symmetric(horizontal: 14),
-        decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            begin: Alignment.centerLeft,
-            end: Alignment.centerRight,
-            colors: <Color>[Color(0xFF16293F), Color(0xFF274B6D)],
-          ),
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: store.presentation.hideHeader
-            ? const Row(
-                children: <Widget>[
-                  Icon(Icons.fullscreen, color: Colors.white70, size: 20),
-                  SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'الشريط العلوي مخفي — العرض ملء الشاشة',
-                      style: TextStyle(fontSize: 12, color: Colors.white70),
-                    ),
-                  ),
-                ],
-              )
-            : Row(
-          children: <Widget>[
-            Container(
-              width: 62,
-              height: 62,
-              padding: const EdgeInsets.all(6),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: shipped
-                  ? Image.asset(CompanyBrand.shippedLogo, fit: BoxFit.contain)
-                  : Image.file(
-                      File(brand.logoPath),
-                      fit: BoxFit.contain,
-                      errorBuilder: (BuildContext c, Object e, StackTrace? s) =>
-                          const Icon(Icons.broken_image_outlined,
-                              color: Brand.mute),
-                    ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                brand.name.trim().isEmpty ? 'اسم الشركة' : brand.name,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w700,
-                  color: Colors.white,
-                ),
-              ),
-            ),
-          ],
-        ),
+      // The same picture the screen will show, following the name as it is
+      // typed, with the field right under it.
+      BrandNameBlock(
+        brand: brand,
+        hideHeader: store.presentation.hideHeader,
+        onChanged: (String v) => brand.name = v,
+        onSave: store.save,
       ),
       const SizedBox(height: 6),
       Row(
@@ -2071,16 +2032,6 @@ class _ManagerAppState extends State<ManagerApp>
             },
           ),
         ],
-      ),
-      const SizedBox(height: 4),
-      TextField(
-        controller: name,
-        decoration: const InputDecoration(
-          labelText: 'اسم الشركة',
-          hintText: 'كيان',
-          isDense: true,
-        ),
-        onChanged: (String v) => brand.name = v,
       ),
       const SizedBox(height: 8),
       Row(
@@ -2207,18 +2158,20 @@ class _ManagerAppState extends State<ManagerApp>
         Row(
           children: <Widget>[
             Expanded(
-              child: TextField(
-                controller: TextEditingController(text: power.onTime),
-                decoration: const InputDecoration(labelText: 'تشغيل'),
+              child: ModelField(
+                value: power.onTime,
+                labelText: 'تشغيل',
                 onChanged: (String v) => power.onTime = v.trim(),
+                onSave: store.save,
               ),
             ),
             const SizedBox(width: 10),
             Expanded(
-              child: TextField(
-                controller: TextEditingController(text: power.offTime),
-                decoration: const InputDecoration(labelText: 'إطفاء'),
+              child: ModelField(
+                value: power.offTime,
+                labelText: 'إطفاء',
                 onChanged: (String v) => power.offTime = v.trim(),
+                onSave: store.save,
               ),
             ),
           ],
@@ -2771,8 +2724,7 @@ class _ManagerAppState extends State<ManagerApp>
   }
 
   Widget _myName(ManagerClient client) {
-    final TextEditingController c =
-        TextEditingController(text: _settings?.name ?? client.name);
+    final AppSettings? s = _settings;
     return ListView(
       padding: const EdgeInsets.all(16),
       children: <Widget>[
@@ -2790,17 +2742,23 @@ class _ManagerAppState extends State<ManagerApp>
           style: TextStyle(fontSize: 13, color: Brand.textSecondary),
         ),
         const SizedBox(height: 14),
-        TextField(
-          controller: c,
-          decoration: const InputDecoration(hintText: 'اسمك'),
+        ModelField(
+          value: s?.name ?? client.name,
+          hintText: 'اسمك',
+          onChanged: (String v) => s?.name = v,
+          onSave: () {
+            if (s == null) return;
+            s
+              ..named = s.name.trim().isNotEmpty
+              ..save();
+          },
         ),
         const SizedBox(height: 12),
         FilledButton(
           onPressed: () {
-            final String name = c.text.trim();
+            final String name = (s?.name ?? '').trim();
             if (name.isEmpty) return;
             client.setName(name);
-            final AppSettings? s = _settings;
             if (s != null) {
               s
                 ..name = name

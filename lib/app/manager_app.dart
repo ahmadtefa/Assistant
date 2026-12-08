@@ -1282,10 +1282,11 @@ class _ManagerAppState extends State<ManagerApp>
         title: 'الشاشة وقعت',
         body: '$name — وقعت الساعة ${_clock(DateTime.now())}',
       );
-      await MessageSound.play();
+      await AlertService.startScreenRing();
       if (mounted) setState(() {});
     } else if (up && _screenDown) {
       _screenDown = false;
+      AlertService.stopScreenRing();
       await AlertService.clearNotice(_screenDownNotice);
       await AlertService.notify(
         id: _screenBackNotice,

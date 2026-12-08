@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:window_manager/window_manager.dart';
 
 import 'ring.dart';
+import 'sounds.dart';
 
 /// Makes a bell call impossible to miss.
 ///
@@ -18,6 +20,8 @@ class AlertService {
       MethodChannel('kayan.assistant/alerts');
   static Timer? _beep;
   static Process? _ringProcess;
+  static Timer? _ringTimer;
+  static int _ringsLeft = 0;
 
   static Future<void> init() async {
     if (Platform.isAndroid) {
@@ -74,6 +78,10 @@ class AlertService {
     required String title,
     required String body,
   }) async {
+    if (Platform.isWindows) {
+      await _windowsToast(title, body);
+      return;
+    }
     if (!Platform.isAndroid) return;
     try {
       await _channel.invokeMethod<void>('notify', <String, dynamic>{
@@ -91,6 +99,86 @@ class AlertService {
       await _channel.invokeMethod<void>('clear', <String, dynamic>{'id': id});
     } catch (_) {}
   }
+
+  /// The ring that goes with a screen going down: four times, half a minute
+  /// apart, and it stops the moment the screen is back.
+  ///
+  /// On the phone the program does this itself, so the ring keeps going with
+  /// the screen locked. On Windows it is a timer here.
+  static Future<void> startScreenRing() async {
+    if (Platform.isAndroid) {
+      try {
+        await _channel.invokeMethod<void>('messagePing');
+      } catch (_) {}
+      return;
+    }
+    if (!Platform.isWindows) return;
+    stopScreenRing();
+    _ringsLeft = 4;
+    await MessageSound.play();
+    _ringsLeft -= 1;
+    _ringTimer = Timer.periodic(const Duration(seconds: 30), (Timer t) async {
+      if (_ringsLeft <= 0) {
+        t.cancel();
+        _ringTimer = null;
+        return;
+      }
+      _ringsLeft -= 1;
+      await MessageSound.play();
+    });
+  }
+
+  static void stopScreenRing() {
+    _ringTimer?.cancel();
+    _ringTimer = null;
+    _ringsLeft = 0;
+  }
+
+  /// A Windows notification in the corner of the screen, with the same words
+  /// the phone shows. The toast is built as XML in a file and handed to the
+  /// system through PowerShell, because a Flutter program has no toast of its
+  /// own without a shell shortcut registered first.
+  static Future<void> _windowsToast(String title, String body) async {
+    try {
+      final Directory dir =
+          Directory('${Directory.systemTemp.path}${Platform.pathSeparator}KayanAssistant');
+      await dir.create(recursive: true);
+      final File xml =
+          File('${dir.path}${Platform.pathSeparator}kayan-toast.xml');
+      await xml.writeAsString(
+        '<toast><visual><binding template="ToastGeneric">'
+        '<text>${_xmlText(title)}</text><text>${_xmlText(body)}</text>'
+        '</binding></visual></toast>',
+        encoding: utf8,
+      );
+      final String script = r"""
+$ErrorActionPreference = 'Stop'
+[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null
+[Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] | Out-Null
+$xml = New-Object Windows.Data.Xml.Dom.XmlDocument
+$xml.LoadXml((Get-Content -Raw -Encoding UTF8 '""" + xml.path + r""""))
+$toast = New-Object Windows.UI.Notifications.ToastNotification $xml
+[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe').Show($toast)
+""";
+      await Process.run(
+        'powershell',
+        <String>[
+          '-NoProfile',
+          '-NonInteractive',
+          '-WindowStyle',
+          'Hidden',
+          '-Command',
+          script,
+        ],
+      );
+    } catch (_) {}
+  }
+
+  static String _xmlText(String text) => text
+      .replaceAll('&', '&amp;')
+      .replaceAll('<', '&lt;')
+      .replaceAll('>', '&gt;')
+      .replaceAll('"', '&quot;');
 
   static Future<void> setWindowTitle(String title) async {
     if (!Platform.isWindows) return;

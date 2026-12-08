@@ -855,11 +855,24 @@ class Ticker {
   static const int defaultBackground = 0xFF333333;
   static const int defaultTextColor = 0xFFFFFFFF;
   /// The fonts the screen has. Anything else is asked for as `system`.
+  ///
+  /// The screen carries the ten Arabic families the program now bundles, plus
+  /// «خط الجهاز», which is whatever the screen's own machine has. A font the
+  /// screen does not name here is asked for as `system`, so the words are
+  /// never left without a face.
   static const String defaultFont = 'Tajawal';
   static const List<String> screenFonts = <String>[
     'Tajawal',
     'Almarai',
     'NotoSansArabic',
+    'Cairo',
+    'Changa',
+    'ElMessiri',
+    'ReemKufi',
+    'Amiri',
+    'NotoKufiArabic',
+    'NotoNaskhArabic',
+    'Rubik',
     'system',
   ];
 

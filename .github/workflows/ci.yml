@@ -108,6 +108,8 @@ jobs:
           Rename-Item dist/secretary/kayan_assistant.exe 'Kayan-Secretary.exe'
       - name: Manager (Windows)
         run: flutter build windows --release -t lib/main_manager.dart
+      - name: The server program builds on Windows too
+        run: flutter build windows --release -t lib/main_server.dart
       - name: Keep the manager build
         shell: pwsh
         run: |

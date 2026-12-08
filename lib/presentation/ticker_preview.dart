@@ -71,7 +71,21 @@ class _TickerPreviewState extends State<TickerPreview>
   )..repeat();
 
   @override
+  void initState() {
+    super.initState();
+    // The clock ticks every frame, and the words have to be drawn again on
+    // each tick. Without this the strip is drawn once, at the moment it starts
+    // just outside its own edge, and stays empty for as long as it is open.
+    _clock.addListener(_tick);
+  }
+
+  void _tick() {
+    if (mounted) setState(() {});
+  }
+
+  @override
   void dispose() {
+    _clock.removeListener(_tick);
     _clock.dispose();
     super.dispose();
   }
@@ -92,7 +106,7 @@ class _TickerPreviewState extends State<TickerPreview>
             final TextStyle style = TextStyle(
               fontFamily: t.fontFamily,
               fontSize: t.fontSize.toDouble(),
-              fontWeight: FontWeight.w600,
+              fontWeight: t.bold ? FontWeight.w700 : FontWeight.w600,
               color: Color(t.textColor),
               height: 1.2,
             );

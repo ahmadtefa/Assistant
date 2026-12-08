@@ -673,7 +673,7 @@ class Playlist {
           .where((MediaItem i) => i.kind == MediaKind.video)
           .map(item)
           .toList(),
-      'ticker': (ticker ?? Ticker()).toJson(),
+      'ticker': (ticker ?? Ticker()).toWire(),
       'hideHeader': hideHeader,
       'brand': <String, dynamic>{
         'name': (brand ?? CompanyBrand()).name,
@@ -957,6 +957,15 @@ class Ticker {
         'width': width,
       };
 
+  /// The strip as the screen reads it: the saved fields plus `fontFamily`,
+  /// which is the name the screen's own ticker endpoint uses. The show keeps
+  /// `font` for the strip the program saves, so a show saved before this
+  /// change still opens with the font it was saved with.
+  Map<String, dynamic> toWire() => <String, dynamic>{
+        ...toJson(),
+        'fontFamily': wireFont,
+      };
+
   static Ticker fromJson(Object? raw) {
     if (raw is! Map) return Ticker();
     return Ticker(
@@ -969,7 +978,9 @@ class Ticker {
       background: parseArgb(raw['background'], defaultBackground),
       noBackground: (raw['noBackground'] as bool?) ?? false,
       textColor: parseArgb(raw['textColor'], defaultTextColor),
-      fontFamily: (raw['font'] as String?) ?? defaultFont,
+      fontFamily: (raw['fontFamily'] as String?) ??
+          (raw['font'] as String?) ??
+          defaultFont,
       bold: (raw['bold'] as bool?) ?? false,
       fontSize: (raw['fontSize'] as num?)?.toInt() ?? 30,
       x: ((raw['x'] as num?)?.toDouble() ?? 0.5).clamp(0.0, 1.0),

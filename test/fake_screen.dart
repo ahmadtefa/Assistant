@@ -62,6 +62,12 @@ class FakeScreen {
   final List<String> uploaded = <String>[];
   Map<String, dynamic>? playlist;
 
+  /// Who the last call on this screen was from, and what happened to it.
+  String? lastCallFrom;
+  String? lastAnsweredBy;
+  String? lastAnsweredRole;
+  final List<String> cancelled = <String>[];
+
   /// The live stream the screen was asked to carry, and what kind it is.
   String? liveSession;
   String? liveKind;
@@ -276,15 +282,34 @@ class FakeScreen {
         'answeredBy': '',
       };
       _calls.add('call-$_n');
+      lastCallFrom = j['from'] as String?;
       _broadcast(<String, dynamic>{'type': 'call.ringing', 'call': call});
       r.response.headers.contentType = ContentType.json;
       r.response.write(jsonEncode(<String, dynamic>{'call': call}));
     } else {
       final RegExpMatch? m =
           RegExp(r'^/api/v1/call/([^/]+)/answer$').firstMatch(path);
-      if (m == null || !_calls.contains(m.group(1))) {
+      final RegExpMatch? stop =
+          RegExp(r'^/api/v1/call/([^/]+)/cancel$').firstMatch(path);
+      if (stop != null && _calls.contains(stop.group(1))) {
+        cancelled.add(stop.group(1)!);
+        _broadcast(<String, dynamic>{
+          'type': 'call.ended',
+          'call': <String, dynamic>{
+            'id': stop.group(1),
+            'from': 'أحمد',
+            'role': 'manager',
+            'timeoutSec': 45,
+            'answeredBy': '',
+          },
+        });
+        r.response.headers.contentType = ContentType.json;
+        r.response.write(jsonEncode(<String, dynamic>{'ok': true}));
+      } else if (m == null || !_calls.contains(m.group(1))) {
         r.response.statusCode = 404;
       } else {
+        lastAnsweredBy = m.group(1);
+        lastAnsweredRole = j['by'] as String?;
         _broadcast(<String, dynamic>{
           'type': 'call.ended',
           'call': <String, dynamic>{

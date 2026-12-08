@@ -238,6 +238,13 @@ class TvClient {
     return c;
   }
 
+  /// Ends a call on the screen: the secretary is busy, or the time ran out.
+  Future<void> cancel(String callId) async {
+    await _post('/api/v1/call/$callId/cancel', <String, dynamic>{
+      'callId': callId,
+    });
+  }
+
   Future<void> answer(String callId, {String by = ''}) async {
     await _post('/api/v1/call/$callId/answer', <String, dynamic>{
       if (by.isNotEmpty) 'by': by,

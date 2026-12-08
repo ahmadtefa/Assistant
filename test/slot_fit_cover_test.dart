@@ -65,7 +65,9 @@ void main() {
     final List<dynamic> slots = layout['slots'] as List<dynamic>;
     final Map<String, dynamic> first =
         Map<String, dynamic>.from(slots.first as Map);
-    expect(first['fit'], 'cover');
+    // The picture's own shape was never read here, so it is shown whole with
+    // black around it instead of being cut.
+    expect(first['fit'], 'contain');
 
     tv.dispose();
     await screen.stop();

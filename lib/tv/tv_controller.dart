@@ -489,8 +489,30 @@ class TvController extends ChangeNotifier {
         notifyListeners();
         return false;
       }
+      // Every file is uploaded with the progress of the whole send, so a long
+      // video shows the office that it is moving instead of a bar that sits
+      // still while the screen writes to its stick.
+      int sentBefore = 0;
       for (final MediaItem item in show.items) {
-        await client.uploadMedia(item.name, await read(item));
+        final List<int> bytes = await read(item);
+        _uploadingFile = item.name;
+        _uploadProgress = total == 0 ? 0 : sentBefore / total;
+        notifyListeners();
+        await _uploadWithRetry(
+          client,
+          item.name,
+          bytes,
+          onProgress: (double part) {
+            final double overall =
+                total == 0 ? 0 : (sentBefore + part * bytes.length) / total;
+            final double? shown = _uploadProgress;
+            if (shown == null || (overall - shown).abs() >= 0.01) {
+              _uploadProgress = overall;
+              notifyListeners();
+            }
+          },
+        );
+        sentBefore += bytes.length;
       }
       // The company's own picture goes with the show, under its own name, so
       // the screen has it the moment it applies the manifest.
@@ -532,6 +554,18 @@ class TvController extends ChangeNotifier {
       _status = await client.screenStatus();
       _media = await client.mediaList();
       _savedShow = await client.savedPlaylist();
+      // The screen answers with the show it kept. When that is still an older
+      // one, the files went and the manifest did not take, and the office sees
+      // the reason instead of a screen that never changed.
+      final Object? kept = _savedShow?['playlistId'];
+      if (kept is String && kept.isNotEmpty && kept != playlistId) {
+        _problem = 'الشاشة لسه محفوظة عندها عرض قديم. الملفات وصلت والعرض '
+            'الجديد ماتسجلش. اقرأ من الشاشة وشوف اللي عليها، وبعدها ابعت تاني.';
+        _uploadProgress = null;
+        _uploadingFile = null;
+        notifyListeners();
+        return false;
+      }
       _uploadProgress = null;
       _uploadingFile = null;
       notifyListeners();
@@ -545,6 +579,24 @@ class TvController extends ChangeNotifier {
           'الشبكة الداخلية، وبعدها إعادة المحاولة.';
       notifyListeners();
       return false;
+    }
+  }
+
+  /// One file, tried twice. A long upload can be cut by a Wi-Fi drop halfway
+  /// through; the second try starts the file again rather than leaving half of
+  /// it on the screen.
+  Future<void> _uploadWithRetry(
+    TvClient client,
+    String name,
+    List<int> bytes, {
+    void Function(double fraction)? onProgress,
+  }) async {
+    try {
+      await client.uploadMedia(name, bytes, onProgress: onProgress);
+    } on TvError {
+      await client.uploadMedia(name, bytes, onProgress: onProgress);
+    } catch (_) {
+      await client.uploadMedia(name, bytes, onProgress: onProgress);
     }
   }
 

@@ -334,11 +334,31 @@ class TvClient {
   /// Ends the live stream and puts the show back as it was.
   Future<void> liveStop() => _post('/api/v1/live/stop', <String, dynamic>{});
 
+  /// How long one file may take to reach the screen.
+  ///
+  /// A video crosses the office Wi-Fi and the screen writes it on its own stick
+  /// before it answers, which is minutes of work rather than the seconds a
+  /// request takes. Waiting six seconds for it is what made a video stop
+  /// halfway and never finish.
+  static const Duration uploadTimeout = Duration(minutes: 10);
+
+  /// How much of a file goes into the socket at once. A whole video in one
+  /// write fills the socket and the screen's buffer, and the screen stops
+  /// reading while it writes to the stick, so the write is cut into slices.
+  static const int uploadSlice = 256 * 1024;
+
   /// Sends one file to the screen, which writes it on the stick. The name
-  /// travels in the query, the bytes are the body.
-  Future<void> uploadMedia(String name, List<int> bytes) async {
+  /// travels in the query, the bytes are the body, and [onProgress] says how
+  /// much of it has gone so the office can see the send moving.
+  Future<void> uploadMedia(
+    String name,
+    List<int> bytes, {
+    void Function(double fraction)? onProgress,
+  }) async {
     _requireLocal();
-    final HttpClient c = HttpClient()..connectionTimeout = _timeout;
+    final HttpClient c = HttpClient()
+      ..connectionTimeout = _timeout
+      ..idleTimeout = uploadTimeout;
     try {
       final HttpClientRequest r = await c.postUrl(
           Uri.parse('${screen.baseUrl}/api/v1/upload')
@@ -346,8 +366,18 @@ class TvClient {
       r.headers.contentType = ContentType.binary;
       r.headers.contentLength = bytes.length;
       _auth(r);
-      r.add(bytes);
-      await _read(r, 'الملف');
+      int sent = 0;
+      while (sent < bytes.length) {
+        final int end =
+            sent + uploadSlice < bytes.length ? sent + uploadSlice : bytes.length;
+        r.add(bytes.sublist(sent, end));
+        await r.flush();
+        sent = end;
+        if (onProgress != null && bytes.isNotEmpty) {
+          onProgress(sent / bytes.length);
+        }
+      }
+      await _read(r, 'الملف', timeout: uploadTimeout);
     } finally {
       c.close(force: true);
     }
@@ -619,9 +649,11 @@ class TvClient {
 
   Future<Map<String, dynamic>> _read(
     HttpClientRequest r,
-    String path,
-  ) async {
-    final HttpClientResponse res = await r.close().timeout(_timeout);
+    String path, {
+    Duration? timeout,
+  }) async {
+    final HttpClientResponse res =
+        await r.close().timeout(timeout ?? _timeout);
     final String text = await res.transform(utf8.decoder).join();
     if (res.statusCode >= 400) {
       throw TvError(res.statusCode, text, about: path);

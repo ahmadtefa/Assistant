@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
 import '../presentation/playlist.dart';
@@ -360,10 +362,54 @@ class LayoutCard extends StatelessWidget {
                 ),
                 const Spacer(),
                 Text(
-                  slot.fit == SlotFit.cover ? 'يملا الجزء' : 'يبان كامل',
+                  list.fitFor(index) == SlotFit.cover ? 'يملا الجزء' : 'يبان كامل',
                   style: const TextStyle(fontSize: 11, color: Brand.mute),
                 ),
               ],
+            ),
+          if (images)
+            Row(
+              children: <Widget>[
+                _label('الحجم'),
+                const SizedBox(width: 8),
+                _chip(
+                  label: 'تلقائي',
+                  on: slot.fitAuto,
+                  onTap: () {
+                    slot.fitAuto = true;
+                    onChanged();
+                  },
+                ),
+                const SizedBox(width: 6),
+                _chip(
+                  label: 'يبان كامل',
+                  on: !slot.fitAuto && slot.fit == SlotFit.contain,
+                  onTap: () {
+                    slot.fitAuto = false;
+                    slot.fit = SlotFit.contain;
+                    onChanged();
+                  },
+                ),
+                const SizedBox(width: 6),
+                _chip(
+                  label: 'يملا الجزء',
+                  on: !slot.fitAuto && slot.fit == SlotFit.cover,
+                  onTap: () {
+                    slot.fitAuto = false;
+                    slot.fit = SlotFit.cover;
+                    onChanged();
+                  },
+                ),
+              ],
+            ),
+          if (images && slot.fitAuto)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                'تلقائي: الصورة اللي مقاسها زي الجزء بتملاه، وغيرها بتبان كاملة '
+                'والحواف الفاضية سودة.',
+                style: const TextStyle(fontSize: 11, color: Brand.mute),
+              ),
             ),
           if (slot.files.isEmpty)
             const Padding(
@@ -432,6 +478,44 @@ class LayoutCard extends StatelessWidget {
 
   /// A small picture of the arrangement, so the colour behind the parts and
   /// the shadow are seen before the show goes to the screen.
+  /// One part of the picture of the show: the first file of that part, fitted
+  /// the way the screen fits it, so what is seen here is what is sent.
+  Widget _cell(Playlist list, int index) {
+    final bool hasSlot = list.slots.isNotEmpty && index < list.slots.length;
+    final PlaylistSlot? slot = hasSlot ? list.slots[index] : null;
+    final SlotFit fit = hasSlot ? list.fitFor(index) : SlotFit.contain;
+    String? path;
+    if (slot != null && slot.files.isNotEmpty) {
+      path = slot.files.first;
+    } else if (!list.usesSlots && list.items.isNotEmpty) {
+      final MediaItem first = list.items.first;
+      if (first.kind == MediaKind.image) path = first.path;
+    }
+    final bool picture = path != null && File(path).existsSync();
+    return Container(
+      clipBehavior: picture ? Clip.antiAlias : Clip.none,
+      decoration: BoxDecoration(
+        color: picture ? Colors.black : Brand.soft,
+        borderRadius: BorderRadius.circular(4),
+        boxShadow: list.slotShadow
+            ? const <BoxShadow>[
+                BoxShadow(
+                  color: Color(0x55000000),
+                  blurRadius: 8,
+                  spreadRadius: 1,
+                ),
+              ]
+            : null,
+      ),
+      child: picture
+          ? Image.file(
+              File(path),
+              fit: fit == SlotFit.cover ? BoxFit.cover : BoxFit.contain,
+            )
+          : null,
+    );
+  }
+
   Widget _preview(Playlist list) {
     final int count = list.slots.isEmpty ? 1 : list.slots.length;
     final int columns = list.layout == PlaylistLayout.pair
@@ -460,23 +544,7 @@ class LayoutCard extends StatelessWidget {
                   children: <Widget>[
                     for (int c = 0; c < columns; c++) ...<Widget>[
                       if (c > 0) SizedBox(width: (list.gap / 4).clamp(1, 8)),
-                      Expanded(
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color: Brand.soft,
-                            borderRadius: BorderRadius.circular(4),
-                            boxShadow: list.slotShadow
-                                ? const <BoxShadow>[
-                                    BoxShadow(
-                                      color: Color(0x55000000),
-                                      blurRadius: 8,
-                                      spreadRadius: 1,
-                                    ),
-                                  ]
-                                : null,
-                          ),
-                        ),
-                      ),
+                      Expanded(child: _cell(list, r * columns + c)),
                     ],
                   ],
                 ),

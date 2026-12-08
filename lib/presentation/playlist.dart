@@ -11,7 +11,15 @@ import '../app/settings.dart';
 enum MediaKind { image, video }
 
 const List<String> imageExtensions = <String>['jpg', 'jpeg', 'png', 'webp', 'bmp'];
-const List<String> videoExtensions = <String>['mp4', 'mov', 'mkv', 'webm'];
+// The containers the screen takes, as its protocol lists them.
+const List<String> videoExtensions = <String>[
+  'mp4',
+  'mov',
+  'm4v',
+  'mkv',
+  'webm',
+  'avi',
+];
 
 /// How many seconds a picture stays unless the person says otherwise.
 const int defaultImageSeconds = 8;
@@ -31,6 +39,7 @@ class MediaItem {
     required this.path,
     required this.kind,
     this.seconds = defaultImageSeconds,
+    this.aspect = 0,
   });
 
   final String name;
@@ -41,11 +50,17 @@ class MediaItem {
   /// is only kept for pictures.
   int seconds;
 
+  /// The picture's own width over its height, read from the file when it is
+  /// added. 0 means it was not read: the picture is then shown whole, because
+  /// guessing would cut it.
+  double aspect;
+
   Map<String, dynamic> toJson() => <String, dynamic>{
         'name': name,
         'path': path,
         'kind': kind.name,
         'seconds': seconds,
+        'aspect': aspect,
       };
 
   static MediaItem? fromJson(Object? raw) {
@@ -61,6 +76,7 @@ class MediaItem {
       path: path,
       kind: kind,
       seconds: (raw['seconds'] as num?)?.toInt() ?? defaultImageSeconds,
+      aspect: (raw['aspect'] as num?)?.toDouble() ?? 0,
     );
   }
 }
@@ -128,6 +144,7 @@ class PlaylistSlot {
     required this.id,
     this.kind = SlotKind.images,
     this.fit = SlotFit.cover,
+    this.fitAuto = true,
     this.play = SlotPlay.next,
     this.intervalMs = 5000,
     List<String>? files,
@@ -135,7 +152,15 @@ class PlaylistSlot {
 
   String id;
   SlotKind kind;
+
+  /// The fit chosen by hand. Only used when [fitAuto] is false.
   SlotFit fit;
+
+  /// True while the fit follows the pictures: a picture with the part's own
+  /// shape fills it, anything else is shown whole on black. False once a person
+  /// picks one of the two.
+  bool fitAuto;
+
   SlotPlay play;
   int intervalMs;
 
@@ -164,10 +189,10 @@ class PlaylistSlot {
     return '$seconds ثانية';
   }
 
-  Map<String, dynamic> toWire() => <String, dynamic>{
+  Map<String, dynamic> toWire({SlotFit? fit}) => <String, dynamic>{
         'id': id,
         'kind': slotKindWire(kind),
-        'fit': slotFitWire(fit),
+        'fit': slotFitWire(fit ?? this.fit),
         'play': slotPlayWire(play),
         if (kind == SlotKind.images) 'intervalMs': intervalMs,
         'files': <String>[for (final String f in files) baseName(f)],
@@ -177,6 +202,7 @@ class PlaylistSlot {
         'id': id,
         'kind': kind.name,
         'fit': fit.name,
+        'fitAuto': fitAuto,
         'play': play.name,
         'intervalMs': intervalMs,
         'files': files,
@@ -199,6 +225,7 @@ class PlaylistSlot {
           orElse: () => SlotKind.images),
       fit: SlotFit.values.firstWhere((SlotFit x) => x.name == raw['fit'],
           orElse: () => SlotFit.cover),
+      fitAuto: raw['fitAuto'] == null || raw['fitAuto'] == true,
       play: SlotPlay.values.firstWhere((SlotPlay x) => x.name == raw['play'],
           orElse: () => SlotPlay.next),
       intervalMs: (raw['intervalMs'] as num?)?.toInt() ?? 5000,
@@ -273,6 +300,93 @@ class Playlist {
   bool singleImage;
 
   bool get usesSlots => slots.isNotEmpty;
+
+  /// The item behind one path, or null when the show no longer holds it.
+  MediaItem? itemAt(String path) {
+    for (final MediaItem i in items) {
+      if (i.path == path) return i;
+    }
+    return null;
+  }
+
+  /// How many parts sit side by side in this arrangement.
+  int get _columns {
+    final int count = slots.isEmpty ? 1 : slots.length;
+    switch (layout) {
+      case PlaylistLayout.pair:
+        return 2;
+      case PlaylistLayout.wall:
+        return 1;
+      case PlaylistLayout.single:
+        return 1;
+      case PlaylistLayout.grid:
+      case PlaylistLayout.auto:
+        return count <= 1 ? 1 : 2;
+    }
+  }
+
+  /// The shape of one part of the screen: the reception screen is 1920 by 1080,
+  /// cut the way the arrangement cuts it. Two parts side by side are each half
+  /// as wide as the screen, so they are taller than they are wide.
+  double slotAspectAt(int index) {
+    final int count = slots.isEmpty ? 1 : slots.length;
+    final int columns = _columns;
+    final int rows = (count / columns).ceil();
+    return (16 * rows) / (9 * columns);
+  }
+
+  /// How one part is fitted on the screen.
+  ///
+  /// A picture with the part's own shape fills it and loses nothing. A picture
+  /// of another shape is shown whole with black around it, so nothing is ever
+  /// stretched or cut, which is what the office asked for. A fit picked by hand
+  /// is kept as it is.
+  SlotFit fitFor(int index) {
+    if (index < 0 || index >= slots.length) return SlotFit.contain;
+    final PlaylistSlot slot = slots[index];
+    if (!slot.fitAuto) return slot.fit;
+    // A video keeps its whole frame: cutting the edges of a moving picture is
+    // worse than a black band.
+    if (slot.kind == SlotKind.video) return SlotFit.contain;
+    final double part = slotAspectAt(index);
+    if (part <= 0) return SlotFit.contain;
+    for (final String path in slot.files) {
+      final double own = itemAt(path)?.aspect ?? 0;
+      if (own <= 0) return SlotFit.contain;
+      if ((own - part).abs() / part > 0.04) return SlotFit.contain;
+    }
+    return SlotFit.cover;
+  }
+
+  /// Takes a file out of the show and out of every part that held it, so a
+  /// picture that was removed is not sent to the screen again.
+  void removeItem(MediaItem item) {
+    items.remove(item);
+    for (final PlaylistSlot slot in slots) {
+      slot.files.remove(item.path);
+    }
+  }
+
+  /// Puts a file into the part that takes its kind, making one when the show
+  /// has parts and none of them takes it. Returns the part it went into, or
+  /// null when there was no room for another one.
+  PlaylistSlot? attachToSlot(MediaItem item) {
+    if (!usesSlots) return null;
+    final SlotKind want =
+        item.kind == MediaKind.video ? SlotKind.video : SlotKind.images;
+    for (final PlaylistSlot slot in slots) {
+      if (slot.kind == want) {
+        if (!slot.files.contains(item.path)) slot.files.add(item.path);
+        return slot;
+      }
+    }
+    if (slots.length >= 6) return null;
+    final PlaylistSlot made =
+        PlaylistSlot(id: 'slot-${slots.length + 1}', kind: want);
+    made.files.add(item.path);
+    slots.add(made);
+    return made;
+  }
 
   /// The arrangement the screen is asked for, in the protocol's own words.
   String get arrangement {
@@ -407,7 +521,8 @@ class Playlist {
               'background': Ticker.rgbHex(background),
               'shadow': slotShadow,
               'slots': <Map<String, dynamic>>[
-                for (final PlaylistSlot slot in slots) slot.toWire(),
+                for (int i = 0; i < slots.length; i++)
+                  slots[i].toWire(fit: fitFor(i)),
               ],
             }
           : <String, dynamic>{

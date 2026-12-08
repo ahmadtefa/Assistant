@@ -75,6 +75,10 @@ class FakeScreen {
   final List<String> uploaded = <String>[];
   Map<String, dynamic>? playlist;
 
+  /// True when the screen answers an apply with success but keeps the show it
+  /// already had, the way a screen that cannot write its stick behaves.
+  bool ignoreApply = false;
+
   /// Who the last call on this screen was from, and what happened to it.
   String? lastCallFrom;
 
@@ -283,7 +287,7 @@ class FakeScreen {
         }));
       } else {
         applied = revision;
-        playlist = j;
+        if (!ignoreApply) playlist = j;
         r.response.write(jsonEncode(<String, dynamic>{
           'playlistId': j['playlistId'],
           'applied': (j['images'] as List?)?.length ?? 0,

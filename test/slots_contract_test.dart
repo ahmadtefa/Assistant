@@ -46,7 +46,8 @@ void main() {
     expect(slots[0]['id'], 'slot-1');
     expect(slots[0]['kind'], 'images');
     expect(slots[0]['play'], 'next');
-    expect(slots[0]['fit'], 'cover');
+    // The fit follows the pictures: a shape that was never read is shown whole.
+    expect(slots[0]['fit'], 'contain');
     expect(slots[0]['intervalMs'], 5000);
     // Names only: the screen knows the files by the name it was given.
     expect(slots[0]['files'], <String>['a.jpg', 'b.jpg']);

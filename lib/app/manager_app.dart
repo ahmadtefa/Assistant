@@ -11,6 +11,7 @@ import '../core/startup_log.dart';
 import '../core/models.dart';
 import '../tv/tv_client.dart';
 import '../tv/tv_controller.dart';
+import '../presentation/image_size.dart';
 import '../presentation/live_capture.dart';
 import '../presentation/playlist.dart';
 import '../tv/kiosk_exit.dart';
@@ -1146,7 +1147,23 @@ class _ManagerAppState extends State<ManagerApp>
             state: tv.callState,
             problem: tv.problem,
             onPair: () => _pairScreen(tv.screen ?? screens.first),
-            onRing: () => tv.ring(from: _settings?.name ?? 'المدير'),
+            // The bell goes through the office server, exactly like the bell in
+            // the messages tab: the server keeps the call, shows it on the
+            // secretary's screen with the manager's name, and rings the
+            // reception screen itself. Ringing the screen straight from here
+            // lit the screen and told the secretary nothing.
+            onRing: () {
+              if (client.online) {
+                client.placeCall();
+                _toast('تم الاستدعاء، اسمك ظهر على شاشة السكرتاريا وشاشة الريسبشن');
+                return;
+              }
+              // The secretary program is not on the network, so the screen is
+              // rung on its own: somebody at reception hears it, nobody can
+              // answer it, and the button says so.
+              unawaited(tv.ring(from: _settings?.name ?? 'المدير'));
+              _toast('السكرتاريا مش متصلة. الشاشة رنت بس، ومحدش هيرد.');
+            },
             onAnswer: () => tv.answer(),
           )
         else
@@ -1177,6 +1194,17 @@ class _ManagerAppState extends State<ManagerApp>
               ],
             ),
           ),
+        const SizedBox(height: 6),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: Text(
+            client.online
+                ? 'زرار الجرس بيبعت الاستدعاء للسكرتاريا، وهي اللي بترن الشاشة. '
+                    'الرد بيوصل من شاشة السكرتاريا.'
+                : 'السكرتاريا مش متصلة. الجرس هيرن الشاشة بس ومحدش هيرد.',
+            style: const TextStyle(fontSize: 12, color: Brand.textSecondary),
+          ),
+        ),
         const SizedBox(height: 12),
         _screenAddressCard(tv),
         const SizedBox(height: 14),
@@ -2463,7 +2491,9 @@ class _ManagerAppState extends State<ManagerApp>
               ),
               IconButton(
                 onPressed: () {
-                  setState(() => list.items.remove(item));
+                  // Out of the show and out of every part that held it, or the
+                  // screen keeps showing the picture that was removed.
+                  setState(() => list.removeItem(item));
                   store.save();
                 },
                 icon: const Icon(Icons.delete_outline, size: 18),
@@ -2566,21 +2596,28 @@ class _ManagerAppState extends State<ManagerApp>
     );
     if (picked.isEmpty) return;
     final Playlist list = store.presentation.playlist;
+    final List<MediaItem> ready = <MediaItem>[];
+    for (final PlatformFile f in picked) {
+      final String? path = f.path;
+      if (path == null) continue;
+      final SlotKind? kind = slotKindOfFile(path);
+      if (kind != slot.kind) continue;
+      final MediaKind media =
+          kind == SlotKind.video ? MediaKind.video : MediaKind.image;
+      ready.add(MediaItem(
+        name: f.name,
+        path: path,
+        kind: media,
+        aspect: media == MediaKind.image ? await _aspectOf(path) : 0,
+      ));
+    }
     int added = 0;
     setState(() {
-      for (final PlatformFile f in picked) {
-        final String? path = f.path;
-        if (path == null) continue;
-        final SlotKind? kind = slotKindOfFile(path);
-        if (kind != slot.kind) continue;
-        if (!list.items.any((MediaItem i) => i.path == path)) {
-          list.items.add(MediaItem(
-            name: f.name,
-            path: path,
-            kind: kind == SlotKind.video ? MediaKind.video : MediaKind.image,
-          ));
+      for (final MediaItem item in ready) {
+        if (!list.items.any((MediaItem i) => i.path == item.path)) {
+          list.items.add(item);
         }
-        if (!slot.files.contains(path)) slot.files.add(path);
+        if (!slot.files.contains(item.path)) slot.files.add(item.path);
         added++;
       }
     });
@@ -2601,13 +2638,26 @@ class _ManagerAppState extends State<ManagerApp>
     );
     if (picked.isEmpty) return;
     final Playlist list = store.presentation.playlist;
+    final List<MediaItem> ready = <MediaItem>[];
+    for (final PlatformFile f in picked) {
+      final String? path = f.path;
+      if (path == null) continue;
+      final MediaKind? kind = kindOf(f.name);
+      if (kind == null) continue;
+      ready.add(MediaItem(
+        name: f.name,
+        path: path,
+        kind: kind,
+        aspect: kind == MediaKind.image ? await _aspectOf(path) : 0,
+      ));
+    }
+    int unfiled = 0;
     setState(() {
-      for (final PlatformFile f in picked) {
-        final String? path = f.path;
-        if (path == null) continue;
-        final MediaKind? kind = kindOf(f.name);
-        if (kind == null) continue;
-        list.items.add(MediaItem(name: f.name, path: path, kind: kind));
+      for (final MediaItem item in ready) {
+        list.items.add(item);
+        // A show made of parts keeps its own files in each part, so a new file
+        // has to go into one of them or the screen never hears about it.
+        if (list.usesSlots && list.attachToSlot(item) == null) unfiled++;
       }
     });
     await store.save();
@@ -2615,6 +2665,17 @@ class _ManagerAppState extends State<ManagerApp>
     if (skipped > 0) {
       _toast('اتضاف ${picked.length - skipped}، و$skipped ملف مش صورة ولا فيديو فاتخلى عنه.');
     }
+    if (unfiled > 0) {
+      _toast('$unfiled ملف اتضاف للعرض بس مش داخل أي جزء، والأجزاء ستة بالكتير. '
+          'شيل جزء أو ضيف الملف من جوه الجزء نفسه.');
+    }
+  }
+
+  /// A picture's own width over its height, or 0 when it could not be read.
+  Future<double> _aspectOf(String path) async {
+    final PictureSize? size = await imageSizeOfFile(path);
+    if (size == null || size.height <= 0) return 0;
+    return size.width / size.height;
   }
 
   Future<void> _addWindow(PresentationStore store) async {

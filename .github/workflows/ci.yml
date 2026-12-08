@@ -49,14 +49,29 @@ jobs:
           else
             echo "::warning::No signing key in repository secrets: the APKs will carry the debug key."
           fi
-      - name: Secretary APK
-        run: flutter build apk --release --flavor secretary -t lib/main_secretary.dart
-      - name: Manager APK
-        run: flutter build apk --release --flavor manager -t lib/main_manager.dart
-      - name: Manager APK per processor type (the phone download)
-        run: >
-          flutter build apk --release --flavor manager -t lib/main_manager.dart
-          --split-per-abi
+      - name: Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+      # Maven Central answers 429 when the shared runner asks for the Kotlin
+      # plugins too often, which is not a fault in the app. The cache above
+      # means most runs ask for nothing, and a busy server is waited out
+      # instead of failing the build.
+      - name: The three APKs, waiting out a busy artifact server
+        shell: bash
+        run: |
+          set -o pipefail
+          build() {
+            for attempt in 1 2 3; do
+              echo "== attempt $attempt: $*"
+              if "$@"; then return 0; fi
+              echo "== attempt $attempt failed, waiting 30s before another try"
+              sleep 30
+            done
+            echo "== the artifact server stayed busy through three tries"
+            return 1
+          }
+          build flutter build apk --release --flavor secretary -t lib/main_secretary.dart
+          build flutter build apk --release --flavor manager -t lib/main_manager.dart
+          build flutter build apk --release --flavor manager -t lib/main_manager.dart --split-per-abi
       - name: Signing certificate of both APKs
         run: |
           python3 tooling/apk_cert.py \

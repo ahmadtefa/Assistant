@@ -217,6 +217,7 @@ class Playlist {
     this.layout = PlaylistLayout.auto,
     List<PlaylistSlot>? slots,
     this.gap = 12,
+    this.singleImage = false,
   })  : items = items ?? <MediaItem>[],
         slots = slots ?? <PlaylistSlot>[];
 
@@ -229,6 +230,10 @@ class Playlist {
 
   /// The space between parts, in logical pixels, 0..64.
   int gap;
+
+  /// One picture on the whole screen, chosen on purpose. While this is on the
+  /// program hides every part and layout choice, because none of them apply.
+  bool singleImage;
 
   bool get usesSlots => slots.isNotEmpty;
 
@@ -410,6 +415,7 @@ class Playlist {
         'items': items.map((MediaItem i) => i.toJson()).toList(),
         'gap': gap,
         'slots': slots.map((PlaylistSlot s) => s.toJson()).toList(),
+        'singleImage': singleImage,
       };
 
   static Playlist fromJson(Object? raw) {
@@ -440,6 +446,7 @@ class Playlist {
       layout: l,
       slots: slots,
       gap: (raw['gap'] as num?)?.toInt() ?? 12,
+      singleImage: raw['singleImage'] == true,
     );
   }
 }

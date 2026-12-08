@@ -76,6 +76,22 @@ class _TickerCardState extends State<TickerCard> {
     super.dispose();
   }
 
+  /// The time the words take to pass, from the length of the text and the
+  /// speed, so the number on the slider means something on the screen.
+  ///
+  /// A letter is counted as 12 logical pixels, which is what the band's own
+  /// font averages; the screen's real width is not known here, so this is the
+  /// time of the words themselves and not of a whole pass.
+  String _runLine(Ticker t) {
+    final int chars = t.text.trim().runes.length;
+    if (chars == 0) return 'اكتب النص الأول، وبعدها نحسب لك المدة.';
+    final double seconds = (chars * 12) / t.speed;
+    final String shown = seconds >= 10
+        ? seconds.round().toString()
+        : seconds.toStringAsFixed(1);
+    return 'النص $chars حرف، وبالسرعة دي بياخد ~$shown ثانية.';
+  }
+
   void _saveNow() {
     _saveSoon?.cancel();
     widget.onChanged();
@@ -202,6 +218,10 @@ class _TickerCardState extends State<TickerCard> {
             divisions: 39,
             label: '${t.speed}',
             onChanged: (double v) => _change(() => t.speed = v.round()),
+          ),
+          Text(
+            _runLine(t),
+            style: const TextStyle(fontSize: 11, color: Brand.textSecondary),
           ),
           const SizedBox(height: 2),
           _folded(

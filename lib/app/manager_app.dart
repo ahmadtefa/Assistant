@@ -2378,6 +2378,7 @@ class _ManagerAppState extends State<ManagerApp>
     final List<MediaItem> videos =
         list.items.where((MediaItem i) => i.kind == MediaKind.video).toList();
     setState(() {
+      list.singleImage = false;
       list.slots.clear();
       int n = 1;
       if (images.isNotEmpty) {
@@ -2411,6 +2412,7 @@ class _ManagerAppState extends State<ManagerApp>
     }
     setState(() {
       list.layout = PlaylistLayout.single;
+      list.singleImage = true;
       list.slots
         ..clear()
         ..add(PlaylistSlot(

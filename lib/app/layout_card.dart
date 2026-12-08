@@ -65,7 +65,25 @@ class LayoutCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 4),
-          if (!list.usesSlots) ...<Widget>[
+          if (list.singleImage) ...<Widget>[
+            const Text(
+              'وضع صورة واحدة: صورة واحدة ملء الشاشة، ومفيش أجزاء تانية.',
+              style: TextStyle(fontSize: 12, color: Brand.textSecondary),
+            ),
+            const SizedBox(height: 8),
+            if (list.slots.isNotEmpty)
+              _slotCard(context, list, list.slots.first, 0),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(
+                onPressed: () {
+                  list.singleImage = false;
+                  onChanged();
+                },
+                child: const Text('رجّع للتقسيمة'),
+              ),
+            ),
+          ] else if (!list.usesSlots) ...<Widget>[
             const Text(
               'الشاشة بتقسّم الملفات لوحدها حسب عددها. لو عايز كل جزء بنوعه '
               'وسرعته، اضغط «قسّم على أجزاء».',

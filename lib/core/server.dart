@@ -650,6 +650,7 @@ class AssistantServer {
           withWhom: (d['withWhom'] as String?) ?? '',
           at: (d['at'] as String?) ?? '',
           minutes: (d['minutes'] as num?)?.toInt() ?? 30,
+          notes: (d['notes'] as String?) ?? '',
           managerId: d['managerId'] as String?,
           managerName: d['managerName'] as String?,
         );

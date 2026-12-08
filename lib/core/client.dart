@@ -650,6 +650,7 @@ class ManagerClient extends ChangeNotifier {
     String withWhom = '',
     required String at,
     int minutes = 30,
+    String notes = '',
     String? managerId,
     String? managerName,
   }) {
@@ -661,6 +662,7 @@ class ManagerClient extends ChangeNotifier {
         'withWhom': withWhom,
         'at': at,
         'minutes': minutes,
+        'notes': notes,
         if (managerId != null) 'managerId': managerId,
         if (managerName != null) 'managerName': managerName,
       },

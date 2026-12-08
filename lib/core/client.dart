@@ -313,6 +313,11 @@ class ManagerClient extends ChangeNotifier {
         _startHeartbeat();
         _setPhase('online');
         _flushOutbox();
+        // A new connection confirms everything again: a mark sent on the old
+        // one may never have reached the office, and the guard that stops the
+        // same mark going out twice must not keep it unsaid for good.
+        _saidRead.clear();
+        _saidDelivered.clear();
         _confirmWhatThisDeviceHas();
         return;
       case 'pong':
@@ -713,6 +718,13 @@ class ManagerClient extends ChangeNotifier {
   void setOpenConversation(String? conversationId) {
     openConversationId = conversationId;
     _confirmWhatThisDeviceHas();
+    // The conversation-level mark goes out with the per-message one, exactly
+    // like the conversation screen does. It is what clears a message whose
+    // per-message mark never landed, and it does not depend on this program
+    // and the office agreeing on the id of every message.
+    if (conversationId != null && conversationId.isNotEmpty) {
+      markRead(conversationId);
+    }
   }
 
   /// Confirms to the secretary program what this device really has: delivery
@@ -887,11 +899,21 @@ class ManagerClient extends ChangeNotifier {
     return s.unreadIn(deviceId, announcementsId);
   }
 
-  /// Everything waiting for this device, for the badge on the tab.
+  /// Everything waiting in this device's own conversations, for the badge on
+  /// the messages tab.
+  ///
+  /// An announcement is not counted here: it has its own icon and its own
+  /// badge, and counting it twice is what put the same number over both.
   int get myUnread {
     final ServerState? s = state;
     if (s == null) return 0;
-    return s.unreadFor(deviceId);
+    return s.messages
+        .where((ChatMessage m) =>
+            m.conversationId != announcementsId &&
+            conversationHas(m.conversationId, deviceId) &&
+            m.fromId != deviceId &&
+            !m.readBy.contains(deviceId))
+        .length;
   }
 
   List<WorkTask> get myTasks {

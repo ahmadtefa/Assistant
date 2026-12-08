@@ -625,12 +625,12 @@ class ServerState {
 
   factory ServerState.fresh() => ServerState(
         serverId: newId('srv'),
-        secretaryName: 'سكرتاريا كيان',
+        secretaryName: 'سكرتارية المروه',
       );
 
   factory ServerState.fromJson(Map<String, dynamic> j) => ServerState(
         serverId: (j['serverId'] as String?) ?? newId('srv'),
-        secretaryName: (j['secretaryName'] as String?) ?? 'سكرتاريا كيان',
+        secretaryName: (j['secretaryName'] as String?) ?? 'سكرتارية المروه',
         pairingCode: (j['pairingCode'] as String?)?.trim().isEmpty ?? true
             ? null
             : j['pairingCode'] as String?,

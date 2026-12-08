@@ -99,7 +99,7 @@ class _SecretaryAppState extends State<SecretaryApp>
     try {
       await AlertService.init();
       unawaited(AlertService.warmUp());
-      await AlertService.setWindowTitle('سكرتاريا كيان');
+      await AlertService.setWindowTitle('سكرتارية المروه');
       final Directory base = await AppSettings.dataDir();
       final Directory data =
           Directory('${base.path}${Platform.pathSeparator}secretary');
@@ -265,7 +265,7 @@ class _SecretaryAppState extends State<SecretaryApp>
   Future<void> _askFirstName(AppSettings settings) async {
     if (!mounted) return;
     final TextEditingController c =
-        TextEditingController(text: 'سكرتاريا كيان');
+        TextEditingController(text: 'سكرتارية المروه');
     c.selection = TextSelection(baseOffset: 0, extentOffset: c.text.length);
     await showDialog<void>(
       context: context,
@@ -289,10 +289,10 @@ class _SecretaryAppState extends State<SecretaryApp>
             onPressed: () {
               final String name = c.text.trim();
               _server!.setSecretaryName(
-                name.isEmpty ? 'سكرتاريا كيان' : name,
+                name.isEmpty ? 'سكرتارية المروه' : name,
               );
               settings
-                ..name = name.isEmpty ? 'سكرتاريا كيان' : name
+                ..name = name.isEmpty ? 'سكرتارية المروه' : name
                 ..named = true;
               settings.save();
               Navigator.of(ctx).pop();
@@ -418,7 +418,7 @@ class _SecretaryAppState extends State<SecretaryApp>
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('سكرتاريا كيان'),
+        title: const Text('سكرتارية المروه'),
         actions: <Widget>[
           if (server.connectedDevices > 0)
             HeaderPill(

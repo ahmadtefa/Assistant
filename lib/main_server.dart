@@ -18,7 +18,7 @@ void main() {
   runApp(const KayanServerProgram());
 }
 
-/// خادم كيان: البرنامج اللي بيفضل شغال في الخلفية.
+/// خادم المروه: البرنامج اللي بيفضل شغال في الخلفية.
 ///
 /// هو اللي بيبدأ سيرفر المكتب، وهو اللي ماسك الاقتران مع شاشة الريسبشن
 /// والنداء. برنامج السكرتارية وبرنامج المدير عملاء عنده، فلو أي واحد فيهم
@@ -29,7 +29,7 @@ class KayanServerProgram extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'خادم كيان',
+      title: 'خادم المروه',
       debugShowCheckedModeBanner: false,
       theme: buildAssistantTheme(),
       locale: const Locale('ar'),
@@ -77,7 +77,7 @@ class _ServerAppState extends State<ServerApp> with WindowListener {
       const WindowOptions options = WindowOptions(
         size: Size(440, 380),
         center: true,
-        title: 'خادم كيان',
+        title: 'خادم المروه',
         titleBarStyle: TitleBarStyle.normal,
       );
       await windowManager.waitUntilReadyToShow(options, () async {
@@ -104,7 +104,7 @@ class _ServerAppState extends State<ServerApp> with WindowListener {
       await server.start();
 
       final TvController tv =
-          widget.screen ?? TvController(clientName: 'خادم كيان', role: 'secretary');
+          widget.screen ?? TvController(clientName: 'خادم المروه', role: 'secretary');
       // الاقتران اللي كان متسجل في برنامج السكرتارية بيتنقل هنا أول مرة،
       // فمفيش داعي إن أحمد يعيد الاقتران بعد التحديث.
       final String? savedId = settings.tvScreenId;
@@ -168,7 +168,7 @@ class _ServerAppState extends State<ServerApp> with WindowListener {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
               const Text(
-                'خادم كيان',
+                'خادم المروه',
                 style: TextStyle(
                   fontSize: 24,
                   fontWeight: FontWeight.w700,

@@ -4,7 +4,7 @@
 ; desktop and in the start menu. Uninstall is the one Windows offers, and it
 ; leaves nothing behind.
 
-#define AppTitle "مدير كيان"
+#define AppTitle "مدير المروه"
 #define AppExe "Kayan-Manager.exe"
 #define AppDir "Kayan Manager"
 #ifndef AppVersion
@@ -16,7 +16,7 @@ AppId={{B0C4E5A1-2F3D-4E5F-9A7B-1C2D3E4F5A61}
 AppName={#AppTitle}
 AppVersion={#AppVersion}
 AppVerName={#AppTitle} {#AppVersion}
-AppPublisher=كيان
+AppPublisher=المروه
 DefaultDirName={autopf}\{#AppDir}
 DefaultGroupName={#AppTitle}
 DisableProgramGroupPage=yes

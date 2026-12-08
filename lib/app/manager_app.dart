@@ -233,15 +233,8 @@ class _ManagerAppState extends State<ManagerApp>
     final CallRequest? call = _client?.myOpenCall;
     if (call != null && call.ack != CallAck.none && _shownAck != call.id) {
       _shownAck = call.id;
-      // The screen keeps the call lit until it is told what happened, so the
-      // secretary's answer goes to the screen as well.
-      if (_tv?.isPaired ?? false) {
-        if (call.ack == CallAck.coming) {
-          unawaited(_tv!.answer(by: 'secretary'));
-        } else {
-          unawaited(_tv!.cancelCall());
-        }
-      }
+      // The office server tells the screen what the secretary answered, so the
+      // program only shows the answer to the manager.
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         _toast(call.ack == CallAck.coming ? 'الرد: في الطريق' : 'الرد: مشغول');
@@ -552,17 +545,11 @@ class _ManagerAppState extends State<ManagerApp>
           waitingText: client.online ? null : 'في انتظار الاتصال بالسكرتاريا',
           caption: client.online ? 'ضغطة واحدة' : 'أول ما الاتصال يرجع',
           onTap: () {
+            // One press for the whole office. The office server rings the
+            // reception screen itself, so the call arrives even when the
+            // screen was away for a moment, and it is not rung twice.
             client.placeCall();
-            // The bell is one press for the whole office: the secretary's
-            // program and the reception screen are told together, and the
-            // screen keeps ringing until somebody answers.
-            final bool screenPaired = _tv?.isPaired ?? false;
-            if (screenPaired) {
-              unawaited(_tv!.ring(from: _settings?.name ?? 'المدير'));
-            }
-            _toast(screenPaired
-                ? 'تم الاستدعاء، اسمك ظهر على شاشة السكرتاريا وشاشة الريسبشن'
-                : 'تم الاستدعاء، اسمك ظهر على شاشة السكرتاريا');
+            _toast('تم الاستدعاء، اسمك ظهر على شاشة السكرتاريا وشاشة الريسبشن');
           },
         ),
         const SizedBox(height: 12),

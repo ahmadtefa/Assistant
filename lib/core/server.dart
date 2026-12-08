@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -6,6 +7,7 @@ import 'discovery.dart';
 import 'models.dart';
 import 'protocol.dart';
 import 'store.dart';
+import '../tv/tv_controller.dart';
 
 /// The hub of the office: the secretary program runs this.
 ///
@@ -37,6 +39,129 @@ class AssistantServer {
   bool get running => _http != null;
   int get connectedDevices => _socketDevice.length;
 
+  // ------------------------------------------------------------- the screen
+
+  /// The reception screen this office rings.
+  ///
+  /// The server owns it, not the programs: a bell rings the screen even when
+  /// nobody's program is open, and a call placed while the screen was away
+  /// goes out the moment it comes back.
+  TvController? _screen;
+  bool _screenWasUp = false;
+
+  TvController? get screen => _screen;
+
+  /// Takes the screen over, and rings whatever is still waiting the moment the
+  /// line comes back.
+  void attachScreen(TvController? tv) {
+    _screen?.removeListener(_onScreenChanged);
+    _screen = tv;
+    _screenWasUp = tv?.connected ?? false;
+    tv?.addListener(_onScreenChanged);
+    _onScreenChanged();
+  }
+
+  /// What the programs show about the screen: paired, reachable, and the call
+  /// that is ringing on it right now.
+  Map<String, dynamic> screenJson() {
+    final TvController? tv = _screen;
+    if (tv == null) {
+      return <String, dynamic>{'paired': false, 'reachable': false};
+    }
+    return <String, dynamic>{
+      'paired': tv.isPaired,
+      'reachable': tv.connected,
+      'name': tv.screen?.name ?? '',
+      'problem': tv.problem,
+      'callState': tv.callState.name,
+      'callId': tv.call?.id,
+      'from': tv.call?.from,
+    };
+  }
+
+  void _onScreenChanged() {
+    final TvController? tv = _screen;
+    if (tv == null) return;
+    final bool up = tv.connected;
+    if (up && !_screenWasUp) {
+      // The screen is back: whatever nobody answered yet is shown now.
+      unawaited(_flushScreenQueue());
+    }
+    _screenWasUp = up;
+    _broadcast('screen.changed', <String, dynamic>{'screen': screenJson()});
+    onEvent?.call('screen.changed', <String, dynamic>{'screen': screenJson()});
+  }
+
+  /// Rings the screen for a call that is still waiting, so a call placed while
+  /// the screen was off is not lost.
+  Future<void> _flushScreenQueue() async {
+    final TvController? tv = _screen;
+    if (tv == null || !tv.isPaired) return;
+    CallRequest? waiting;
+    for (final CallRequest c in state.calls.reversed) {
+      if (c.isOpen) {
+        waiting = c;
+        break;
+      }
+    }
+    if (waiting == null) return;
+    await tv.ring(from: waiting.managerName);
+  }
+
+  /// A call that did not land is tried again every few seconds until the
+  /// screen takes it, so a screen that is off at the wrong moment still shows
+  /// the call when it comes back. It stops as soon as the screen has it.
+  Timer? _screenRetry;
+
+  Future<void> _ringScreen(CallRequest call) async {
+    final TvController? tv = _screen;
+    if (tv == null || !tv.isPaired) return;
+    // The call stays in the state either way, so a screen that is away gets it
+    // when it comes back instead of losing it.
+    await tv.ring(from: call.managerName);
+    if (tv.callState == TvCallState.ringing) {
+      _screenRetry?.cancel();
+      _screenRetry = null;
+    } else {
+      _startScreenRetry();
+    }
+  }
+
+  void _startScreenRetry() {
+    if (_screenRetry?.isActive ?? false) return;
+    _screenRetry = Timer.periodic(const Duration(seconds: 5), (Timer _) async {
+      final TvController? tv = _screen;
+      if (tv == null || !tv.isPaired) return;
+      CallRequest? waiting;
+      for (final CallRequest c in state.calls.reversed) {
+        if (c.isOpen) {
+          waiting = c;
+          break;
+        }
+      }
+      if (waiting == null) {
+        _screenRetry?.cancel();
+        _screenRetry = null;
+        return;
+      }
+      await tv.ring(from: waiting.managerName);
+      if (tv.callState == TvCallState.ringing) {
+        _screenRetry?.cancel();
+        _screenRetry = null;
+      }
+    });
+  }
+
+  Future<void> _tellScreenAck(CallRequest call) async {
+    final TvController? tv = _screen;
+    if (tv == null || !tv.isPaired) return;
+    if (call.ack == CallAck.coming) {
+      await tv.answer(by: 'secretary');
+    } else {
+      await tv.cancelCall();
+    }
+  }
+
   /// What one device may see: its own private conversations, the general
   /// announcements, its own tasks and its own bell calls. Never another pair's
   /// private messages, and the visitors and the log only on the secretary's
@@ -54,6 +179,7 @@ class AssistantServer {
           .map((Device d) => d.toJson())
           .toList(),
       'online': _onlineIds(),
+      'screen': screenJson(),
       'messages': state.messages
           .where((ChatMessage m) => conversationHas(m.conversationId, deviceId))
           .map((ChatMessage m) => m.toJson())
@@ -147,6 +273,8 @@ class AssistantServer {
   }
 
   Future<void> stop() async {
+    _screenRetry?.cancel();
+    _screenRetry = null;
     _discovery?.stop();
     for (final WebSocket ws in _sockets.values.toList()) {
       try {
@@ -745,6 +873,7 @@ class AssistantServer {
       store.log('call', manager.name, 'استدعى السكرتاريا تاني');
       await _changedFor(
           managerId, 'call.placed', <String, dynamic>{'call': again.toJson()});
+      await _ringScreen(again);
       return again;
     }
     final CallRequest call = CallRequest(
@@ -757,6 +886,7 @@ class AssistantServer {
     store.log('call', manager.name, 'استدعى السكرتاريا');
     await _changedFor(
         managerId, 'call.placed', <String, dynamic>{'call': call.toJson()});
+    await _ringScreen(call);
     return call;
   }
 
@@ -773,6 +903,7 @@ class AssistantServer {
         'الرد على ${updated.managerName}: ${callAckLabels[ack]}');
     await _changedFor(
         updated.managerId, 'call.acked', <String, dynamic>{'call': updated.toJson()});
+    await _tellScreenAck(updated);
   }
 
   Future<WorkTask?> createTask(

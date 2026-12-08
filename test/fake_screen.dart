@@ -77,6 +77,10 @@ class FakeScreen {
 
   /// Who the last call on this screen was from, and what happened to it.
   String? lastCallFrom;
+
+  /// The screen is away: it takes no call at all, the way a screen that is
+  /// switched off or off the network answers nothing.
+  bool refuseCalls = false;
   String? lastAnsweredBy;
   String? lastAnsweredRole;
   final List<String> cancelled = <String>[];
@@ -297,6 +301,14 @@ class FakeScreen {
         'brightness': brightness,
       }));
     } else if (path == '/api/v1/call') {
+      if (refuseCalls) {
+        r.response.statusCode = 503;
+        r.response.headers.contentType = ContentType.json;
+        r.response.write(
+            jsonEncode(<String, dynamic>{'error': 'الشاشة مش متوصلة'}));
+        await r.response.close();
+        return;
+      }
       _n++;
       final Map<String, dynamic> call = <String, dynamic>{
         'id': 'call-$_n',

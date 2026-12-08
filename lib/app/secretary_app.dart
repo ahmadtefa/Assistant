@@ -10,6 +10,7 @@ import '../tv/tv_client.dart';
 import '../tv/tv_controller.dart';
 import '../tv/tv_screen.dart';
 import '../core/server.dart';
+import '../core/brand_migration.dart';
 import '../core/store.dart';
 import '../core/backup.dart';
 import 'alert_service.dart';
@@ -117,6 +118,12 @@ class _SecretaryAppState extends State<SecretaryApp>
           _error = null;
         });
         return;
+      }
+      // An office that was set up before the name changed keeps the old name
+      // in its own file: the upgrade changes it once, here.
+      if (migrateOfficeName(settings: settings, state: store.state)) {
+        await settings.save();
+        await store.save();
       }
       final AssistantServer server = AssistantServer(
         store,

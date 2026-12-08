@@ -7,6 +7,7 @@ import 'package:window_manager/window_manager.dart';
 
 import 'app/settings.dart';
 import 'app/theme.dart';
+import 'core/brand_migration.dart';
 import 'core/server.dart';
 import 'core/startup_log.dart';
 import 'core/store.dart';
@@ -95,6 +96,10 @@ class _ServerAppState extends State<ServerApp> with WindowListener {
         setState(() => _error = 'ملف البيانات تالف ومحتاج مراجعة. '
             'النسخة السليمة محفوظة في: ${store.corruptCopy}');
         return;
+      }
+      if (migrateOfficeName(settings: settings, state: store.state)) {
+        await settings.save();
+        await store.save();
       }
       final AssistantServer server = AssistantServer(
         store,

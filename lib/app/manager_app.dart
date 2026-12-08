@@ -2546,16 +2546,15 @@ class _ManagerAppState extends State<ManagerApp>
     setState(() {
       list.singleImage = false;
       list.slots.clear();
-      int n = 1;
       if (images.isNotEmpty) {
         list.slots.add(PlaylistSlot(
-          id: 'slot-${n++}',
+          id: list.nextSlotId(),
           files: <String>[for (final MediaItem i in images) i.path],
         ));
       }
       if (videos.isNotEmpty) {
         list.slots.add(PlaylistSlot(
-          id: 'slot-${n++}',
+          id: list.nextSlotId(),
           kind: SlotKind.video,
           files: <String>[for (final MediaItem i in videos) i.path],
         ));
@@ -2730,6 +2729,12 @@ class _ManagerAppState extends State<ManagerApp>
   }
 
   Future<void> _sendShow(PresentationStore store) async {
+    // The fit travels on a part, so a show with no parts is given them here:
+    // without them the screen gets the old template, which has no fit and cuts
+    // a portrait photo to fill the pane.
+    store.presentation.playlist.ensureParts();
+    if (mounted) setState(() {});
+    await store.save();
     final TvController? tv = _tv;
     if (tv == null) return;
     setState(() => _sending = true);

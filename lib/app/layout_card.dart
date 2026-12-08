@@ -213,7 +213,10 @@ class LayoutCard extends StatelessWidget {
                     label: one.label,
                     on: list.layout == one.layout,
                     onTap: () {
-                      list.layout = one.layout;
+                      // A show with no parts gets them from the files it has,
+                      // so the arrangement reaches the screen instead of the
+                      // old fixed template with its empty panes.
+                      list.chooseArrangement(one.layout);
                       onChanged();
                     },
                   ),
@@ -231,9 +234,7 @@ class LayoutCard extends StatelessWidget {
                   onPressed: list.slots.length >= 6
                       ? null
                       : () {
-                          list.slots.add(PlaylistSlot(
-                            id: 'slot-${list.slots.length + 1}',
-                          ));
+                          list.slots.add(PlaylistSlot(id: list.nextSlotId()));
                           onChanged();
                         },
                   icon: const Icon(Icons.add, size: 18),
@@ -517,15 +518,10 @@ class LayoutCard extends StatelessWidget {
   }
 
   Widget _preview(Playlist list) {
-    final int count = list.slots.isEmpty ? 1 : list.slots.length;
-    final int columns = list.layout == PlaylistLayout.pair
-        ? 2
-        : list.layout == PlaylistLayout.wall
-            ? 1
-            : list.layout == PlaylistLayout.single
-                ? 1
-                : (count <= 1 ? 1 : 2);
-    final int rows = (count / columns).ceil();
+    // The boxes come from the same rule the screen is told, so the picture of
+    // the show is the show.
+    final int columns = list.slotColumns;
+    final int rows = list.slotRows;
     return AspectRatio(
       aspectRatio: 16 / 9,
       child: Container(
@@ -544,7 +540,12 @@ class LayoutCard extends StatelessWidget {
                   children: <Widget>[
                     for (int c = 0; c < columns; c++) ...<Widget>[
                       if (c > 0) SizedBox(width: (list.gap / 4).clamp(1, 8)),
-                      Expanded(child: _cell(list, r * columns + c)),
+                      // A row that is not full leaves its empty half as
+                      // background, exactly as the screen does.
+                      if (r * columns + c < (list.slots.isEmpty ? 1 : list.slots.length))
+                        Expanded(child: _cell(list, r * columns + c))
+                      else
+                        const Spacer(),
                     ],
                   ],
                 ),

@@ -85,11 +85,20 @@ void main() {
     );
     expect(single.problems.join(' '), contains('جزء واحد'));
 
+    // A repeated id is the program's own mistake, never his: it is made unique
+    // on the way out instead of stopping the send with a line he cannot fix.
     final Playlist repeated = withSlots(slots: <PlaylistSlot>[
       PlaylistSlot(id: 'slot-1', files: <String>['/tmp/a.jpg']),
       PlaylistSlot(id: 'slot-1', files: <String>['/tmp/b.jpg']),
     ]);
-    expect(repeated.problems.join(' '), contains('مكرر'));
+    expect(repeated.problems.where((String p) => p.contains('مكرر')), isEmpty);
+    final List<String> ids = <String>[
+      for (final Object? one
+          in (repeated.toManifest(playlistId: 'p', sentBy: 'أحمد')['layout']
+              as Map<String, dynamic>)['slots'] as List<Object?>)
+        (one as Map<String, dynamic>)['id'] as String,
+    ];
+    expect(ids.toSet().length, ids.length);
 
     final Playlist wrongKind = withSlots(slots: <PlaylistSlot>[
       PlaylistSlot(id: 'slot-1', files: <String>['/tmp/v1.mp4']),

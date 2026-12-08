@@ -94,14 +94,159 @@ String layoutLabel(PlaylistLayout l) {
   }
 }
 
+/// What one part of the screen shows.
+enum SlotKind { images, video }
+
+/// What a part does when its list runs out: keep the first file, or move to
+/// the next one and start again at the end.
+enum SlotPlay { next, repeat }
+
+/// How a file sits in its part.
+enum SlotFit { cover, contain }
+
+String slotKindWire(SlotKind k) => k == SlotKind.video ? 'video' : 'images';
+
+String slotPlayWire(SlotPlay p) => p == SlotPlay.repeat ? 'repeat' : 'next';
+
+String slotFitWire(SlotFit f) => f == SlotFit.contain ? 'contain' : 'cover';
+
+SlotKind slotKindFromWire(Object? v) =>
+    v == 'video' ? SlotKind.video : SlotKind.images;
+
+SlotPlay slotPlayFromWire(Object? v) =>
+    v == 'repeat' ? SlotPlay.repeat : SlotPlay.next;
+
+SlotFit slotFitFromWire(Object? v) =>
+    v == 'contain' ? SlotFit.contain : SlotFit.cover;
+
+/// One part of the screen: its own files, its own timing, its own behaviour.
+///
+/// Files are kept here by path, because the program reads and uploads them;
+/// what goes to the screen is the name only, the way the screen knows them.
+class PlaylistSlot {
+  PlaylistSlot({
+    required this.id,
+    this.kind = SlotKind.images,
+    this.fit = SlotFit.cover,
+    this.play = SlotPlay.next,
+    this.intervalMs = 5000,
+    List<String>? files,
+  }) : files = files ?? <String>[];
+
+  String id;
+  SlotKind kind;
+  SlotFit fit;
+  SlotPlay play;
+  int intervalMs;
+
+  /// The paths of the files in this part, in the order they are shown.
+  final List<String> files;
+
+  static const int minIntervalMs = 1000;
+  static const int maxIntervalMs = 600000;
+
+  String get intervalLabel {
+    final int seconds = (intervalMs / 1000).round();
+    return '$seconds ثانية';
+  }
+
+  Map<String, dynamic> toWire() => <String, dynamic>{
+        'id': id,
+        'kind': slotKindWire(kind),
+        'fit': slotFitWire(fit),
+        'play': slotPlayWire(play),
+        if (kind == SlotKind.images) 'intervalMs': intervalMs,
+        'files': <String>[for (final String f in files) baseName(f)],
+      };
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'id': id,
+        'kind': kind.name,
+        'fit': fit.name,
+        'play': play.name,
+        'intervalMs': intervalMs,
+        'files': files,
+      };
+
+  static PlaylistSlot? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final String id = (raw['id'] as String?) ?? '';
+    if (id.isEmpty) return null;
+    final List<String> files = <String>[];
+    final Object? f = raw['files'];
+    if (f is List) {
+      for (final Object? one in f) {
+        if (one is String && one.isNotEmpty) files.add(one);
+      }
+    }
+    return PlaylistSlot(
+      id: id,
+      kind: SlotKind.values.firstWhere((SlotKind x) => x.name == raw['kind'],
+          orElse: () => SlotKind.images),
+      fit: SlotFit.values.firstWhere((SlotFit x) => x.name == raw['fit'],
+          orElse: () => SlotFit.cover),
+      play: SlotPlay.values.firstWhere((SlotPlay x) => x.name == raw['play'],
+          orElse: () => SlotPlay.next),
+      intervalMs: (raw['intervalMs'] as num?)?.toInt() ?? 5000,
+      files: files,
+    );
+  }
+}
+
+/// The name of a file without the folder it came from: what the screen knows.
+String baseName(String path) {
+  final int cut = path.lastIndexOf(RegExp(r'[\\/]'));
+  return cut < 0 ? path : path.substring(cut + 1);
+}
+
+/// What kind a file is by its extension, or null when the screen takes none of
+/// it.
+SlotKind? slotKindOfFile(String path) {
+  final String name = baseName(path);
+  final int dot = name.lastIndexOf('.');
+  if (dot < 0) return null;
+  final String ext = name.substring(dot + 1).toLowerCase();
+  if (imageExtensions.contains(ext)) return SlotKind.images;
+  if (videoExtensions.contains(ext)) return SlotKind.video;
+  return null;
+}
+
 class Playlist {
   Playlist({
     List<MediaItem>? items,
     this.layout = PlaylistLayout.auto,
-  }) : items = items ?? <MediaItem>[];
+    List<PlaylistSlot>? slots,
+    this.gap = 12,
+  })  : items = items ?? <MediaItem>[],
+        slots = slots ?? <PlaylistSlot>[];
 
   final List<MediaItem> items;
   PlaylistLayout layout;
+
+  /// The parts of the screen, in order. Empty means the old way: the screen
+  /// lays the files out by the shape alone.
+  final List<PlaylistSlot> slots;
+
+  /// The space between parts, in logical pixels, 0..64.
+  int gap;
+
+  bool get usesSlots => slots.isNotEmpty;
+
+  /// The arrangement the screen is asked for, in the protocol's own words.
+  String get arrangement {
+    switch (layout) {
+      case PlaylistLayout.single:
+        return 'single';
+      case PlaylistLayout.pair:
+        return 'columns';
+      case PlaylistLayout.grid:
+        return 'grid';
+      case PlaylistLayout.wall:
+        return 'rows';
+      case PlaylistLayout.auto:
+        return slots.length <= 1 ? 'single' : 'grid';
+    }
+  }
 
   PlaylistLayout get shape =>
       layout == PlaylistLayout.auto ? layoutForCount(items.length) : layout;
@@ -126,6 +271,35 @@ class Playlist {
       }
       if (!File(i.path).existsSync()) {
         out.add('الملف «${i.name}» مش موجود في مكانه. ضيفه تاني من مكانه.');
+      }
+    }
+    out.addAll(slotProblems);
+    return out;
+  }
+
+  /// The lines that stop a send because of the parts, in the screen's own
+  /// rules: 1..6 parts, unique ids, and files that match the part's kind.
+  List<String> get slotProblems {
+    final List<String> out = <String>[];
+    if (slots.isEmpty) return out;
+    if (slots.length > 6) {
+      out.add('الأجزاء من ١ لـ٦ بس. عندك ${slots.length}.');
+    }
+    if (layout == PlaylistLayout.single && slots.length > 1) {
+      out.add('«عنصر واحد كبير» بياخد جزء واحد. اختار تقسيمة تانية أو شيل الأجزاء الزيادة.');
+    }
+    final Set<String> seen = <String>{};
+    for (final PlaylistSlot slot in slots) {
+      if (slot.id.trim().isEmpty || !seen.add(slot.id)) {
+        out.add('فيه جزء من غير معرّف أو بمعرّف مكرر. اعمله جزء جديد.');
+      }
+      for (final String path in slot.files) {
+        final SlotKind? kind = slotKindOfFile(path);
+        if (kind == null) {
+          out.add('«${baseName(path)}» نوعه مش من الأنواع اللي الشاشة بتقراها.');
+        } else if (kind != slot.kind) {
+          out.add('«${baseName(path)}» مش من نوع الجزء (${slot.kind == SlotKind.video ? 'فيديو' : 'صور'}).');
+        }
       }
     }
     return out;
@@ -184,14 +358,22 @@ class Playlist {
       'playlistId': playlistId,
       'revision': revision,
       'mode': screenMode,
-      'layout': <String, dynamic>{
-        'id': screenLayoutId,
-        'imageSlots': screenLayoutId.startsWith('video')
-            ? 0
-            : int.parse(screenLayoutId.split('_')[1]),
-        'videoSlots': screenLayoutId.endsWith('video') ? 1 : 0,
-        'label': '',
-      },
+      'layout': usesSlots
+          ? <String, dynamic>{
+              'arrangement': arrangement,
+              'gap': gap.clamp(0, 64),
+              'slots': <Map<String, dynamic>>[
+                for (final PlaylistSlot slot in slots) slot.toWire(),
+              ],
+            }
+          : <String, dynamic>{
+              'id': screenLayoutId,
+              'imageSlots': screenLayoutId.startsWith('video')
+                  ? 0
+                  : int.parse(screenLayoutId.split('_')[1]),
+              'videoSlots': screenLayoutId.endsWith('video') ? 1 : 0,
+              'label': '',
+            },
       'images': items
           .where((MediaItem i) => i.kind == MediaKind.image)
           .map(item)
@@ -226,6 +408,8 @@ class Playlist {
   Map<String, dynamic> toJson() => <String, dynamic>{
         'layout': layout.name,
         'items': items.map((MediaItem i) => i.toJson()).toList(),
+        'gap': gap,
+        'slots': slots.map((PlaylistSlot s) => s.toJson()).toList(),
       };
 
   static Playlist fromJson(Object? raw) {
@@ -243,7 +427,20 @@ class Playlist {
       (PlaylistLayout x) => x.name == id,
       orElse: () => PlaylistLayout.auto,
     );
-    return Playlist(items: items, layout: l);
+    final List<PlaylistSlot> slots = <PlaylistSlot>[];
+    final Object? rawSlots = raw['slots'];
+    if (rawSlots is List) {
+      for (final Object? one in rawSlots) {
+        final PlaylistSlot? slot = PlaylistSlot.fromJson(one);
+        if (slot != null) slots.add(slot);
+      }
+    }
+    return Playlist(
+      items: items,
+      layout: l,
+      slots: slots,
+      gap: (raw['gap'] as num?)?.toInt() ?? 12,
+    );
   }
 }
 

@@ -19,6 +19,7 @@ import 'conversation.dart';
 import 'sounds.dart';
 import 'pairing.dart';
 import 'permissions.dart';
+import 'layout_card.dart';
 import 'settings.dart';
 import 'ticker_card.dart';
 import 'theme.dart';
@@ -1579,43 +1580,25 @@ class _ManagerAppState extends State<ManagerApp>
           ),
         ]),
         const SizedBox(height: 12),
-        _card(<Widget>[
-          const Text(
-            'شكل العرض',
-            style: TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w700,
-              color: Brand.navy,
-            ),
-          ),
-          const SizedBox(height: 6),
-          DropdownButton<PlaylistLayout>(
-            value: list.layout,
-            isExpanded: true,
-            items: PlaylistLayout.values
-                .map((PlaylistLayout l) => DropdownMenuItem<PlaylistLayout>(
-                      value: l,
-                      child: Text(layoutLabel(l)),
-                    ))
-                .toList(),
-            onChanged: (PlaylistLayout? l) {
-              if (l == null) return;
-              setState(() => list.layout = l);
-              store.save();
-            },
-          ),
-          const SizedBox(height: 4),
-          Text(
-            'اللي هيظهر على الشاشة: ${layoutLabel(list.shape)}',
-            style: const TextStyle(fontSize: 12, color: Brand.textSecondary),
-          ),
-          const SizedBox(height: 10),
-          Text(
+        LayoutCard(
+          playlist: list,
+          onChanged: () {
+            setState(() {});
+            store.save();
+          },
+          onAddFiles: (PlaylistSlot slot) => _addMediaToSlot(store, slot),
+          onSplit: () => _splitIntoSlots(store),
+          onSingleImage: () => _oneImage(store),
+        ),
+        const SizedBox(height: 8),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: Text(
             'الصور بتاخد ${list.roundSeconds} ثانية في اللفة'
             '${list.videoCount > 0 ? '، و${list.videoCount} فيديو بيلعب لآخره' : ''}.',
             style: const TextStyle(fontSize: 12, color: Brand.mute),
           ),
-        ]),
+        ),
         const SizedBox(height: 12),
         _card(<Widget>[
           Row(
@@ -2382,6 +2365,99 @@ class _ManagerAppState extends State<ManagerApp>
         ],
       ),
     );
+  }
+
+
+  /// Splits the files the person already added into parts: one for the
+  /// pictures and one for the videos, which is what the screen would have done
+  /// by itself, only now each part can be changed on its own.
+  void _splitIntoSlots(PresentationStore store) {
+    final Playlist list = store.presentation.playlist;
+    final List<MediaItem> images =
+        list.items.where((MediaItem i) => i.kind == MediaKind.image).toList();
+    final List<MediaItem> videos =
+        list.items.where((MediaItem i) => i.kind == MediaKind.video).toList();
+    setState(() {
+      list.slots.clear();
+      int n = 1;
+      if (images.isNotEmpty) {
+        list.slots.add(PlaylistSlot(
+          id: 'slot-${n++}',
+          files: <String>[for (final MediaItem i in images) i.path],
+        ));
+      }
+      if (videos.isNotEmpty) {
+        list.slots.add(PlaylistSlot(
+          id: 'slot-${n++}',
+          kind: SlotKind.video,
+          files: <String>[for (final MediaItem i in videos) i.path],
+        ));
+      }
+      list.layout =
+          list.slots.length > 1 ? PlaylistLayout.pair : PlaylistLayout.single;
+    });
+    store.save();
+  }
+
+  /// One picture on the whole screen: one part with one file. This is the
+  /// shape the office uses most, and it must not grow into the other pictures.
+  void _oneImage(PresentationStore store) {
+    final Playlist list = store.presentation.playlist;
+    final List<MediaItem> images =
+        list.items.where((MediaItem i) => i.kind == MediaKind.image).toList();
+    if (images.isEmpty) {
+      _toast('مفيش صور في العرض. ضيف صورة الأول.');
+      return;
+    }
+    setState(() {
+      list.layout = PlaylistLayout.single;
+      list.slots
+        ..clear()
+        ..add(PlaylistSlot(
+          id: 'slot-1',
+          files: <String>[images.first.path],
+        ));
+    });
+    store.save();
+  }
+
+  /// Adds files to one part only. The files join the show's list as well,
+  /// because the program uploads everything it is asked to show.
+  Future<void> _addMediaToSlot(
+    PresentationStore store,
+    PlaylistSlot slot,
+  ) async {
+    final List<PlatformFile> picked = await FilePicker.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: slot.kind == SlotKind.video
+          ? <String>[...videoExtensions]
+          : <String>[...imageExtensions],
+    );
+    if (picked.isEmpty) return;
+    final Playlist list = store.presentation.playlist;
+    int added = 0;
+    setState(() {
+      for (final PlatformFile f in picked) {
+        final String? path = f.path;
+        if (path == null) continue;
+        final SlotKind? kind = slotKindOfFile(path);
+        if (kind != slot.kind) continue;
+        if (!list.items.any((MediaItem i) => i.path == path)) {
+          list.items.add(MediaItem(
+            name: f.name,
+            path: path,
+            kind: kind == SlotKind.video ? MediaKind.video : MediaKind.image,
+          ));
+        }
+        if (!slot.files.contains(path)) slot.files.add(path);
+        added++;
+      }
+    });
+    await store.save();
+    final int skipped = picked.length - added;
+    if (skipped > 0) {
+      _toast('اتضاف $added، و$skipped ملف مش من نوع الجزء ده فاتخلى عنه.');
+    }
   }
 
   Future<void> _addMedia(PresentationStore store) async {

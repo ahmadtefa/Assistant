@@ -106,6 +106,52 @@ class LayoutCard extends StatelessWidget {
               ),
             ],
           ),
+          Row(
+            children: <Widget>[
+              const Text(
+                'رن الجرس',
+                style: TextStyle(fontSize: 12, color: Brand.textSecondary),
+              ),
+              const Spacer(),
+              Switch(
+                value: list.ringEnabled,
+                onChanged: (bool v) {
+                  list.ringEnabled = v;
+                  onChanged();
+                },
+              ),
+            ],
+          ),
+          if (list.ringEnabled)
+            Row(
+              children: <Widget>[
+                const Text(
+                  'مستوى الصوت',
+                  style: TextStyle(fontSize: 12, color: Brand.textSecondary),
+                ),
+                Expanded(
+                  child: Slider(
+                    value: list.ringVolume.clamp(0, 100).toDouble(),
+                    max: 100,
+                    divisions: 10,
+                    label: '${list.ringVolume}%',
+                    onChanged: (double v) {
+                      list.ringVolume = v.round();
+                      onChanged();
+                    },
+                  ),
+                ),
+                SizedBox(
+                  width: 42,
+                  child: Text(
+                    '${list.ringVolume}%',
+                    textAlign: TextAlign.end,
+                    style: const TextStyle(
+                        fontSize: 12, color: Brand.textSecondary),
+                  ),
+                ),
+              ],
+            ),
           _preview(list),
           if (list.singleImage) ...<Widget>[
             const Text(

@@ -234,6 +234,9 @@ class Playlist {
     this.singleImage = false,
     this.background = defaultBackground,
     this.slotShadow = true,
+    this.ringEnabled = true,
+    this.ringVolume = 100,
+    this.ringSeconds = 45,
   })  : items = items ?? <MediaItem>[],
         slots = slots ?? <PlaylistSlot>[];
 
@@ -255,6 +258,15 @@ class Playlist {
   /// A soft shadow round every part, so the parts read as separate pictures on
   /// the screen instead of one flat wall. On unless someone turns it off.
   bool slotShadow;
+
+  /// Whether the screen rings its bell when a manager calls, and how loud.
+  ///
+  /// A screen in a quiet room can be told not to ring at all, or to ring
+  /// softly, without turning the call off: the call still shows, it just makes
+  /// no noise. The seconds are how long the call stays on the screen.
+  bool ringEnabled;
+  int ringVolume;
+  int ringSeconds;
 
   /// One picture on the whole screen, chosen on purpose. While this is on the
   /// program hides every part and layout choice, because none of them apply.
@@ -434,6 +446,11 @@ class Playlist {
           }
       ],
       'power': (power ?? Power()).toJson(),
+      'ring': <String, dynamic>{
+        'enabled': ringEnabled,
+        'volume': ringVolume.clamp(0, 100),
+        'seconds': ringSeconds,
+      },
       'sentBy': sentBy,
       'sentAt': DateTime.now().toUtc().toIso8601String(),
     };
@@ -447,6 +464,9 @@ class Playlist {
         'singleImage': singleImage,
         'background': Ticker.argbHex(background),
         'slotShadow': slotShadow,
+        'ringEnabled': ringEnabled,
+        'ringVolume': ringVolume,
+        'ringSeconds': ringSeconds,
       };
 
   /// The show as the screen last applied it, read back into the editor.
@@ -459,6 +479,12 @@ class Playlist {
   static Playlist? fromManifest(Object? raw, {List<MediaItem> local = const <MediaItem>[]}) {
     if (raw is! Map) return null;
     final Playlist show = Playlist();
+    final Object? ring = raw['ring'];
+    if (ring is Map) {
+      show.ringEnabled = (ring['enabled'] as bool?) ?? true;
+      show.ringVolume = (ring['volume'] as num?)?.toInt() ?? 100;
+      show.ringSeconds = (ring['seconds'] as num?)?.toInt() ?? 45;
+    }
     final Object? layout = raw['layout'];
     if (layout is Map) {
       final String arrangement = (layout['arrangement'] as String?) ?? '';
@@ -542,6 +568,9 @@ class Playlist {
       singleImage: raw['singleImage'] == true,
       background: Ticker.parseArgb(raw['background'], defaultBackground),
       slotShadow: (raw['slotShadow'] as bool?) ?? true,
+      ringEnabled: (raw['ringEnabled'] as bool?) ?? true,
+      ringVolume: (raw['ringVolume'] as num?)?.toInt() ?? 100,
+      ringSeconds: (raw['ringSeconds'] as num?)?.toInt() ?? 45,
     );
   }
 }

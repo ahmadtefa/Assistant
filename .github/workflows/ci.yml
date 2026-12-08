@@ -108,13 +108,37 @@ jobs:
           Rename-Item dist/secretary/kayan_assistant.exe 'Kayan-Secretary.exe'
       - name: Manager (Windows)
         run: flutter build windows --release -t lib/main_manager.dart
-      - name: The server program builds on Windows too
-        run: flutter build windows --release -t lib/main_server.dart
       - name: Keep the manager build
         shell: pwsh
         run: |
           Copy-Item -Recurse build/windows/x64/runner/Release dist/manager
           Rename-Item dist/manager/kayan_assistant.exe 'Kayan-Manager.exe'
+      # Every Windows build writes into the same folder, so this comes after
+      # both programs are copied out. Before that it overwrote the manager and
+      # the package shipped the server under the manager's name.
+      - name: The server program builds on Windows too
+        run: flutter build windows --release -t lib/main_server.dart
+      # The three programs share one runner, so the folder alone cannot say
+      # which program it holds. This reads the built code and refuses a package
+      # that carries another program.
+      - name: Each package carries its own program
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $checks = @(
+            @{ Path = 'dist\manager\data\app.so';   Marker = 'ManagerProgram';   Name = 'the manager' },
+            @{ Path = 'dist\secretary\data\app.so'; Marker = 'SecretaryProgram'; Name = 'the secretary' })
+          $bad = @()
+          foreach ($c in $checks) {
+            if (-not (Test-Path $c.Path)) { $bad += "$($c.Path) is missing"; continue }
+            $text = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($c.Path))
+            if ($text.Contains($c.Marker)) {
+              Write-Host "== $($c.Path) carries $($c.Name)"
+            } else {
+              $bad += "$($c.Path) does not carry $($c.Name)"
+            }
+          }
+          if ($bad.Count -gt 0) { throw ($bad -join '; ') }
       - name: Runtime and ZIP for both apps
         shell: pwsh
         run: ./tooling/windows_package.ps1 -DistRoot dist

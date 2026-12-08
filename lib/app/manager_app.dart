@@ -315,6 +315,10 @@ class _ManagerAppState extends State<ManagerApp>
         selectedIndex: _tab,
         onDestinationSelected: (int i) {
           setState(() => _tab = i);
+          // The announcements page is read while it is open, exactly like an
+          // open conversation: without this the badge above its icon never
+          // clears, and the messages badge counts the same announcement again.
+          client.setOpenConversation(i == 1 ? announcementsId : null);
           if (i == 1) unawaited(_adoptScreenShow());
           // The stick and the free space are read when the show is opened, so
           // the line under the send button is about now and not about an hour

@@ -20,6 +20,48 @@ bool isLocalNetworkAddress(String ip) {
   return false;
 }
 
+/// Reads what a person typed into an address box: `192.168.1.20`,
+/// `192.168.1.20:47800`, or a full `http://192.168.1.20:47800/`. Null when it
+/// is not an address, so the program can say so instead of guessing.
+({String ip, int port})? parseScreenAddress(String text) {
+  String value = text.trim();
+  if (value.isEmpty) return null;
+  value = value.replaceFirst(RegExp(r'^[a-zA-Z][a-zA-Z0-9+.\-]*://'), '');
+  final int slash = value.indexOf('/');
+  if (slash >= 0) value = value.substring(0, slash);
+  String host = value;
+  int port = TvScreen.screenPort;
+  final int colon = value.lastIndexOf(':');
+  if (colon > 0) {
+    final int? typed = int.tryParse(value.substring(colon + 1));
+    if (typed != null) {
+      port = typed;
+      host = value.substring(0, colon);
+    }
+  }
+  if (!RegExp(r'^\d{1,3}(\.\d{1,3}){3}$').hasMatch(host)) return null;
+  for (final String part in host.split('.')) {
+    final int? n = int.tryParse(part);
+    if (n == null || n > 255) return null;
+  }
+  return (ip: host, port: port);
+}
+
+/// True when a saved identity names this screen.
+///
+/// A screen paired by typing its address is saved under that address, while
+/// the screen announces an id of its own. Both forms have to count as the same
+/// screen, or the pairing is lost every time the program is opened again.
+bool sameScreen(TvScreen screen, String saved) {
+  final String s = saved.trim();
+  if (s.isEmpty) return false;
+  if (screen.id == s) return true;
+  if ('${screen.ip}:${screen.port}' == s) return true;
+  final ({String ip, int port})? typed = parseScreenAddress(s);
+  if (typed == null) return false;
+  return typed.ip == screen.ip && typed.port == screen.port;
+}
+
 /// One reception screen on the local network.
 ///
 /// The screen is the server: it answers on a fixed TCP port, announces itself

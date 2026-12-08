@@ -85,29 +85,8 @@ class TvController extends ChangeNotifier {
   /// Accepts `192.168.1.20`, `192.168.1.20:47800`, or a full
   /// `http://192.168.1.20:47800/`. Returns null when it is not an address, so
   /// the screen can say so instead of trying something meaningless.
-  static ({String ip, int port})? parseAddress(String text) {
-    String value = text.trim();
-    if (value.isEmpty) return null;
-    value = value.replaceFirst(RegExp(r'^[a-zA-Z][a-zA-Z0-9+.\-]*://'), '');
-    final int slash = value.indexOf('/');
-    if (slash >= 0) value = value.substring(0, slash);
-    String host = value;
-    int port = TvScreen.screenPort;
-    final int colon = value.lastIndexOf(':');
-    if (colon > 0) {
-      final int? typed = int.tryParse(value.substring(colon + 1));
-      if (typed != null) {
-        port = typed;
-        host = value.substring(0, colon);
-      }
-    }
-    if (!RegExp(r'^\d{1,3}(\.\d{1,3}){3}$').hasMatch(host)) return null;
-    for (final String part in host.split('.')) {
-      final int? n = int.tryParse(part);
-      if (n == null || n > 255) return null;
-    }
-    return (ip: host, port: port);
-  }
+  static ({String ip, int port})? parseAddress(String text) =>
+      parseScreenAddress(text);
 
   /// Talks to a screen at an address the person typed, with no discovery.
   ///
@@ -146,6 +125,9 @@ class TvController extends ChangeNotifier {
     discovery.add(target);
     _client = client;
     _problem = null;
+    // The socket the screen reports on has to be open for a screen reached by
+    // its address as well, not only for one found by the search.
+    await _watch();
     notifyListeners();
     return target;
   }
@@ -485,6 +467,56 @@ class TvController extends ChangeNotifier {
       _problem = 'مش قادر أوصل للشاشة. التأكد إن برنامج الشاشة شغال على نفس '
           'الشبكة الداخلية، وبعدها إعادة المحاولة.';
       notifyListeners();
+      return false;
+    }
+  }
+
+  /// The screens this device already tried to reach by the address it kept.
+  final Set<String> _restoreTried = <String>{};
+
+  /// Takes a pairing this device already has back up.
+  ///
+  /// The saved identity is the screen's own id when the search found it, and
+  /// the address when it was typed by hand. A screen the search cannot see (a
+  /// firewall, another subnet) is still reached by its address, so the program
+  /// never asks for the PIN a second time.
+  Future<bool> restorePairing({
+    required String savedId,
+    required String token,
+    String? savedName,
+  }) async {
+    if (isPaired) return true;
+    for (final TvScreen x in screens) {
+      if (sameScreen(x, savedId)) {
+        try {
+          await pair(x, '', token: token);
+          return true;
+        } catch (_) {
+          return false;
+        }
+      }
+    }
+    final ({String ip, int port})? typed = parseScreenAddress(savedId);
+    if (typed == null) return false;
+    if (!_restoreTried.add(savedId)) return false;
+    final TvScreen target = TvScreen(
+      id: savedId,
+      name: savedName ?? 'شاشة ${typed.ip}',
+      ip: typed.ip,
+      port: typed.port,
+    );
+    // The screen has to answer before this counts as a pairing: a screen that
+    // is off must not look paired and then fail silently later.
+    try {
+      await TvClient(screen: target, token: token).info();
+    } catch (_) {
+      return false;
+    }
+    try {
+      await pair(target, '', token: token);
+      discovery.add(target);
+      return true;
+    } catch (_) {
       return false;
     }
   }

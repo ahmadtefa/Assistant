@@ -12,7 +12,6 @@ import '../tv/tv_client.dart';
 import '../tv/tv_controller.dart';
 import '../presentation/live_capture.dart';
 import '../presentation/playlist.dart';
-import '../presentation/ticker_preview.dart';
 import '../tv/kiosk_exit.dart';
 import '../tv/tv_screen.dart';
 import 'alert_service.dart';
@@ -21,6 +20,7 @@ import 'sounds.dart';
 import 'pairing.dart';
 import 'permissions.dart';
 import 'settings.dart';
+import 'ticker_card.dart';
 import 'theme.dart';
 import 'views.dart';
 import 'widgets.dart';
@@ -119,23 +119,24 @@ class _ManagerAppState extends State<ManagerApp>
         TvController(clientName: settings.name, role: 'manager');
     tv.addListener(_onChange);
     if (widget.tvController == null) unawaited(tv.start());
-    // A screen this phone already paired with is picked up again by itself,
+    // A screen this program already paired with is picked up again by itself,
     // with the token kept on the device. No PIN is asked twice.
     if (widget.tvController == null &&
         settings.tvToken != null &&
         settings.tvScreenId != null) {
-      void useStoredToken() {
+      final String savedId = settings.tvScreenId!;
+      final String savedToken = settings.tvToken!;
+      void restore() {
         if (tv.isPaired) return;
-        for (final TvScreen x in tv.screens) {
-          if (x.id == settings.tvScreenId) {
-            unawaited(tv.pair(x, '', token: settings.tvToken));
-            return;
-          }
-        }
+        unawaited(tv.restorePairing(
+          savedId: savedId,
+          token: savedToken,
+          savedName: settings.tvScreenName,
+        ));
       }
 
-      tv.addListener(useStoredToken);
-      useStoredToken();
+      tv.addListener(restore);
+      restore();
     }
     if (!mounted) return;
     setState(() {
@@ -1974,383 +1975,29 @@ class _ManagerAppState extends State<ManagerApp>
     setState(() {});
   }
 
-  Widget _tickerCard(PresentationStore store) {
-    final Ticker ticker = store.presentation.ticker;
-    final TextEditingController text =
-        TextEditingController(text: ticker.text);
-    void keep() {
-      setState(() {});
-      store.save();
-    }
-
-    return _card(<Widget>[
-      Row(
-        children: <Widget>[
-          const Expanded(
-            child: Text(
-              'شريط النص المتحرك',
-              style: TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w700,
-                color: Brand.navy,
-              ),
-            ),
-          ),
-          Switch(
-            value: ticker.enabled,
-            onChanged: (bool v) {
-              ticker.enabled = v;
-              keep();
-            },
-          ),
-        ],
-      ),
-      const SizedBox(height: 4),
-      // The picture the person is really choosing: the strip over a sample
-      // screen, moving the way it will move and as fast as it will move.
-      TickerPreview(
-        ticker: ticker,
-        onMoved: (double x, double y) => setState(() {
-          ticker.x = x;
-          ticker.y = y;
-        }),
-        onMovedEnd: () => store.save(),
-      ),
-      const SizedBox(height: 6),
-      const Text(
-        'اسحب الشريط على المعاينة تحطه في أي مكان.',
-        style: TextStyle(fontSize: 11, color: Brand.textSecondary),
-      ),
-      const SizedBox(height: 6),
-      Wrap(
-        spacing: 6,
-        children: <Widget>[
-          for (final ({String label, double y}) spot in <({String label, double y})>[
-            (label: 'فوق', y: 0.10),
-            (label: 'وسط', y: 0.50),
-            (label: 'تحت', y: 0.90),
-          ])
-            OutlinedButton(
-              onPressed: () {
-                setState(() => ticker.y = spot.y);
-                store.save();
-              },
-              style: OutlinedButton.styleFrom(
-                minimumSize: const Size(0, 32),
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                visualDensity: VisualDensity.compact,
-              ),
-              child: Text(spot.label, style: const TextStyle(fontSize: 12)),
-            ),
-        ],
-      ),
-      const SizedBox(height: 10),
-      TextField(
-        controller: text,
-        decoration: const InputDecoration(hintText: 'نص التعميم'),
-        onChanged: (String v) => ticker.text = v,
-      ),
-      const SizedBox(height: 10),
-      _tickerLabel('اتجاه الحركة'),
-      const SizedBox(height: 4),
-      Row(
-        children: <Widget>[
-          Expanded(
-            child: _tickerChoice(
-              label: 'يمين ← شمال',
-              on: ticker.isRightToLeft,
-              onTap: () {
-                setState(() => ticker.direction = TickerDirection.rightToLeft);
-                store.save();
-              },
-            ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: _tickerChoice(
-              label: 'شمال ← يمين',
-              on: !ticker.isRightToLeft,
-              onTap: () {
-                setState(() => ticker.direction = TickerDirection.leftToRight);
-                store.save();
-              },
-            ),
-          ),
-        ],
-      ),
-      const SizedBox(height: 10),
-      Row(
-        children: <Widget>[
-          _tickerLabel('لون الخلفية'),
-          const Spacer(),
-          Row(
-            children: <Widget>[
-              const Text(
-                'بدون خلفية',
-                style: TextStyle(fontSize: 11, color: Brand.textSecondary),
-              ),
-              Switch(
-                value: ticker.noBackground,
-                onChanged: (bool v) {
-                  setState(() => ticker.noBackground = v);
-                  store.save();
-                },
-              ),
-            ],
-          ),
-        ],
-      ),
-      const SizedBox(height: 4),
-      Opacity(
-        opacity: ticker.noBackground ? 0.4 : 1,
-        child: IgnorePointer(
-          ignoring: ticker.noBackground,
-          child: _tickerSwatches(
-            colors: _tickerBackgrounds,
-            selected: ticker.background,
-            onPick: (int c) {
-              setState(() {
-                ticker.background = c;
-                ticker.noBackground = false;
-              });
-              store.save();
-            },
-          ),
-        ),
-      ),
-      const SizedBox(height: 10),
-      _tickerLabel('لون الكلام'),
-      const SizedBox(height: 4),
-      _tickerSwatches(
-        colors: _tickerTextColors,
-        selected: ticker.textColor,
-        onPick: (int c) {
-          setState(() => ticker.textColor = c);
-          store.save();
-        },
-      ),
-      const SizedBox(height: 10),
-      Row(
-        children: <Widget>[
-          Expanded(
-            child: DropdownButtonFormField<String>(
-              initialValue: _tickerFonts.containsKey(ticker.fontFamily)
-                  ? ticker.fontFamily
-                  : Ticker.defaultFont,
-              isExpanded: true,
-              decoration: const InputDecoration(
-                labelText: 'نوع الخط',
-                isDense: true,
-              ),
-              items: <DropdownMenuItem<String>>[
-                for (final MapEntry<String, String> f in _tickerFonts.entries)
-                  DropdownMenuItem<String>(
-                    value: f.key,
-                    child: Text(f.value, style: const TextStyle(fontSize: 13)),
-                  ),
-              ],
-              onChanged: (String? v) {
-                if (v == null) return;
-                setState(() => ticker.fontFamily = v);
-                store.save();
-              },
-            ),
-          ),
-          const SizedBox(width: 10),
-          SizedBox(
-            width: 92,
-            child: Text(
-              'حجم ${ticker.fontSize}',
-              style: const TextStyle(fontSize: 12, color: Brand.textSecondary),
-              textAlign: TextAlign.end,
-            ),
-          ),
-        ],
-      ),
-      Slider(
-        value: ticker.fontSize.toDouble().clamp(18, 60),
-        min: 18,
-        max: 60,
-        divisions: 21,
-        label: '${ticker.fontSize}',
-        onChanged: (double v) {
-          setState(() => ticker.fontSize = v.round());
-          store.save();
-        },
-      ),
-      _tickerLabel('عرض الشريط'),
-      Slider(
-        value: ticker.width.clamp(0.05, 1.0),
-        min: 0.05,
-        max: 1,
-        divisions: 19,
-        label: '${(ticker.width * 100).round()}%',
-        onChanged: (double v) {
-          setState(() => ticker.width = v);
-          store.save();
-        },
-      ),
-      Row(
-        children: <Widget>[
-          _tickerLabel('السرعة'),
-          const Spacer(),
-          Text(
-            '${ticker.speed} بكسل/ثانية',
-            style: const TextStyle(fontSize: 11, color: Brand.textSecondary),
-          ),
-        ],
-      ),
-      Slider(
-        value: ticker.speed.toDouble().clamp(10, 400),
-        min: 10,
-        max: 400,
-        divisions: 39,
-        label: '${ticker.speed}',
-        onChanged: (double v) {
-          setState(() => ticker.speed = v.round());
-          store.save();
-        },
-      ),
-      Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: const <Widget>[
-          Text('بطيء', style: TextStyle(fontSize: 11, color: Brand.textSecondary)),
-          Text('متوسط', style: TextStyle(fontSize: 11, color: Brand.textSecondary)),
-          Text('سريع', style: TextStyle(fontSize: 11, color: Brand.textSecondary)),
-        ],
-      ),
-      const SizedBox(height: 10),
-      FilledButton.icon(
-        onPressed: () async {
-          await store.save();
+  Widget _tickerCard(PresentationStore store) => TickerCard(
+        ticker: store.presentation.ticker,
+        onChanged: store.save,
+        onSend: (Ticker t) async {
           final bool ok = await (_tv?.setTicker(
-                enabled: ticker.enabled,
-                text: text.text.trim(),
-                speed: ticker.speed,
-                direction: ticker.direction,
-                noBackground: ticker.noBackground,
-                background: ticker.background,
-                textColor: ticker.textColor,
-                fontFamily: ticker.fontFamily,
-                fontSize: ticker.fontSize,
-                x: ticker.x,
-                y: ticker.y,
-                width: ticker.width,
+                enabled: t.enabled,
+                text: t.text.trim(),
+                speed: t.speed,
+                direction: t.direction,
+                noBackground: t.noBackground,
+                background: t.background,
+                textColor: t.textColor,
+                fontFamily: t.fontFamily,
+                fontSize: t.fontSize,
+                x: t.x,
+                y: t.y,
+                width: t.width,
               ) ??
               Future<bool>.value(false));
-          if (!mounted) return;
-          _toast(ok
-              ? (ticker.enabled ? 'الشريط ظهر على الشاشة' : 'الشريط وقف')
-              : 'الشريط مش اتبعت. السبب مكتوب تحت.');
-          setState(() {});
+          if (mounted) setState(() {});
+          return ok;
         },
-        style: FilledButton.styleFrom(backgroundColor: Brand.navy),
-        icon: const Icon(Icons.campaign_outlined, size: 18),
-        label: const Text('ابعت الشريط للشاشة'),
-      ),
-    ]);
-  }
-
-  /// The colours the strip can be behind, and the colours its words can be.
-  static const List<int> _tickerBackgrounds = <int>[
-    0xFF16293F,
-    0xFF000000,
-    0xFF1E3A5F,
-    0xFFC62828,
-    0xFF1B7F3B,
-    0xFFE08A00,
-    0xFFF5F7FA,
-  ];
-  static const List<int> _tickerTextColors = <int>[
-    0xFFFFFFFF,
-    0xFF000000,
-    0xFF16293F,
-    0xFFE08A00,
-    0xFFC62828,
-  ];
-
-  /// The fonts a person can pick. The first is the one the program ships with,
-  /// so it looks the same on every machine; the rest are the ones every
-  /// Windows machine has.
-  static const Map<String, String> _tickerFonts = <String, String>{
-    'Tajawal': 'Tajawal',
-    'Almarai': 'Almarai',
-    'NotoSansArabic': 'Noto Sans Arabic',
-    'system': 'خط الجهاز',
-  };
-
-  Widget _tickerLabel(String text) => Text(
-        text,
-        style: const TextStyle(fontSize: 12, color: Brand.textSecondary),
       );
-
-  /// One of two: a direction, picked by pressing it.
-  Widget _tickerChoice({
-    required String label,
-    required bool on,
-    required VoidCallback onTap,
-  }) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(10),
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 10),
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: on ? Brand.soft : Colors.white,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: on ? Brand.navy : Brand.hair),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: on ? FontWeight.w700 : FontWeight.w500,
-            color: on ? Brand.navy : Brand.textSecondary,
-          ),
-        ),
-      ),
-    );
-  }
-
-  /// A row of colours to pick from, with the chosen one marked.
-  Widget _tickerSwatches({
-    required List<int> colors,
-    required int selected,
-    required void Function(int color) onPick,
-  }) {
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: <Widget>[
-        for (final int c in colors)
-          GestureDetector(
-            onTap: () => onPick(c),
-            child: Container(
-              width: 34,
-              height: 30,
-              decoration: BoxDecoration(
-                color: Color(c),
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(
-                  color: c == selected ? Brand.accent : Brand.hair,
-                  width: c == selected ? 2.5 : 1,
-                ),
-              ),
-              child: c == selected
-                  ? Icon(
-                      Icons.check,
-                      size: 16,
-                      color: Color(c).computeLuminance() > 0.6
-                          ? Brand.navy
-                          : Colors.white,
-                    )
-                  : null,
-            ),
-          ),
-      ],
-    );
-  }
 
   /// The hours the screen turns itself on and off. They travel with the show,
   /// because the screen has to keep them after a power cut.

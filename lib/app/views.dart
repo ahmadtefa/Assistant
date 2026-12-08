@@ -1321,6 +1321,7 @@ class TvScreenCard extends StatelessWidget {
     this.onPair,
     this.onRing,
     this.onAnswer,
+    this.showCall = true,
   });
 
   final String screenName;
@@ -1332,16 +1333,23 @@ class TvScreenCard extends StatelessWidget {
   final VoidCallback? onRing;
   final VoidCallback? onAnswer;
 
+  /// False when the bell belongs to the office call: the call and the reply are
+  /// then shown in the messages page like every other call, and this card is
+  /// only about the screen itself. True when the screen is rung on its own
+  /// because the secretary is not on the network.
+  final bool showCall;
+
   @override
   Widget build(BuildContext context) {
-    final bool ringing = state == TvCallState.ringing;
-    final String line = switch (state) {
+    final bool ringing = showCall && state == TvCallState.ringing;
+    final TvCallState shown = showCall ? state : TvCallState.idle;
+    final String line = switch (shown) {
       TvCallState.ringing => 'الاستدعاء ظاهر على الشاشة',
       TvCallState.answered => 'اترد على الاستدعاء',
       TvCallState.missed => 'استدعاء فات',
       TvCallState.idle => paired ? 'جاهزة للاستدعاء' : 'مش مقترنة',
     };
-    final Color lineColor = switch (state) {
+    final Color lineColor = switch (shown) {
       TvCallState.ringing => Brand.amber,
       TvCallState.answered => Brand.green,
       TvCallState.missed => Brand.amber,
@@ -1386,7 +1394,7 @@ class TvScreenCard extends StatelessWidget {
               StatusChip(text: line, color: lineColor),
             ],
           ),
-          if (answeredAt != null && state == TvCallState.answered)
+          if (showCall && answeredAt != null && state == TvCallState.answered)
             Padding(
               padding: const EdgeInsets.only(top: 6),
               child: Text(

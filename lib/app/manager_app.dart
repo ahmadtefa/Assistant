@@ -1165,6 +1165,9 @@ class _ManagerAppState extends State<ManagerApp>
               _toast('السكرتاريا مش متصلة. الشاشة رنت بس، ومحدش هيرد.');
             },
             onAnswer: () => tv.answer(),
+            // With the secretary on the network the bell is an office call, and
+            // its reply is shown in the messages page with every other call.
+            showCall: !client.online,
           )
         else
           Container(

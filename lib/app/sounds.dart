@@ -68,9 +68,11 @@ class MessageSound {
             '-WindowStyle',
             'Hidden',
             '-Command',
+            // Twice, quickly: one short note is lost in an office, two in a
+            // row are heard.
             r"$p = New-Object System.Media.SoundPlayer '" +
                 ping.path +
-                r"'; $p.PlaySync()",
+                r"'; $p.PlaySync(); Start-Sleep -Milliseconds 120; $p.PlaySync()",
           ],
         ));
       } catch (_) {}

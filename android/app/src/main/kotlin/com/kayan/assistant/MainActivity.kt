@@ -263,13 +263,29 @@ class MainActivity : FlutterActivity() {
     }
 
     /// The short sound a message makes when it lands here.
+    ///
+    /// Three quick beeps on the alarm stream, not one soft one on the
+    /// notification stream: the office is loud and the phone often sits on a
+    /// desk with the notification volume turned down. The alarm stream keeps
+    /// its own volume, which the bell already asks to be raised.
     private fun ping() {
-        try {
-            val tone = ToneGenerator(AudioManager.STREAM_NOTIFICATION, 80)
-            tone.startTone(ToneGenerator.TONE_PROP_BEEP2, 180)
-            android.os.Handler(mainLooper).postDelayed({ tone.release() }, 400)
-        } catch (_: Exception) {
-        }
+        Thread {
+            val tone = try {
+                ToneGenerator(AudioManager.STREAM_ALARM, 100)
+            } catch (_: Exception) {
+                null
+            } ?: return@Thread
+            try {
+                repeat(3) {
+                    tone.startTone(ToneGenerator.TONE_CDMA_HIGH_L, 110)
+                    Thread.sleep(140)
+                }
+                Thread.sleep(150)
+            } catch (_: Exception) {
+            } finally {
+                tone.release()
+            }
+        }.start()
     }
 
     private fun askForNotificationPermission() {

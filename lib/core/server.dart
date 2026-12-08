@@ -56,6 +56,13 @@ class AssistantServer {
   void attachScreen(TvController? tv) {
     _screen?.removeListener(_onScreenChanged);
     _screen = tv;
+    if (tv == null) {
+      // No screen is attached any more, so nothing is left to ring: a retry
+      // that kept going would talk to a controller the program already let go
+      // of.
+      _screenRetry?.cancel();
+      _screenRetry = null;
+    }
     _screenWasUp = tv?.connected ?? false;
     tv?.addListener(_onScreenChanged);
     _onScreenChanged();
@@ -113,12 +120,24 @@ class AssistantServer {
   /// the call when it comes back. It stops as soon as the screen has it.
   Timer? _screenRetry;
 
+  /// Rings the screen, and says nothing when the program has already let the
+  /// screen go: a retry can land after the window is closed, and that must not
+  /// come out as an error on the way out.
+  Future<bool> _ringSafely(TvController tv, String from) async {
+    try {
+      await tv.ring(from: from);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<void> _ringScreen(CallRequest call) async {
     final TvController? tv = _screen;
     if (tv == null || !tv.isPaired) return;
     // The call stays in the state either way, so a screen that is away gets it
     // when it comes back instead of losing it.
-    await tv.ring(from: call.managerName);
+    if (!await _ringSafely(tv, call.managerName)) return;
     if (tv.callState == TvCallState.ringing) {
       _screenRetry?.cancel();
       _screenRetry = null;
@@ -144,7 +163,7 @@ class AssistantServer {
         _screenRetry = null;
         return;
       }
-      await tv.ring(from: waiting.managerName);
+      if (!await _ringSafely(tv, waiting.managerName)) return;
       if (tv.callState == TvCallState.ringing) {
         _screenRetry?.cancel();
         _screenRetry = null;

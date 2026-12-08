@@ -1011,6 +1011,35 @@ class _SecretaryAppState extends State<SecretaryApp>
     );
   }
 
+  /// Clears one visitor off the list, after asking: the row is the office's
+  /// record of who came in, so it does not go on a single wrong tap.
+  Future<void> _deleteVisitor(Visitor v) async {
+    final bool? ok = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext ctx) => AlertDialog(
+        title: const Text('مسح الزائر'),
+        content: Text(
+          'هيتشال «${v.name}» من قايمة الزوار خالص. السجل بيفضل فيه إنه اتسجل '
+          'وإنه اتمسح.',
+          style: const TextStyle(fontSize: 13),
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('رجوع'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            style: FilledButton.styleFrom(backgroundColor: Brand.danger),
+            child: const Text('امسح'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    _server?.deleteVisitor(v.id);
+  }
+
   // ------------------------------------------------------ visitors & dates
 
   Widget _visitors(ServerState state) {
@@ -1094,21 +1123,28 @@ class _SecretaryAppState extends State<SecretaryApp>
                           v.hostManagerName ?? '—',
                           style: const TextStyle(fontSize: 13),
                         ),
-                        Align(
-                          alignment: Alignment.centerRight,
-                          child: StatusChip(
-                            text: visitorStatusLabels[v.status] ?? '',
-                            color: v.status == VisitorStatus.waiting
-                                ? Brand.amber
-                                : v.status == VisitorStatus.inside
-                                    ? Brand.accent
-                                    : Brand.mute,
-                            bg: v.status == VisitorStatus.waiting
-                                ? Brand.amberSoft
-                                : v.status == VisitorStatus.inside
-                                    ? Brand.soft
-                                    : const Color(0xFFEDF1F6),
-                          ),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          children: <Widget>[
+                            StatusChip(
+                              text: visitorStatusLabels[v.status] ?? '',
+                              color: v.status == VisitorStatus.waiting
+                                  ? Brand.amber
+                                  : v.status == VisitorStatus.inside
+                                      ? Brand.accent
+                                      : Brand.mute,
+                              bg: v.status == VisitorStatus.waiting
+                                  ? Brand.amberSoft
+                                  : v.status == VisitorStatus.inside
+                                      ? Brand.soft
+                                      : const Color(0xFFEDF1F6),
+                            ),
+                            IconButton(
+                              tooltip: 'مسح الزائر',
+                              onPressed: () => _deleteVisitor(v),
+                              icon: const Icon(Icons.delete_outline, size: 18),
+                            ),
+                          ],
                         ),
                       ],
                   ],

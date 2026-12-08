@@ -632,6 +632,10 @@ class AssistantServer {
           d['blocked'] == true,
         );
         return;
+      case 'visitor.delete':
+        if (!_isSecretary(managerId)) return;
+        await deleteVisitor((d['visitorId'] as String?) ?? '');
+        return;
       case 'visitor.add':
         if (!_isSecretary(managerId)) return;
         await addVisitor(
@@ -1036,6 +1040,23 @@ class AssistantServer {
     await _changedLocal(
         'visitor.changed', <String, dynamic>{'visitor': visitor.toJson()});
     return visitor;
+  }
+
+  /// Takes a visitor off the list for good.
+  ///
+  /// The visitors list belongs to the secretary, so only her own program may
+  /// clear an entry: a manager can ask for a visit but cannot erase the record
+  /// of it. The removal goes out to every program that keeps the list, with the
+  /// id, so the row goes away instead of staying on the screen.
+  Future<void> deleteVisitor(String visitorId) async {
+    final int i = state.visitors.indexWhere((Visitor v) => v.id == visitorId);
+    if (i < 0) return;
+    final Visitor gone = state.visitors.removeAt(i);
+    store.log('visitor', state.secretaryName, 'مسح زائر: ${gone.name}');
+    await _changedLocal('visitor.changed', <String, dynamic>{
+      'visitor': gone.toJson(),
+      'deleted': true,
+    });
   }
 
   Future<void> setVisitorStatus(String visitorId, VisitorStatus status) async {

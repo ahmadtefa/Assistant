@@ -429,6 +429,14 @@ class ManagerClient extends ChangeNotifier {
         }
         break;
       case 'visitor.changed':
+        if (data['deleted'] == true && data['visitor'] is Map) {
+          final String gone =
+              (Map<String, dynamic>.from(data['visitor'] as Map)['id'] as String?) ??
+                  '';
+          s.visitors.removeWhere((Visitor x) => x.id == gone);
+          notifyListeners();
+          break;
+        }
         if (data['visitor'] is Map) {
           final Visitor v =
               Visitor.fromJson(Map<String, dynamic>.from(data['visitor'] as Map));
@@ -620,6 +628,16 @@ class ManagerClient extends ChangeNotifier {
       't': 'cmd',
       'op': 'device.block',
       'data': <String, dynamic>{'deviceId': deviceId, 'blocked': blocked},
+    });
+  }
+
+  /// Clears one visitor off the list. Only the secretary's own program may do
+  /// it; a manager's program asking is refused by the office server.
+  void deleteVisitor(String visitorId) {
+    _send(<String, dynamic>{
+      't': 'cmd',
+      'op': 'visitor.delete',
+      'data': <String, dynamic>{'visitorId': visitorId},
     });
   }
 

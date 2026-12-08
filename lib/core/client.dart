@@ -584,6 +584,20 @@ class ManagerClient extends ChangeNotifier {
     });
   }
 
+  /// Answers a bell call: the secretary is on his way, or he is busy. Only the
+  /// secretary's own program sends this.
+  void ackCall(String callId, CallAck ack, {String? note}) {
+    _send(<String, dynamic>{
+      't': 'cmd',
+      'op': 'call.ack',
+      'data': <String, dynamic>{
+        'callId': callId,
+        'ack': ack.name,
+        if (note != null) 'note': note,
+      },
+    });
+  }
+
   void placeCall() {
     _send(<String, dynamic>{'t': 'cmd', 'op': 'call.place', 'data': <String, dynamic>{}});
   }

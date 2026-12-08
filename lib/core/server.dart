@@ -588,6 +588,19 @@ class AssistantServer {
         if (managerId == null) return;
         await placeCall(managerId);
         return;
+      case 'call.ack':
+        // Only the secretary's own program answers the bell.
+        if (managerId == null) return;
+        if (managerId != selfId &&
+            !(state.deviceById(managerId)?.isSecretary ?? false)) {
+          return;
+        }
+        await ackCall(
+          (d['callId'] as String?) ?? '',
+          callAckFromKey(d['ack']),
+          note: d['note'] as String?,
+        );
+        return;
       case 'task.create':
         if (managerId == null) return;
         await createTask(

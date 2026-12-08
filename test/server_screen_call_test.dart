@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kayan_assistant/core/client.dart';
+import 'package:kayan_assistant/core/models.dart';
 import 'package:kayan_assistant/core/server.dart';
 import 'package:kayan_assistant/core/store.dart';
 import 'package:kayan_assistant/tv/tv_controller.dart';
@@ -99,5 +100,26 @@ void main() {
     await waitFor(() => tv.connected, timeout: const Duration(seconds: 12));
     await waitFor(() => fake.lastCallFrom == 'أحمد',
         timeout: const Duration(seconds: 15));
+  });
+
+  test('the secretary answers through the server and the screen hears it',
+      () async {
+    client.placeCall();
+    await waitFor(() => fake.lastCallFrom == 'أحمد');
+
+    final ManagerClient secretary = ManagerClient(
+      deviceId: 'dev-secretary',
+      name: 'منى',
+      device: 'test',
+    );
+    await secretary.connectDirect('127.0.0.1', server.port,
+        code: server.state.pairingCode);
+    await waitFor(() => secretary.online);
+
+    final String callId = server.state.calls.last.id;
+    secretary.ackCall(callId, CallAck.coming);
+    await waitFor(() => fake.lastAnsweredBy != null);
+    expect(server.state.calls.last.ack, CallAck.coming);
+    await secretary.stop();
   });
 }

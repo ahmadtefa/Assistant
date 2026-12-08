@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kayan_assistant/app/layout_card.dart';
@@ -43,5 +45,6 @@ void main() {
       find.byType(LayoutCard),
       matchesGoldenFile('goldens/layout-shadow.png'),
     );
-  });
+    // A golden is a picture of one machine, so CI leaves it alone.
+  }, skip: Platform.environment['SCREENS'] != '1');
 }

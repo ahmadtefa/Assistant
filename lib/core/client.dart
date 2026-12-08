@@ -598,6 +598,75 @@ class ManagerClient extends ChangeNotifier {
     });
   }
 
+  /// The desk's own actions. The server refuses them from any other program.
+  void setSecretaryName(String name) {
+    _send(<String, dynamic>{
+      't': 'cmd',
+      'op': 'secretary.rename',
+      'data': <String, dynamic>{'name': name},
+    });
+  }
+
+  void renameOtherDevice(String deviceId, String name) {
+    _send(<String, dynamic>{
+      't': 'cmd',
+      'op': 'device.renameOther',
+      'data': <String, dynamic>{'deviceId': deviceId, 'name': name},
+    });
+  }
+
+  void setDeviceBlocked(String deviceId, bool blocked) {
+    _send(<String, dynamic>{
+      't': 'cmd',
+      'op': 'device.block',
+      'data': <String, dynamic>{'deviceId': deviceId, 'blocked': blocked},
+    });
+  }
+
+  void addVisitor({
+    required String name,
+    String phone = '',
+    String company = '',
+    String purpose = '',
+    String? hostManagerId,
+    String? hostManagerName,
+  }) {
+    _send(<String, dynamic>{
+      't': 'cmd',
+      'op': 'visitor.add',
+      'data': <String, dynamic>{
+        'name': name,
+        'phone': phone,
+        'company': company,
+        'purpose': purpose,
+        if (hostManagerId != null) 'hostManagerId': hostManagerId,
+        if (hostManagerName != null) 'hostManagerName': hostManagerName,
+      },
+    });
+  }
+
+  void addAppointment({
+    required String title,
+    String withWhom = '',
+    required String at,
+    int minutes = 30,
+    String? managerId,
+    String? managerName,
+  }) {
+    _send(<String, dynamic>{
+      't': 'cmd',
+      'op': 'appointment.add',
+      'data': <String, dynamic>{
+        'title': title,
+        'withWhom': withWhom,
+        'at': at,
+        'minutes': minutes,
+        if (managerId != null) 'managerId': managerId,
+        if (managerName != null) 'managerName': managerName,
+      },
+    });
+  }
+
   void placeCall() {
     _send(<String, dynamic>{'t': 'cmd', 'op': 'call.place', 'data': <String, dynamic>{}});
   }

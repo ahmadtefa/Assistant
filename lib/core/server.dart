@@ -541,6 +541,14 @@ class AssistantServer {
     return false;
   }
 
+  /// Whether this device is the secretary's own program: some actions are the
+  /// desk's alone, and a manager's program may never take them.
+  bool _isSecretary(String? deviceId) {
+    if (deviceId == null) return false;
+    return deviceId == selfId ||
+        (state.deviceById(deviceId)?.isSecretary ?? false);
+  }
+
   Future<void> _onCommand(
     String connId,
     String op,
@@ -590,11 +598,7 @@ class AssistantServer {
         return;
       case 'call.ack':
         // Only the secretary's own program answers the bell.
-        if (managerId == null) return;
-        if (managerId != selfId &&
-            !(state.deviceById(managerId)?.isSecretary ?? false)) {
-          return;
-        }
+        if (!_isSecretary(managerId)) return;
         await ackCall(
           (d['callId'] as String?) ?? '',
           callAckFromKey(d['ack']),
@@ -608,6 +612,46 @@ class AssistantServer {
           title: (d['title'] as String?) ?? '',
           details: (d['details'] as String?) ?? '',
           dueAt: d['dueAt'] as String?,
+        );
+        return;
+      case 'secretary.rename':
+        if (!_isSecretary(managerId)) return;
+        await setSecretaryName((d['name'] as String?) ?? '');
+        return;
+      case 'device.renameOther':
+        if (!_isSecretary(managerId)) return;
+        await renameDevice(
+          (d['deviceId'] as String?) ?? '',
+          (d['name'] as String?) ?? '',
+        );
+        return;
+      case 'device.block':
+        if (!_isSecretary(managerId)) return;
+        await setDeviceBlocked(
+          (d['deviceId'] as String?) ?? '',
+          d['blocked'] == true,
+        );
+        return;
+      case 'visitor.add':
+        if (!_isSecretary(managerId)) return;
+        await addVisitor(
+          name: (d['name'] as String?) ?? '',
+          phone: (d['phone'] as String?) ?? '',
+          company: (d['company'] as String?) ?? '',
+          purpose: (d['purpose'] as String?) ?? '',
+          hostManagerId: d['hostManagerId'] as String?,
+          hostManagerName: d['hostManagerName'] as String?,
+        );
+        return;
+      case 'appointment.add':
+        if (!_isSecretary(managerId)) return;
+        await addAppointment(
+          title: (d['title'] as String?) ?? '',
+          withWhom: (d['withWhom'] as String?) ?? '',
+          at: (d['at'] as String?) ?? '',
+          minutes: (d['minutes'] as num?)?.toInt() ?? 30,
+          managerId: d['managerId'] as String?,
+          managerName: d['managerName'] as String?,
         );
         return;
       case 'task.setDone':

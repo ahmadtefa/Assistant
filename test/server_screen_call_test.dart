@@ -122,4 +122,24 @@ void main() {
     expect(server.state.calls.last.ack, CallAck.coming);
     await secretary.stop();
   });
+
+  test('a manager cannot do the desk actions, the secretary can', () async {
+    client.addVisitor(name: 'زائر من المدير');
+    await Future<void>.delayed(const Duration(milliseconds: 400));
+    expect(server.state.visitors, isEmpty,
+        reason: 'the desk alone may add a visitor');
+
+    final ManagerClient secretary = ManagerClient(
+      deviceId: 'dev-secretary',
+      name: 'منى',
+      device: 'test',
+    );
+    await secretary.connectDirect('127.0.0.1', server.port,
+        code: server.state.pairingCode);
+    await waitFor(() => secretary.online);
+    secretary.addVisitor(name: 'زائر من السكرتارية');
+    await waitFor(() => server.state.visitors.isNotEmpty);
+    expect(server.state.visitors.last.name, 'زائر من السكرتارية');
+    await secretary.stop();
+  });
 }

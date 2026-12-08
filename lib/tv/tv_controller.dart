@@ -156,6 +156,37 @@ class TvController extends ChangeNotifier {
 
   /// Reads the screen again: what it plays, what is on its stick, and the
   /// show it has saved, so the person sees all of it before sending.
+  bool _checking = false;
+
+  /// One quiet check that the screen is still there, for the watch that runs
+  /// while the program is open. A second check while one is still in flight is
+  /// skipped, so a slow network never piles requests on the screen.
+  Future<bool> checkReachable() async {
+    if (_checking) return _problem == null;
+    final TvClient? client = _client;
+    if (client == null || !isPaired) return false;
+    _checking = true;
+    try {
+      // One small answer, not the whole list of files: the watch runs every
+      // ten seconds and must not load the screen down.
+      await client.info();
+      _problem = null;
+      _lastOkAt = DateTime.now();
+      notifyListeners();
+      return true;
+    } on TvError catch (e) {
+      _problem = e.message;
+      notifyListeners();
+      return false;
+    } catch (_) {
+      _problem = 'مش قادر أوصل للشاشة. اتأكد إنها شغالة على نفس الشبكة.';
+      notifyListeners();
+      return false;
+    } finally {
+      _checking = false;
+    }
+  }
+
   Future<void> refreshStatus() async {
     final TvClient? client = _client;
     if (client == null) return;

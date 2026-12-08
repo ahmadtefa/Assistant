@@ -67,6 +67,31 @@ class AlertService {
     } catch (_) {}
   }
 
+  /// A notice about a screen, in the phone's notification list. It does not
+  /// ring on its own: the caller decides whether the moment deserves a ring.
+  static Future<void> notify({
+    required int id,
+    required String title,
+    required String body,
+  }) async {
+    if (!Platform.isAndroid) return;
+    try {
+      await _channel.invokeMethod<void>('notify', <String, dynamic>{
+        'id': id,
+        'title': title,
+        'body': body,
+      });
+    } catch (_) {}
+  }
+
+  /// Takes a notice back, for the moment the screen comes back.
+  static Future<void> clearNotice(int id) async {
+    if (!Platform.isAndroid) return;
+    try {
+      await _channel.invokeMethod<void>('clear', <String, dynamic>{'id': id});
+    } catch (_) {}
+  }
+
   static Future<void> setWindowTitle(String title) async {
     if (!Platform.isWindows) return;
     try {

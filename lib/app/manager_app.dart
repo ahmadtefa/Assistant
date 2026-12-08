@@ -70,6 +70,11 @@ class _ManagerAppState extends State<ManagerApp>
   bool _settling = true;
   Timer? _settleTimer;
 
+  /// The watch on the reception screen. It runs on every tab, because the
+  /// office looks at the tasks and the announcements as much as at the screen.
+  Timer? _watchTimer;
+  bool _screenDown = false;
+
   static const List<String> _phrases = <String>[
     'تعالي',
     'القهوة',
@@ -83,12 +88,17 @@ class _ManagerAppState extends State<ManagerApp>
     _settleTimer = Timer(const Duration(seconds: 8), () {
       if (mounted) setState(() => _settling = false);
     });
+    _watchTimer = Timer.periodic(
+      const Duration(seconds: 10),
+      (_) => unawaited(_watchScreen()),
+    );
     _boot();
   }
 
   @override
   void dispose() {
     _settleTimer?.cancel();
+    _watchTimer?.cancel();
     _permTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _composer.dispose();
@@ -1251,6 +1261,39 @@ class _ManagerAppState extends State<ManagerApp>
         ],
       ),
     );
+  }
+
+  static const int _screenDownNotice = 7301;
+  static const int _screenBackNotice = 7302;
+
+  /// Asks the screen whether it is still there, and says it once when it goes
+  /// and once when it comes back. Nothing is said again while the state stays
+  /// the same, so a screen that is out for an hour rings once, not 360 times.
+  Future<void> _watchScreen() async {
+    final TvController? tv = _tv;
+    if (tv == null || !tv.isPaired) return;
+    final bool up = await tv.checkReachable();
+    if (!mounted) return;
+    final String name = tv.screen?.name ?? 'شاشة الريسبشن';
+    if (!up && !_screenDown) {
+      _screenDown = true;
+      await AlertService.notify(
+        id: _screenDownNotice,
+        title: 'الشاشة وقعت',
+        body: '$name — وقعت الساعة ${_clock(DateTime.now())}',
+      );
+      await MessageSound.play();
+      if (mounted) setState(() {});
+    } else if (up && _screenDown) {
+      _screenDown = false;
+      await AlertService.clearNotice(_screenDownNotice);
+      await AlertService.notify(
+        id: _screenBackNotice,
+        title: 'الشاشة رجعت',
+        body: '$name — رجعت الساعة ${_clock(DateTime.now())}',
+      );
+      if (mounted) setState(() {});
+    }
   }
 
   /// The clock as the office reads it, in western digits.

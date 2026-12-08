@@ -34,6 +34,10 @@ class MainActivity : FlutterActivity() {
     // that setting for ever, so changing the code alone would stay silent.
     private val callChannelId = "kayan_assistant_calls_v2"
 
+    // A screen that goes out is its own notice: no full-screen call, and no
+    // sound from the channel, because the ring comes from the ping pattern.
+    private val screenChannelId = "kayan_assistant_screen_v1"
+
     private val pingRings = 4
     private val pingGapMs = 30_000L
 
@@ -49,6 +53,7 @@ class MainActivity : FlutterActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         createCallChannel()
+        createScreenChannel()
         askForNotificationPermission()
         startKeepAlive()
     }
@@ -78,6 +83,20 @@ class MainActivity : FlutterActivity() {
                     }
                     "messagePing" -> {
                         startPingRing()
+                        result.success(null)
+                    }
+                    "notify" -> {
+                        val id = call.argument<Int>("id") ?: 7301
+                        val title = call.argument<String>("title") ?: ""
+                        val body = call.argument<String>("body") ?: ""
+                        showScreen(id, title, body)
+                        result.success(null)
+                    }
+                    "clear" -> {
+                        val id = call.argument<Int>("id") ?: 7301
+                        val manager =
+                            getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                        manager.cancel(id)
                         result.success(null)
                     }
                     "keepAlive" -> {
@@ -357,6 +376,52 @@ class MainActivity : FlutterActivity() {
         ) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 7001)
         }
+    }
+
+    private fun createScreenChannel() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val channel = NotificationChannel(
+            screenChannelId,
+            "شاشات العرض",
+            NotificationManager.IMPORTANCE_HIGH,
+        )
+        channel.description = "إشعار لما شاشة عرض تقع أو ترجع"
+        // Silent on purpose: the ring is the ping pattern, which already goes
+        // out on the alarm stream.
+        channel.setSound(null, null)
+        channel.enableVibration(true)
+        channel.vibrationPattern = longArrayOf(0, 400, 200, 400)
+        channel.lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+        manager.createNotificationChannel(channel)
+    }
+
+    /// A notice about a screen: it stays in the list until it is opened, and
+    /// opening it brings the program up.
+    private fun showScreen(id: Int, title: String, body: String) {
+        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val pending = PendingIntent.getActivity(
+            this,
+            id,
+            Intent(this, MainActivity::class.java).addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP,
+            ),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Notification.Builder(this, screenChannelId)
+        } else {
+            Notification.Builder(this)
+        }
+        builder
+            .setContentTitle(title)
+            .setContentText(body)
+            .setSmallIcon(R.drawable.ic_stat_call)
+            .setAutoCancel(true)
+            .setPriority(Notification.PRIORITY_HIGH)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .setContentIntent(pending)
+        manager.notify(id, builder.build())
     }
 
     private fun showCall(id: Int, title: String, body: String) {

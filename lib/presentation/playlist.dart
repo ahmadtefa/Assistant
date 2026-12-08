@@ -145,6 +145,20 @@ class PlaylistSlot {
   static const int minIntervalMs = 1000;
   static const int maxIntervalMs = 600000;
 
+  /// How long one pass of this part takes, in seconds.
+  int get loopSeconds =>
+      ((files.length * (intervalMs <= 0 ? 1000 : intervalMs)) / 1000).round();
+
+  /// Which picture of this part is on the screen after [elapsedMs] of its own
+  /// loop. After the last one it starts again from the first, which is what
+  /// the screen does with a part that holds pictures.
+  int imageIndexAt(int elapsedMs) {
+    if (files.isEmpty) return 0;
+    final int step = intervalMs <= 0 ? 1000 : intervalMs;
+    final int at = elapsedMs < 0 ? 0 : elapsedMs;
+    return (at ~/ step) % files.length;
+  }
+
   String get intervalLabel {
     final int seconds = (intervalMs / 1000).round();
     return '$seconds ثانية';
@@ -469,6 +483,7 @@ class Ticker {
     this.noBackground = false,
     this.textColor = defaultTextColor,
     this.fontFamily = defaultFont,
+    this.bold = false,
     this.fontSize = 30,
     this.x = 0.5,
     this.y = 0.9,
@@ -504,6 +519,22 @@ class Ticker {
   /// The colour of the words, as 0xAARRGGBB.
   int textColor;
   String fontFamily;
+
+  /// Heavier letters, for a strip that has to read from across the room.
+  bool bold;
+
+  /// The colours this person picked for the strip lately, newest first, so a
+  /// colour found once is one press away next time.
+  final List<int> recentColors = <int>[];
+
+  /// Remembers a colour as recently used, newest first, at most eight.
+  void remember(int color) {
+    recentColors.removeWhere((int c) => c == color);
+    recentColors.insert(0, color);
+    while (recentColors.length > 8) {
+      recentColors.removeLast();
+    }
+  }
   int fontSize;
 
   /// Where the middle of the strip sits, as a fraction of the screen: 0 is the
@@ -544,6 +575,10 @@ class Ticker {
         'noBackground': noBackground,
         'textColor': argbHex(textColor),
         'font': fontFamily,
+        'bold': bold,
+        'recentColors': <String>[
+          for (final int c in recentColors) argbHex(c),
+        ],
         'fontSize': fontSize,
         'x': x,
         'y': y,
@@ -563,11 +598,15 @@ class Ticker {
       noBackground: (raw['noBackground'] as bool?) ?? false,
       textColor: parseArgb(raw['textColor'], defaultTextColor),
       fontFamily: (raw['font'] as String?) ?? defaultFont,
+      bold: (raw['bold'] as bool?) ?? false,
       fontSize: (raw['fontSize'] as num?)?.toInt() ?? 30,
       x: ((raw['x'] as num?)?.toDouble() ?? 0.5).clamp(0.0, 1.0),
       y: ((raw['y'] as num?)?.toDouble() ?? 0.9).clamp(0.0, 1.0),
       width: ((raw['width'] as num?)?.toDouble() ?? 1.0).clamp(0.2, 1.0),
-    );
+    )..recentColors.addAll(<int>[
+        for (final Object? c in (raw['recentColors'] as List?) ?? <Object?>[])
+          parseArgb(c, 0),
+      ].where((int c) => c != 0));
   }
 
   /// A colour as `#AARRGGBB`, which is readable in the saved show and in the

@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
+import 'package:screen_retriever/screen_retriever.dart';
 import 'package:window_manager/window_manager.dart';
 
 import 'ring.dart';
@@ -179,6 +181,28 @@ $toast = New-Object Windows.UI.Notifications.ToastNotification $xml
       .replaceAll('<', '&lt;')
       .replaceAll('>', '&gt;')
       .replaceAll('"', '&quot;');
+
+  /// Fits the window inside what the screen actually shows, above the taskbar.
+  ///
+  /// A window that runs under the taskbar hides its own last line, and the last
+  /// line is often the reason a send failed.
+  static Future<void> fitWindow({
+    double wantWidth = 1100,
+    double wantHeight = 760,
+  }) async {
+    if (!Platform.isWindows) return;
+    try {
+      await windowManager.ensureInitialized();
+      final Display display = await screenRetriever.getPrimaryDisplay();
+      final Size visible = display.visibleSize ?? display.size;
+      final double width = math.min(wantWidth, math.max(720, visible.width - 32));
+      final double height =
+          math.min(wantHeight, math.max(560, visible.height - 32));
+      await windowManager.setMinimumSize(const Size(640, 520));
+      await windowManager.setSize(Size(width, height));
+      await windowManager.center();
+    } catch (_) {}
+  }
 
   static Future<void> setWindowTitle(String title) async {
     if (!Platform.isWindows) return;

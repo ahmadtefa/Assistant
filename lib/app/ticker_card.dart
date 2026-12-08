@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../presentation/playlist.dart';
 import '../presentation/ticker_preview.dart';
+import 'color_picker.dart';
 import 'theme.dart';
 
 /// The strip that moves along the reception screen, set in one card.
@@ -280,6 +281,17 @@ class _TickerCardState extends State<TickerCard> {
                   ),
                 ),
               ),
+              const SizedBox(height: 4),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton.icon(
+                  onPressed: t.noBackground
+                      ? null
+                      : () => _pickColor(t, background: true),
+                  icon: const Icon(Icons.palette_outlined, size: 18),
+                  label: const Text('لون تاني للخلفية'),
+                ),
+              ),
               const SizedBox(height: 10),
               _label('لون الكلام'),
               const SizedBox(height: 4),
@@ -287,6 +299,41 @@ class _TickerCardState extends State<TickerCard> {
                 colors: tickerTextColors,
                 selected: t.textColor,
                 onPick: (int c) => _change(() => t.textColor = c),
+              ),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton.icon(
+                  onPressed: () => _pickColor(t, background: false),
+                  icon: const Icon(Icons.palette_outlined, size: 18),
+                  label: const Text('لون تاني للكلام'),
+                ),
+              ),
+              if (!t.noBackground && weakContrast(t.background, t.textColor))
+                const Padding(
+                  padding: EdgeInsets.only(bottom: 6),
+                  child: Text(
+                    'التباين ضعيف بين الخلفية ولون الكلام، والنص ممكن يتعب في '
+                    'القراية. غامّق الخلفية أو افتح لون الكلام.',
+                    style: TextStyle(fontSize: 11, color: Brand.amber),
+                  ),
+                ),
+              const SizedBox(height: 10),
+              Row(
+                children: <Widget>[
+                  _label('الخط عريض'),
+                  const SizedBox(width: 8),
+                  Switch(
+                    value: t.bold,
+                    onChanged: (bool v) => _change(() => t.bold = v),
+                  ),
+                  const SizedBox(width: 8),
+                  const Expanded(
+                    child: Text(
+                      'حروف أتخن، بتتقرا من آخر الأوضة.',
+                      style: TextStyle(fontSize: 11, color: Brand.textSecondary),
+                    ),
+                  ),
+                ],
               ),
               const SizedBox(height: 10),
               Row(
@@ -370,6 +417,29 @@ class _TickerCardState extends State<TickerCard> {
         ],
       ),
     );
+  }
+
+  /// Opens the full colour picker, remembers what was picked, and saves.
+  Future<void> _pickColor(Ticker t, {required bool background}) async {
+    final int? picked = await showDialog<int>(
+      context: context,
+      builder: (BuildContext c) => ColorPickerDialog(
+        current: background ? t.background : t.textColor,
+        recent: t.recentColors,
+        title: background ? 'لون خلفية الشريط' : 'لون كلام الشريط',
+      ),
+    );
+    if (picked == null) return;
+    _change(() {
+      if (background) {
+        t.background = picked;
+        t.noBackground = false;
+      } else {
+        t.textColor = picked;
+      }
+      t.remember(picked);
+    });
+    _saveNow();
   }
 
   Widget _label(String text) => Text(

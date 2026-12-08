@@ -66,6 +66,35 @@ class TvError implements Exception {
   String toString() => 'TvError($statusCode) $body';
 }
 
+/// The revision the screen is on, read out of a refusal that names it.
+///
+/// The screen answers a send that carries an old number with the number it
+/// has, so the office program can send the same show again with a newer one
+/// instead of asking the person to understand any of it.
+int? revisionFromErrorBody(String body) {
+  try {
+    final Object? decoded = jsonDecode(body);
+    if (decoded is Map) {
+      for (final String key in <String>[
+        'revision',
+        'current',
+        'currentRevision',
+        'applied',
+        'appliedRevision',
+      ]) {
+        final Object? value = decoded[key];
+        if (value is num) return value.toInt();
+      }
+    }
+  } catch (_) {}
+  // Some screens put the number in the words: "revision الحالي 2".
+  final RegExpMatch? named =
+      RegExp(r'revision[^0-9]{0,24}(\d+)', caseSensitive: false)
+          .firstMatch(body);
+  if (named != null) return int.tryParse(named.group(1)!);
+  return null;
+}
+
 /// The answer to a room check before a send.
 class TvSpace {
   TvSpace({required this.ok, this.freeBytes = 0, this.error = ''});
@@ -386,6 +415,7 @@ class TvClient {
     String? background,
     String? color,
     String? fontFamily,
+    bool? bold,
     int? fontSize,
     double? x,
     double? y,
@@ -400,6 +430,7 @@ class TvClient {
       if (color != null && color.isNotEmpty) 'color': color,
       if (fontFamily != null && fontFamily.isNotEmpty)
         'fontFamily': fontFamily,
+      if (bold != null) 'bold': bold,
       if (fontSize != null) 'fontSize': fontSize,
       if (x != null) 'x': x,
       if (y != null) 'y': y,

@@ -303,6 +303,7 @@ class TvController extends ChangeNotifier {
     int background = Ticker.defaultBackground,
     int textColor = Ticker.defaultTextColor,
     String fontFamily = Ticker.defaultFont,
+    bool bold = false,
     int fontSize = 34,
     double x = 0.5,
     double y = 0.9,
@@ -339,6 +340,7 @@ class TvController extends ChangeNotifier {
         background: strip.wireBackground,
         color: strip.wireColor,
         fontFamily: strip.wireFont,
+        bold: bold,
         fontSize: fontSize,
         x: x,
         y: y,
@@ -430,6 +432,8 @@ class TvController extends ChangeNotifier {
     CompanyBrand? brand,
     Future<List<int>> Function()? readLogo,
     bool hideHeader = false,
+    int revision = 1,
+    void Function(int used)? onRevisionUsed,
   }) async {
     final TvClient? client = _client;
     if (client == null) {
@@ -463,15 +467,38 @@ class TvController extends ChangeNotifier {
       if (brand != null && !brand.usesShippedLogo && readLogo != null) {
         await client.uploadMedia(brand.logoFileName, await readLogo());
       }
-      await client.applyManifest(show.toManifest(
-        playlistId: 'show-${DateTime.now().millisecondsSinceEpoch}',
-        sentBy: clientName,
-        windows: windows,
-        ticker: ticker,
-        power: power,
-        brand: brand,
-        hideHeader: hideHeader,
-      ));
+      final String playlistId = 'show-${DateTime.now().millisecondsSinceEpoch}';
+      int used = revision;
+      try {
+        await client.applyManifest(show.toManifest(
+          playlistId: playlistId,
+          sentBy: clientName,
+          revision: used,
+          windows: windows,
+          ticker: ticker,
+          power: power,
+          brand: brand,
+          hideHeader: hideHeader,
+        ));
+      } on TvError catch (e) {
+        // The screen is further ahead than this program knew. It says which
+        // number it has, so the same show goes out once more with a newer one.
+        if (e.statusCode != 409) rethrow;
+        final int? screenHas = revisionFromErrorBody(e.body);
+        used = (screenHas ?? used) + 1;
+        if (screenHas != null && screenHas < used - 1) used = screenHas + 1;
+        await client.applyManifest(show.toManifest(
+          playlistId: playlistId,
+          sentBy: clientName,
+          revision: used,
+          windows: windows,
+          ticker: ticker,
+          power: power,
+          brand: brand,
+          hideHeader: hideHeader,
+        ));
+      }
+      onRevisionUsed?.call(used);
       _status = await client.screenStatus();
       _media = await client.mediaList();
       _savedShow = await client.savedPlaylist();

@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import '../core/client.dart';
 import '../core/discovery.dart';
 import '../core/format.dart';
+import '../core/startup_log.dart';
 import '../core/models.dart';
 import '../tv/tv_client.dart';
 import '../tv/tv_controller.dart';
@@ -75,6 +76,9 @@ class _ManagerAppState extends State<ManagerApp>
   Timer? _watchTimer;
   bool _screenDown = false;
 
+  /// The show page scrolls, and the reason a send failed sits at its top.
+  final ScrollController _showScroll = ScrollController();
+
   static const List<String> _phrases = <String>[
     'تعالي',
     'القهوة',
@@ -100,6 +104,7 @@ class _ManagerAppState extends State<ManagerApp>
     _settleTimer?.cancel();
     _watchTimer?.cancel();
     _permTimer?.cancel();
+    _showScroll.dispose();
     WidgetsBinding.instance.removeObserver(this);
     _composer.dispose();
     _taskTitle.dispose();
@@ -112,6 +117,7 @@ class _ManagerAppState extends State<ManagerApp>
 
   Future<void> _boot() async {
     unawaited(AlertService.warmUp());
+    await AlertService.fitWindow();
     await AlertService.setWindowTitle('مدير كيان');
     // The manager program keeps its own identity: on a machine that also runs
     // the secretary, the shared one is the secretary's.
@@ -1626,8 +1632,27 @@ class _ManagerAppState extends State<ManagerApp>
     final List<String> problems = list.problems;
 
     return ListView(
+      controller: _showScroll,
       padding: const EdgeInsets.all(16),
       children: <Widget>[
+        if (_tv?.problem != null) ...<Widget>[
+          _card(<Widget>[
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                const Icon(Icons.error_outline, size: 20, color: Brand.danger),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    _tv!.problem!,
+                    style: const TextStyle(fontSize: 13, color: Brand.danger),
+                  ),
+                ),
+              ],
+            ),
+          ]),
+          const SizedBox(height: 12),
+        ],
         _card(<Widget>[
           Row(
             children: <Widget>[
@@ -1832,14 +1857,6 @@ class _ManagerAppState extends State<ManagerApp>
           icon: const Icon(Icons.send, size: 18),
           label: Text(_sending ? 'بيتبعت…' : 'إرسال للشاشة'),
         ),
-        if (_tv?.problem != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Text(
-              _tv!.problem!,
-              style: const TextStyle(fontSize: 12, color: Brand.danger),
-            ),
-          ),
         const SizedBox(height: 12),
         _brightnessCard(),
         const SizedBox(height: 12),
@@ -2130,6 +2147,7 @@ class _ManagerAppState extends State<ManagerApp>
                 background: t.background,
                 textColor: t.textColor,
                 fontFamily: t.fontFamily,
+                bold: t.bold,
                 fontSize: t.fontSize,
                 x: t.x,
                 y: t.y,
@@ -2677,9 +2695,19 @@ class _ManagerAppState extends State<ManagerApp>
     final TvController? tv = _tv;
     if (tv == null) return;
     setState(() => _sending = true);
+    // The screen refuses a revision it has already passed, so every send
+    // carries a number newer than the last one this program used on that
+    // screen, kept in the settings so a restart does not go back to one.
+    final TvScreen? target = tv.screen;
+    final String screenKey = (target?.id.isNotEmpty ?? false)
+        ? target!.id
+        : '${target?.ip}:${target?.port}';
+    int usedRevision = (_settings?.screenRevisions[screenKey] ?? 0) + 1;
     final bool done = await tv.sendShow(
       store.presentation.playlist,
       (MediaItem item) => File(item.path).readAsBytes(),
+      revision: usedRevision,
+      onRevisionUsed: (int used) => usedRevision = used,
       windows: store.presentation.windows,
       ticker: store.presentation.ticker,
       power: store.presentation.power,
@@ -2692,9 +2720,23 @@ class _ManagerAppState extends State<ManagerApp>
     if (!mounted) return;
     setState(() => _sending = false);
     if (!done) {
-      _toast('العرض مش اتبعت. السبب مكتوب تحت زرار الإرسال.');
+      // The log is what someone reads when the words on the screen are not
+      // enough, so the reason goes there as well.
+      StartupLog.write('show not sent: ${tv.problem ?? 'unknown reason'}');
+      // The reason is at the top of the page: take the person to it instead of
+      // saying where it is.
+      if (_showScroll.hasClients) {
+        await _showScroll.animateTo(
+          0,
+          duration: const Duration(milliseconds: 250),
+          curve: Curves.easeOut,
+        );
+      }
+      _toast('العرض مش اتبعت. السبب فوق.');
       return;
     }
+    _settings?.screenRevisions[screenKey] = usedRevision;
+    await _settings?.save();
     final String at = DateTime.now()
         .toIso8601String()
         .substring(0, 16)

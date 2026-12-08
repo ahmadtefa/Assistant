@@ -304,6 +304,15 @@ class LayoutCard extends StatelessWidget {
                   ),
               ],
             ),
+          if (images && slot.files.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                'اللفة ${slot.loopSeconds} ثانية، وبعد آخر صورة بيرجع للأولى '
+                '(بيبدأ من «${baseName(slot.files[slot.imageIndexAt(0)])}»).',
+                style: const TextStyle(fontSize: 11, color: Brand.mute),
+              ),
+            ),
           const SizedBox(height: 4),
           Align(
             alignment: AlignmentDirectional.centerStart,

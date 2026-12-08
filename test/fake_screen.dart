@@ -20,6 +20,10 @@ class FakeScreen {
   bool inKiosk = true;
   int kioskCommands = 0;
 
+  /// The revision the screen has applied. A send that carries an older number
+  /// is refused, the way the real screen refuses it.
+  int applied = 0;
+
   int get port => _http.port;
   int get udpPort => _udp.port;
 
@@ -255,12 +259,23 @@ class FakeScreen {
             .toList(),
       }));
     } else if (path == '/api/v1/apply') {
-      playlist = j;
+      final int revision = (j['revision'] as num?)?.toInt() ?? 0;
       r.response.headers.contentType = ContentType.json;
-      r.response.write(jsonEncode(<String, dynamic>{
-        'playlistId': j['playlistId'],
-        'applied': (j['images'] as List?)?.length ?? 0,
-      }));
+      if (revision < applied) {
+        r.response.statusCode = 409;
+        r.response.write(jsonEncode(<String, dynamic>{
+          'error': 'نسخة مش أحدث من اللي على الشاشة',
+          'fix': 'ابعت نسخة برقم revision أكبر من $applied',
+          'revision': applied,
+        }));
+      } else {
+        applied = revision;
+        playlist = j;
+        r.response.write(jsonEncode(<String, dynamic>{
+          'playlistId': j['playlistId'],
+          'applied': (j['images'] as List?)?.length ?? 0,
+        }));
+      }
     } else if (path == '/api/v1/status') {
       r.response.headers.contentType = ContentType.json;
       r.response.write(jsonEncode(<String, dynamic>{

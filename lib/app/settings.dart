@@ -66,6 +66,11 @@ class AppSettings {
   /// kept anywhere: it is typed again when the screen is let out of kiosk.
   String? kioskExitHash;
 
+  /// The last revision this program sent to each screen, by the screen's id or
+  /// address. The screen refuses a number it has already passed, and a program
+  /// that forgot its own numbers after a restart would be refused for ever.
+  final Map<String, int> screenRevisions = <String, int>{};
+
   static Future<Directory> dataDir() async {
     final Directory base = await getApplicationDocumentsDirectory();
     final Directory dir =
@@ -135,11 +140,22 @@ class AppSettings {
           tvScreenName: old.tvScreenName,
           tvToken: old.tvToken,
           kioskExitHash: old.kioskExitHash,
-        );
+        )..screenRevisions.addAll(old.screenRevisions);
       }
     }
     await settings.save();
     return settings;
+  }
+
+  /// The saved revision numbers, read defensively: a file written by an older
+  /// version has none, and a bad line must not lose the rest.
+  static Map<String, int> _revisions(Object? raw) {
+    final Map<String, int> out = <String, int>{};
+    if (raw is! Map) return out;
+    raw.forEach((Object? key, Object? value) {
+      if (key is String && value is num) out[key] = value.toInt();
+    });
+    return out;
   }
 
   /// One identity file, or null when it is missing or unreadable.
@@ -166,7 +182,7 @@ class AppSettings {
         tvScreenName: j['tvScreenName'] as String?,
         tvToken: j['tvToken'] as String?,
         kioskExitHash: j['kioskExitHash'] as String?,
-      );
+      )..screenRevisions.addAll(_revisions(j['screenRevisions']));
     } catch (_) {
       return null;
     }
@@ -188,6 +204,7 @@ class AppSettings {
         'tvScreenName': tvScreenName,
         'tvToken': tvToken,
         'kioskExitHash': kioskExitHash,
+        'screenRevisions': screenRevisions,
       }),
       flush: true,
     );

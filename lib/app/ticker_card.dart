@@ -568,4 +568,12 @@ const Map<String, String> tickerFonts = <String, String>{
   'Almarai': 'Almarai',
   'NotoSansArabic': 'Noto Sans Arabic',
   'system': 'خط الجهاز',
+  'Cairo': 'Cairo',
+  'Changa': 'Changa',
+  'ElMessiri': 'El Messiri',
+  'ReemKufi': 'Reem Kufi',
+  'Amiri': 'Amiri',
+  'NotoKufiArabic': 'Noto Kufi Arabic',
+  'NotoNaskhArabic': 'Noto Naskh Arabic',
+  'Rubik': 'Rubik',
 };

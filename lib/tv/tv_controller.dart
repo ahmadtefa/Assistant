@@ -356,6 +356,9 @@ class TvController extends ChangeNotifier {
       noBackground: noBackground,
       textColor: textColor,
       fontFamily: fontFamily,
+      // The strip the program keeps has to carry the same weight it sends,
+      // or the preview shows light words while the screen shows heavy ones.
+      bold: bold,
       fontSize: fontSize,
       x: x,
       y: y,

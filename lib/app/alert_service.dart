@@ -259,7 +259,7 @@ $toast = New-Object Windows.UI.Notifications.ToastNotification $xml
   static Future<void> _releaseWindow() async {
     try {
       await windowManager.setAlwaysOnTop(false);
-      await windowManager.setTitle('سكرتارية المروه');
+      await windowManager.setTitle('سكرتاريا كيان');
     } catch (_) {}
   }
 

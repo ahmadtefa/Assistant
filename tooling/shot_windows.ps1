@@ -30,7 +30,7 @@ Write-Host "fake screen process: $($fake.Id)"
 $docs = Join-Path $env:USERPROFILE 'Documents\KayanAssistant'
 New-Item -ItemType Directory -Force $docs | Out-Null
 $identity = @'
-{"deviceId":"dev-shot-manager","name":"مدير المروه","named":true,"permissionsSeen":true,"backupFolder":null,"chosenServerId":null,"chosenServerName":null,"tvScreenId":"screen-1","tvScreenName":"شاشة الريسبشن","tvToken":"shot-token","kioskExitHash":null}
+{"deviceId":"dev-shot-manager","name":"مدير كيان","named":true,"permissionsSeen":true,"backupFolder":null,"chosenServerId":null,"chosenServerName":null,"tvScreenId":"screen-1","tvScreenName":"شاشة الريسبشن","tvToken":"shot-token","kioskExitHash":null}
 '@
 [System.IO.File]::WriteAllText((Join-Path $docs 'manager-settings.json'), $identity, (New-Object System.Text.UTF8Encoding($false)))
 Write-Host 'identity written'

@@ -11,14 +11,14 @@ void main() {
   runApp(const ManagerProgram());
 }
 
-/// مدير المروه: البرنامج اللي بيشتغل على جهاز المدير.
+/// مدير كيان: البرنامج اللي بيشتغل على جهاز المدير.
 class ManagerProgram extends StatelessWidget {
   const ManagerProgram({super.key});
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'مدير المروه',
+      title: 'مدير كيان',
       debugShowCheckedModeBanner: false,
       theme: buildAssistantTheme(),
       locale: const Locale('ar'),

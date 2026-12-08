@@ -100,7 +100,7 @@ class _SecretaryAppState extends State<SecretaryApp>
     try {
       await AlertService.init();
       unawaited(AlertService.warmUp());
-      await AlertService.setWindowTitle('سكرتارية المروه');
+      await AlertService.setWindowTitle('سكرتاريا كيان');
       final Directory base = await AppSettings.dataDir();
       final Directory data =
           Directory('${base.path}${Platform.pathSeparator}secretary');
@@ -119,9 +119,9 @@ class _SecretaryAppState extends State<SecretaryApp>
         });
         return;
       }
-      // An office that was set up before the name changed keeps the old name
-      // in its own file: the upgrade changes it once, here.
-      if (migrateOfficeName(settings: settings, state: store.state)) {
+      // A build that carried the wrong brand name left it in the office's own
+      // file: the name is put back once, here.
+      if (repairOfficeName(settings: settings, state: store.state)) {
         await settings.save();
         await store.save();
       }
@@ -272,7 +272,7 @@ class _SecretaryAppState extends State<SecretaryApp>
   Future<void> _askFirstName(AppSettings settings) async {
     if (!mounted) return;
     final TextEditingController c =
-        TextEditingController(text: 'سكرتارية المروه');
+        TextEditingController(text: 'سكرتاريا كيان');
     c.selection = TextSelection(baseOffset: 0, extentOffset: c.text.length);
     await showDialog<void>(
       context: context,
@@ -296,10 +296,10 @@ class _SecretaryAppState extends State<SecretaryApp>
             onPressed: () {
               final String name = c.text.trim();
               _server!.setSecretaryName(
-                name.isEmpty ? 'سكرتارية المروه' : name,
+                name.isEmpty ? 'سكرتاريا كيان' : name,
               );
               settings
-                ..name = name.isEmpty ? 'سكرتارية المروه' : name
+                ..name = name.isEmpty ? 'سكرتاريا كيان' : name
                 ..named = true;
               settings.save();
               Navigator.of(ctx).pop();
@@ -425,7 +425,7 @@ class _SecretaryAppState extends State<SecretaryApp>
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('سكرتارية المروه'),
+        title: const Text('سكرتاريا كيان'),
         actions: <Widget>[
           if (server.connectedDevices > 0)
             HeaderPill(

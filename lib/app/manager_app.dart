@@ -118,7 +118,7 @@ class _ManagerAppState extends State<ManagerApp>
   Future<void> _boot() async {
     unawaited(AlertService.warmUp());
     await AlertService.fitWindow();
-    await AlertService.setWindowTitle('مدير المروه');
+    await AlertService.setWindowTitle('مدير كيان');
     // The manager program keeps its own identity: on a machine that also runs
     // the secretary, the shared one is the secretary's.
     final AppSettings settings = await AppSettings.load(manager: true);
@@ -265,7 +265,7 @@ class _ManagerAppState extends State<ManagerApp>
     }
     return Scaffold(
       appBar: AppBar(
-        title: const Text('مدير المروه'),
+        title: const Text('مدير كيان'),
         actions: <Widget>[
           if (client.phase == 'online')
             HeaderPill(
@@ -498,7 +498,7 @@ class _ManagerAppState extends State<ManagerApp>
           SecretaryCard(
             name: client.chosenServerName ??
                 secretary?.name ??
-                'سكرتارية المروه',
+                'سكرتاريا كيان',
             online: client.online,
             onTap: secretary == null
                 ? null
@@ -2077,7 +2077,7 @@ class _ManagerAppState extends State<ManagerApp>
         controller: name,
         decoration: const InputDecoration(
           labelText: 'اسم الشركة',
-          hintText: 'المروه',
+          hintText: 'كيان',
           isDense: true,
         ),
         onChanged: (String v) => brand.name = v,

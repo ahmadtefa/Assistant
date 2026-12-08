@@ -4,7 +4,7 @@
 ; desktop and in the start menu. Uninstall is the one Windows offers, and it
 ; leaves nothing behind.
 
-#define AppTitle "سكرتارية المروه"
+#define AppTitle "سكرتاريا كيان"
 #define AppExe "Kayan-Secretary.exe"
 #define AppDir "Kayan Secretary"
 #ifndef AppVersion
@@ -16,7 +16,7 @@ AppId={{C7D8E9F2-3A4B-4C5D-8E6F-2A3B4C5D6E72}
 AppName={#AppTitle}
 AppVersion={#AppVersion}
 AppVerName={#AppTitle} {#AppVersion}
-AppPublisher=المروه
+AppPublisher=كيان
 DefaultDirName={autopf}\{#AppDir}
 DefaultGroupName={#AppTitle}
 DisableProgramGroupPage=yes

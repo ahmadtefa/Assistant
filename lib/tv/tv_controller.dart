@@ -37,6 +37,7 @@ class TvController extends ChangeNotifier {
   Map<String, dynamic>? _savedShow;
   TvCallState _state = TvCallState.idle;
   String? _problem;
+  DateTime? _lastOkAt;
   StreamSubscription<TvEvent>? _events;
 
   List<TvScreen> get screens => discovery.screens.values.toList();
@@ -50,6 +51,13 @@ class TvController extends ChangeNotifier {
   /// The line shown to the person when something went wrong, with the cause
   /// and the fix in the same sentence.
   String? get problem => _problem;
+
+  /// The last time the screen answered. A screen that has stopped answering
+  /// keeps its old time, which is what tells the office since when it is out.
+  DateTime? get lastOkAt => _lastOkAt;
+
+  /// Whether the screen answered on the last try.
+  bool get reachable => _problem == null && _client != null;
 
   bool get isPaired => (_client?.token ?? '').isNotEmpty;
 
@@ -125,6 +133,7 @@ class TvController extends ChangeNotifier {
     discovery.add(target);
     _client = client;
     _problem = null;
+    _lastOkAt = DateTime.now();
     // The socket the screen reports on has to be open for a screen reached by
     // its address as well, not only for one found by the search.
     await _watch();
@@ -178,6 +187,7 @@ class TvController extends ChangeNotifier {
       return null;
     }
     _problem = null;
+    _lastOkAt = DateTime.now();
     try {
       final Map<String, dynamic> answer = await client.liveStart(
         sessionId: sessionId,
@@ -224,6 +234,7 @@ class TvController extends ChangeNotifier {
       return null;
     }
     _problem = null;
+    _lastOkAt = DateTime.now();
     try {
       final int settled = await client.setBrightness(percent);
       final TvScreenStatus? now = _status;
@@ -273,6 +284,7 @@ class TvController extends ChangeNotifier {
       return false;
     }
     _problem = null;
+    _lastOkAt = DateTime.now();
     final Ticker strip = Ticker(
       enabled: enabled,
       text: text,
@@ -324,6 +336,7 @@ class TvController extends ChangeNotifier {
       return false;
     }
     _problem = null;
+    _lastOkAt = DateTime.now();
     try {
       await client.setHeaderVisible(visible);
       notifyListeners();
@@ -353,6 +366,7 @@ class TvController extends ChangeNotifier {
       return false;
     }
     _problem = null;
+    _lastOkAt = DateTime.now();
     try {
       if (!brand.usesShippedLogo && readLogo != null) {
         await client.uploadBrandLogo(brand.logoFileName, await readLogo());
@@ -393,6 +407,7 @@ class TvController extends ChangeNotifier {
       return false;
     }
     _problem = null;
+    _lastOkAt = DateTime.now();
     _uploadProgress = 0;
     _uploadingFile = null;
     notifyListeners();
@@ -455,6 +470,7 @@ class TvController extends ChangeNotifier {
       return false;
     }
     _problem = null;
+    _lastOkAt = DateTime.now();
     try {
       await client.exitKiosk();
       notifyListeners();
@@ -526,6 +542,7 @@ class TvController extends ChangeNotifier {
   Future<void> pair(TvScreen target, String pin,
       {String? token, String clientRole = ''}) async {
     _problem = null;
+    _lastOkAt = DateTime.now();
     final TvClient client = TvClient(screen: target, token: token);
     // The screen tells its clients apart by what they are: the program that
     // drives the show pairs as a display, the bell as a manager.
@@ -559,6 +576,7 @@ class TvController extends ChangeNotifier {
       return;
     }
     _problem = null;
+    _lastOkAt = DateTime.now();
     try {
       _call = await client.call(from: from, role: role, timeoutSec: timeoutSec);
       _state = TvCallState.ringing;

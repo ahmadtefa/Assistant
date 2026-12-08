@@ -17,6 +17,8 @@ import android.media.ToneGenerator
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -32,8 +34,17 @@ class MainActivity : FlutterActivity() {
     // that setting for ever, so changing the code alone would stay silent.
     private val callChannelId = "kayan_assistant_calls_v2"
 
+    private val pingRings = 4
+    private val pingGapMs = 30_000L
+
     private var ring: MediaPlayer? = null
     private var volumeBeforeRinging: Int = -1
+
+    // A message rings four times, half a minute apart, and stops as soon as
+    // the program is opened. One short beep is easy to miss across an office.
+    private val pingHandler = Handler(Looper.getMainLooper())
+    private var pingRingsLeft = 0
+    private var pingTask: Runnable? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -62,10 +73,11 @@ class MainActivity : FlutterActivity() {
                             getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
                         manager.cancel(id)
                         stopRinging()
+                        stopPingRing()
                         result.success(null)
                     }
                     "messagePing" -> {
-                        ping()
+                        startPingRing()
                         result.success(null)
                     }
                     "keepAlive" -> {
@@ -287,6 +299,37 @@ class MainActivity : FlutterActivity() {
     /// notification stream: the office is loud and the phone often sits on a
     /// desk with the notification volume turned down. The alarm stream keeps
     /// its own volume, which the bell already asks to be raised.
+    /// Rings the message tone four times, half a minute apart. The stream is
+    /// the alarm stream, so a phone on silent still rings: a message nobody
+    /// hears is a message that did not arrive.
+    private fun startPingRing() {
+        stopPingRing()
+        pingRingsLeft = pingRings
+        val task = object : Runnable {
+            override fun run() {
+                if (pingRingsLeft <= 0) return
+                pingRingsLeft--
+                ping()
+                if (pingRingsLeft > 0) pingHandler.postDelayed(this, pingGapMs)
+            }
+        }
+        pingTask = task
+        pingHandler.post(task)
+    }
+
+    private fun stopPingRing() {
+        pingTask?.let { pingHandler.removeCallbacks(it) }
+        pingTask = null
+        pingRingsLeft = 0
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Opening the program is opening the notification: the ring has done
+        // its job and must not keep going.
+        stopPingRing()
+    }
+
     private fun ping() {
         Thread {
             val tone = try {

@@ -1116,6 +1116,8 @@ class _ManagerAppState extends State<ManagerApp>
     return ListView(
       padding: const EdgeInsets.all(16),
       children: <Widget>[
+        _screensStatus(tv, screens),
+        const SizedBox(height: 12),
         if (tv != null && screens.isNotEmpty)
           TvScreenCard(
             screenName: tv.screen?.name ?? screens.first.name,
@@ -1160,6 +1162,101 @@ class _ManagerAppState extends State<ManagerApp>
         _kioskCard(set: set, paired: tv?.isPaired ?? false),
       ],
     );
+  }
+
+  /// Every screen the program can see, with a dot and the time it last
+  /// answered, and one line that adds them up. A screen that is out stays in
+  /// the list with its old time: a screen that disappears from the list looks
+  /// like a screen that was never there.
+  Widget _screensStatus(TvController? tv, List<TvScreen> screens) {
+    final TvScreen? connected = tv?.screen;
+    final bool online = connected != null && tv!.problem == null;
+    final int total = screens.isEmpty ? (connected == null ? 0 : 1) : screens.length;
+    final int up = online ? 1 : 0;
+    final int percent = total == 0 ? 0 : (up * 100 / total).round();
+    final DateTime? last = tv?.lastOkAt;
+    final String lastLine = last == null
+        ? 'آخر اتصال: لسه مفيش'
+        : 'آخر اتصال: ${_clock(last)}';
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Brand.hair),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Container(
+                width: 10,
+                height: 10,
+                decoration: BoxDecoration(
+                  color: online ? Brand.green : Brand.danger,
+                  shape: BoxShape.circle,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                'متصلة $up من $total ($percent%)',
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: Brand.navy,
+                ),
+              ),
+              const Spacer(),
+              Text(
+                lastLine,
+                style: const TextStyle(fontSize: 12, color: Brand.mute),
+              ),
+            ],
+          ),
+          if (total > 0) ...<Widget>[
+            const SizedBox(height: 8),
+            for (final TvScreen one in screens)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Row(
+                  children: <Widget>[
+                    Container(
+                      width: 8,
+                      height: 8,
+                      decoration: BoxDecoration(
+                        color: connected != null &&
+                                connected.ip == one.ip &&
+                                connected.port == one.port &&
+                                online
+                            ? Brand.green
+                            : Brand.mute,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        '${one.name} — ${one.ip}:${one.port}',
+                        style: const TextStyle(
+                          fontSize: 13,
+                          color: Brand.textSecondary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  /// The clock as the office reads it, in western digits.
+  String _clock(DateTime at) {
+    String two(int v) => v.toString().padLeft(2, '0');
+    return '${two(at.hour)}:${two(at.minute)}:${two(at.second)}';
   }
 
   /// The address box and the state of the line to the screen.

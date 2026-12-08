@@ -27,23 +27,65 @@ class ColorPickerDialog extends StatefulWidget {
 
 class _ColorPickerDialogState extends State<ColorPickerDialog> {
   late int _value = widget.current;
-  late final TextEditingController _hex =
-      TextEditingController(text: hexOf(widget.current));
+  late HSVColor _hsv = HSVColor.fromColor(Color(widget.current));
+  late final TextEditingController _hex = TextEditingController(
+    text: hexOf(widget.current),
+  );
   String? _badHex;
 
   static const List<int> _grid = <int>[
-    0xFF000000, 0xFF1E3A5F, 0xFF16293F, 0xFF0F172A, 0xFF374151, 0xFF6B7280,
-    0xFFFFFFFF, 0xFFF5F7FA, 0xFFE6EAF0, 0xFFCBD5E1, 0xFF94A3B8, 0xFF334155,
-    0xFFC62828, 0xFFE53935, 0xFFFF7043, 0xFFFF9800, 0xFFE08A00, 0xFFFFC107,
-    0xFFFFEB3B, 0xFFCDDC39, 0xFF8BC34A, 0xFF1B7F3B, 0xFF2E7D32, 0xFF00695C,
-    0xFF00BCD4, 0xFF039BE5, 0xFF1E88E5, 0xFF3B82E0, 0xFF3949AB, 0xFF5E35B1,
-    0xFF8E24AA, 0xFFD81B60, 0xFFF06292, 0xFFFFCDD2, 0xFFFDE8E8, 0xFFE7F4EC,
+    0xFF000000,
+    0xFF1E3A5F,
+    0xFF16293F,
+    0xFF0F172A,
+    0xFF374151,
+    0xFF6B7280,
+    0xFFFFFFFF,
+    0xFFF5F7FA,
+    0xFFE6EAF0,
+    0xFFCBD5E1,
+    0xFF94A3B8,
+    0xFF334155,
+    0xFFC62828,
+    0xFFE53935,
+    0xFFFF7043,
+    0xFFFF9800,
+    0xFFE08A00,
+    0xFFFFC107,
+    0xFFFFEB3B,
+    0xFFCDDC39,
+    0xFF8BC34A,
+    0xFF1B7F3B,
+    0xFF2E7D32,
+    0xFF00695C,
+    0xFF00BCD4,
+    0xFF039BE5,
+    0xFF1E88E5,
+    0xFF3B82E0,
+    0xFF3949AB,
+    0xFF5E35B1,
+    0xFF8E24AA,
+    0xFFD81B60,
+    0xFFF06292,
+    0xFFFFCDD2,
+    0xFFFDE8E8,
+    0xFFE7F4EC,
   ];
 
   void _set(int value) {
     setState(() {
       _value = value;
+      _hsv = HSVColor.fromColor(Color(value));
       _hex.text = hexOf(value);
+      _badHex = null;
+    });
+  }
+
+  void _fromHsv(HSVColor next) {
+    setState(() {
+      _hsv = next;
+      _value = next.toColor().toARGB32();
+      _hex.text = hexOf(_value);
       _badHex = null;
     });
   }
@@ -102,21 +144,33 @@ class _ColorPickerDialogState extends State<ColorPickerDialog> {
               ),
               if (widget.recent.isNotEmpty) ...<Widget>[
                 const SizedBox(height: 12),
-                const Text('استعملتها قبل كده',
-                    style: TextStyle(fontSize: 12, color: Brand.mute)),
+                const Text(
+                  'استعملتها قبل كده',
+                  style: TextStyle(fontSize: 12, color: Brand.mute),
+                ),
                 const SizedBox(height: 6),
                 Wrap(
                   spacing: 6,
                   runSpacing: 6,
                   children: <Widget>[
-                    for (final int c in widget.recent)
-                      _dot(c, size: 30),
+                    for (final int c in widget.recent) _dot(c, size: 30),
                   ],
                 ),
               ],
               const SizedBox(height: 12),
-              const Text('كل الألوان',
-                  style: TextStyle(fontSize: 12, color: Brand.mute)),
+              const Text(
+                'أي لون',
+                style: TextStyle(fontSize: 12, color: Brand.mute),
+              ),
+              const SizedBox(height: 6),
+              _saturationValueBox(),
+              const SizedBox(height: 8),
+              _hueBar(),
+              const SizedBox(height: 12),
+              const Text(
+                'ألوان جاهزة',
+                style: TextStyle(fontSize: 12, color: Brand.mute),
+              ),
               const SizedBox(height: 6),
               Wrap(
                 spacing: 6,
@@ -139,6 +193,134 @@ class _ColorPickerDialogState extends State<ColorPickerDialog> {
           child: const Text('تمام'),
         ),
       ],
+    );
+  }
+
+  /// Every colour there is: how strong it is across, how light it is down.
+  Widget _saturationValueBox() {
+    const double height = 150;
+    return SizedBox(
+      height: height,
+      child: LayoutBuilder(
+        builder: (BuildContext context, BoxConstraints box) {
+          void pick(Offset at) {
+            final double s = (at.dx / box.maxWidth).clamp(0.0, 1.0);
+            final double v = 1 - (at.dy / height).clamp(0.0, 1.0);
+            _fromHsv(_hsv.withSaturation(s).withValue(v));
+          }
+
+          return GestureDetector(
+            onPanDown: (DragDownDetails d) => pick(d.localPosition),
+            onPanUpdate: (DragUpdateDetails d) => pick(d.localPosition),
+            child: Container(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: Brand.hair),
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: Stack(
+                  children: <Widget>[
+                    Positioned.fill(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            colors: <Color>[
+                              Colors.white,
+                              HSVColor.fromAHSV(1, _hsv.hue, 1, 1).toColor(),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                    const Positioned.fill(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: <Color>[Colors.transparent, Colors.black],
+                          ),
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      left: (_hsv.saturation * box.maxWidth) - 9,
+                      top: ((1 - _hsv.value) * height) - 9,
+                      child: Container(
+                        width: 18,
+                        height: 18,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          border: Border.all(color: Colors.white, width: 2),
+                          boxShadow: const <BoxShadow>[
+                            BoxShadow(color: Colors.black26, blurRadius: 3),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  /// The strip of all hues, from red round to red.
+  Widget _hueBar() {
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints box) {
+        void pick(Offset at) {
+          final double t = (at.dx / box.maxWidth).clamp(0.0, 1.0);
+          _fromHsv(_hsv.withHue((t * 360) % 360));
+        }
+
+        return GestureDetector(
+          onPanDown: (DragDownDetails d) => pick(d.localPosition),
+          onPanUpdate: (DragUpdateDetails d) => pick(d.localPosition),
+          child: SizedBox(
+            height: 26,
+            child: Stack(
+              children: <Widget>[
+                Positioned.fill(
+                  child: Container(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(8),
+                      gradient: LinearGradient(
+                        colors: <Color>[
+                          for (int i = 0; i <= 6; i++)
+                            HSVColor.fromAHSV(
+                              1,
+                              (i * 60.0) % 360,
+                              1,
+                              1,
+                            ).toColor(),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  left: ((_hsv.hue / 360) * box.maxWidth) - 6,
+                  top: 0,
+                  child: Container(
+                    width: 12,
+                    height: 26,
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(4),
+                      border: Border.all(color: Brand.navy, width: 2),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -196,14 +378,17 @@ bool weakContrast(int background, int foreground) =>
 
 /// Black or white, whichever reads on this colour.
 int readableOn(int background) =>
-    contrastRatio(background, 0xFFFFFFFF) >= contrastRatio(background, 0xFF000000)
-        ? 0xFFFFFFFF
-        : 0xFF000000;
+    contrastRatio(background, 0xFFFFFFFF) >=
+        contrastRatio(background, 0xFF000000)
+    ? 0xFFFFFFFF
+    : 0xFF000000;
 
 double _luminance(int value) {
   double channel(int c) {
     final double v = c / 255;
-    return v <= 0.03928 ? v / 12.92 : math.pow((v + 0.055) / 1.055, 2.4).toDouble();
+    return v <= 0.03928
+        ? v / 12.92
+        : math.pow((v + 0.055) / 1.055, 2.4).toDouble();
   }
 
   final int r = (value >> 16) & 0xFF;

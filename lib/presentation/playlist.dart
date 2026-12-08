@@ -309,12 +309,15 @@ class Playlist {
     return null;
   }
 
-  /// How many parts sit side by side in this arrangement.
-  int get _columns {
+  /// How many parts sit side by side in this arrangement, in the screen's own
+  /// rule: «أعمدة» is one equal column per part, «صفوف» one part per row, and
+  /// «شبكة» two per row. The preview draws from this and the screen is told the
+  /// same arrangement, so the two cannot disagree.
+  int get slotColumns {
     final int count = slots.isEmpty ? 1 : slots.length;
     switch (layout) {
       case PlaylistLayout.pair:
-        return 2;
+        return count;
       case PlaylistLayout.wall:
         return 1;
       case PlaylistLayout.single:
@@ -325,14 +328,113 @@ class Playlist {
     }
   }
 
+  /// How many rows of parts the arrangement makes.
+  int get slotRows {
+    final int count = slots.isEmpty ? 1 : slots.length;
+    return (count / slotColumns).ceil();
+  }
+
   /// The shape of one part of the screen: the reception screen is 1920 by 1080,
   /// cut the way the arrangement cuts it. Two parts side by side are each half
-  /// as wide as the screen, so they are taller than they are wide.
+  /// as wide as the screen, so they are taller than they are wide; a part in
+  /// «صفوف» is a strip across the whole screen.
   double slotAspectAt(int index) {
-    final int count = slots.isEmpty ? 1 : slots.length;
-    final int columns = _columns;
-    final int rows = (count / columns).ceil();
+    final int columns = slotColumns;
+    final int rows = slotRows;
     return (16 * rows) / (9 * columns);
+  }
+
+  /// The first part id that is not taken. Ids are `slot-1`, `slot-2`, and the
+  /// screen needs them unique, so a part added after one was removed takes the
+  /// number that is free instead of the one at the end of the list.
+  String nextSlotId() {
+    final Set<String> used = <String>{for (final PlaylistSlot s in slots) s.id};
+    int n = 1;
+    while (used.contains('slot-$n')) {
+      n++;
+    }
+    return 'slot-$n';
+  }
+
+  /// Gives every part a unique id, keeping the first one it sees and renaming
+  /// the rest. The screen refuses a layout with an empty or repeated id, so a
+  /// list read back from a screen or built by hand is put right before it is
+  /// used instead of stopping the send with a warning.
+  void normaliseSlotIds() {
+    final Set<String> used = <String>{};
+    for (final PlaylistSlot s in slots) {
+      final String id = s.id.trim();
+      if (id.isEmpty || used.contains(id)) {
+        s.id = nextSlotId();
+        used.add(s.id);
+      } else {
+        used.add(id);
+      }
+    }
+  }
+
+  /// Makes the parts a show needs before it goes to the screen.
+  ///
+  /// The screen's fit is a property of a part, not of the show: a show with no
+  /// parts is sent the old fixed template, which carries no fit at all, and the
+  /// screen then fills every pane its own way - a portrait photo comes out cut.
+  /// So a show with files and no parts gets them here, one picture per part up
+  /// to six and one part for the videos, and every part carries its fit.
+  void ensureParts() {
+    if (slots.isNotEmpty || items.isEmpty) return;
+    final int pictures = items.where((MediaItem i) => i.kind == MediaKind.image).length;
+    chooseArrangement(
+      layout == PlaylistLayout.auto ? layoutForCount(pictures) : layout,
+    );
+  }
+
+  /// Picks an arrangement for the show.
+  ///
+  /// A show with no parts yet gets its parts from the files it already has, so
+  /// the arrangement is what the screen is told instead of the old fixed
+  /// template: the pictures are spread one per part up to the six the screen
+  /// takes, and the videos share one part of their own. A show that already has
+  /// parts keeps them and only changes how they sit.
+  void chooseArrangement(PlaylistLayout want) {
+    layout = want;
+    if (slots.isNotEmpty || items.isEmpty) return;
+    final List<MediaItem> images =
+        items.where((MediaItem i) => i.kind == MediaKind.image).toList();
+    final List<MediaItem> videos =
+        items.where((MediaItem i) => i.kind == MediaKind.video).toList();
+    singleImage = false;
+    final bool videoPart = videos.isNotEmpty;
+    if (images.isEmpty) {
+      slots.add(PlaylistSlot(
+        id: nextSlotId(),
+        kind: SlotKind.video,
+        files: <String>[for (final MediaItem v in videos) v.path],
+      ));
+      return;
+    }
+    if (want == PlaylistLayout.single) {
+      slots.add(PlaylistSlot(
+        id: nextSlotId(),
+        files: <String>[for (final MediaItem i in images) i.path],
+      ));
+    } else {
+      // One picture per part, up to the six the screen takes; the pictures
+      // over that join the last part instead of being dropped.
+      final int parts = images.length.clamp(1, 6 - (videoPart ? 1 : 0));
+      for (int p = 0; p < parts; p++) {
+        slots.add(PlaylistSlot(id: nextSlotId()));
+      }
+      for (int i = 0; i < images.length; i++) {
+        slots[i < parts ? i : parts - 1].files.add(images[i].path);
+      }
+    }
+    if (videoPart) {
+      slots.add(PlaylistSlot(
+        id: nextSlotId(),
+        kind: SlotKind.video,
+        files: <String>[for (final MediaItem v in videos) v.path],
+      ));
+    }
   }
 
   /// How one part is fitted on the screen.
@@ -381,8 +483,7 @@ class Playlist {
       }
     }
     if (slots.length >= 6) return null;
-    final PlaylistSlot made =
-        PlaylistSlot(id: 'slot-${slots.length + 1}', kind: want);
+    final PlaylistSlot made = PlaylistSlot(id: nextSlotId(), kind: want);
     made.files.add(item.path);
     slots.add(made);
     return made;
@@ -444,11 +545,10 @@ class Playlist {
     if (layout == PlaylistLayout.single && slots.length > 1) {
       out.add('«عنصر واحد كبير» بياخد جزء واحد. اختار تقسيمة تانية أو شيل الأجزاء الزيادة.');
     }
-    final Set<String> seen = <String>{};
+    // A part with no id or a repeated one is the program's own mistake, not
+    // his: the ids are made unique before the show is sent, so nothing here
+    // stops the send for it.
     for (final PlaylistSlot slot in slots) {
-      if (slot.id.trim().isEmpty || !seen.add(slot.id)) {
-        out.add('فيه جزء من غير معرّف أو بمعرّف مكرر. اعمله جزء جديد.');
-      }
       for (final String path in slot.files) {
         final SlotKind? kind = slotKindOfFile(path);
         if (kind == null) {
@@ -491,6 +591,36 @@ class Playlist {
     return 'images';
   }
 
+  /// The parts as the screen must get them: `slot-1`, `slot-2`, ... with no
+  /// empty or repeated id. The screen refuses a layout with two parts of the
+  /// same name, and he cannot fix an id he never sees, so the program puts them
+  /// right on the way out instead of stopping the send with a warning.
+  List<PlaylistSlot> wireSlots() {
+    final Set<String> used = <String>{};
+    final List<PlaylistSlot> out = <PlaylistSlot>[];
+    int n = 1;
+    for (final PlaylistSlot slot in slots) {
+      String id = slot.id.trim();
+      if (id.isEmpty || used.contains(id)) {
+        while (used.contains('slot-$n')) {
+          n++;
+        }
+        id = 'slot-$n';
+      }
+      used.add(id);
+      out.add(PlaylistSlot(
+        id: id,
+        kind: slot.kind,
+        fit: slot.fit,
+        fitAuto: slot.fitAuto,
+        play: slot.play,
+        intervalMs: slot.intervalMs,
+        files: <String>[...slot.files],
+      ));
+    }
+    return out;
+  }
+
   /// The manifest the screen applies: the files it must keep, in order, with
   /// how long each picture stays, the shape, and the hours it plays.
   Map<String, dynamic> toManifest({
@@ -521,8 +651,8 @@ class Playlist {
               'background': Ticker.rgbHex(background),
               'shadow': slotShadow,
               'slots': <Map<String, dynamic>>[
-                for (int i = 0; i < slots.length; i++)
-                  slots[i].toWire(fit: fitFor(i)),
+                for (int i = 0; i < wireSlots().length; i++)
+                  wireSlots()[i].toWire(fit: fitFor(i)),
               ],
             }
           : <String, dynamic>{
@@ -642,6 +772,10 @@ class Playlist {
         }
       }
     }
+    // Ids read back from a screen are put right here: a layout the screen
+    // applied from an old template can name two parts the same, and that must
+    // not turn into a warning that stops the next send.
+    show.normaliseSlotIds();
     return show;
   }
 

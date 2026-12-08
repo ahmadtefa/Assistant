@@ -39,6 +39,7 @@ class MainActivity : FlutterActivity() {
         super.onCreate(savedInstanceState)
         createCallChannel()
         askForNotificationPermission()
+        startKeepAlive()
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -65,6 +66,10 @@ class MainActivity : FlutterActivity() {
                     }
                     "messagePing" -> {
                         ping()
+                        result.success(null)
+                    }
+                    "keepAlive" -> {
+                        startKeepAlive()
                         result.success(null)
                     }
                     else -> result.notImplemented()
@@ -99,6 +104,20 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    /// Keeps the program running after the screen goes dark, so a message
+    /// still arrives and still rings.
+    private fun startKeepAlive() {
+        try {
+            val intent = Intent(this, KeepAliveService::class.java)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                startForegroundService(intent)
+            } else {
+                startService(intent)
+            }
+        } catch (_: Exception) {
+        }
     }
 
     private fun permissionsStatus(): Map<String, Boolean> {

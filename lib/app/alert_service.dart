@@ -20,6 +20,10 @@ class AlertService {
   static Process? _ringProcess;
 
   static Future<void> init() async {
+    if (Platform.isAndroid) {
+      await startKeepAlive();
+      return;
+    }
     if (!Platform.isWindows) return;
     try {
       await windowManager.ensureInitialized();
@@ -48,6 +52,18 @@ class AlertService {
           r"$p = New-Object System.Media.SoundPlayer '" + ring.path + r"'; $p.Load()",
         ],
       );
+    } catch (_) {}
+  }
+
+  /// Keeps the program alive on the phone after the screen is locked, so a
+  /// message arrives and rings instead of waiting for the program to be opened.
+  ///
+  /// The connection itself lives in the program, so what this asks the phone
+  /// for is one quiet line in the notifications that holds the program up.
+  static Future<void> startKeepAlive() async {
+    if (!Platform.isAndroid) return;
+    try {
+      await _channel.invokeMethod<void>('keepAlive');
     } catch (_) {}
   }
 

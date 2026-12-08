@@ -17,9 +17,15 @@ class TvError implements Exception {
   final String? custom;
 
   /// What happened and what to do about it, in one line.
+  ///
+  /// The screen writes its own line in Arabic, with the fix beside it. Its
+  /// words are about the thing that was actually refused, so they win over the
+  /// general line for the status code.
   String get message {
     final String? c = custom;
     if (c != null) return c;
+    final String fromScreen = _screenLine();
+    if (fromScreen.isNotEmpty) return fromScreen;
     switch (statusCode) {
       case 401:
         return 'الشاشة مش عارفة الجهاز ده. الاقتران بكود الـPIN من جديد.';
@@ -37,6 +43,22 @@ class TvError implements Exception {
       default:
         return 'الشاشة رفضت الطلب ($statusCode). التأكد إن برنامج الشاشة '
             'شغال على نفس الشبكة الداخلية.';
+    }
+  }
+
+  /// The words the screen sent back, or an empty line when it sent none.
+  String _screenLine() {
+    try {
+      final Object? decoded = jsonDecode(body);
+      if (decoded is! Map) return '';
+      final String error = (decoded['error'] as String?)?.trim() ?? '';
+      final String fix = (decoded['fix'] as String?)?.trim() ?? '';
+      if (error.isEmpty && fix.isEmpty) return '';
+      if (error.isEmpty) return fix;
+      if (fix.isEmpty) return error;
+      return '$error — $fix';
+    } catch (_) {
+      return '';
     }
   }
 

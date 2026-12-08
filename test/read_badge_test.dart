@@ -31,16 +31,6 @@ void main() {
     }
   }
 
-  /// The mark drawn over one tab. Only the tab that is not the one on screen
-  /// draws its badge, because the open tab shows its filled icon instead.
-  bool marked(int tab) => find
-      .descendant(
-        of: find.byType(NavigationDestination).at(tab),
-        matching: find.byType(Badge),
-      )
-      .evaluate()
-      .any((Element e) => (e.widget as Badge).isLabelVisible);
-
   /// The number drawn over one tab, or null when the tab shows no badge.
   String? label(int tab) {
     final Finder dests = find.byType(NavigationDestination);

@@ -24,6 +24,15 @@ class FakeScreen {
   /// is refused, the way the real screen refuses it.
   int applied = 0;
 
+  /// Drops the event lines the way a screen that restarts, or a Wi-Fi drop,
+  /// does. The screen keeps listening, so the program can open a new one.
+  Future<void> cutEvents() async {
+    for (final WebSocket ws in _sockets) {
+      await ws.close();
+    }
+    _sockets.clear();
+  }
+
   int get port => _http.port;
   int get udpPort => _udp.port;
 

@@ -519,7 +519,11 @@ class TvClient {
   ///
   /// The stream closes when the screen drops the connection, so the caller
   /// knows to look for the screen again instead of waiting forever.
-  Stream<TvEvent> events() {
+  ///
+  /// [onOpen] runs once the socket is really open: only then is the screen
+  /// reachable, so the caller's status follows the line, not the last send
+  /// that happened to work.
+  Stream<TvEvent> events({void Function()? onOpen}) {
     final StreamController<TvEvent> out = StreamController<TvEvent>();
     WebSocket? socket;
     bool closed = false;
@@ -533,6 +537,11 @@ class TvClient {
               ? null
               : <String, dynamic>{'Authorization': 'Bearer $t'},
         ).timeout(_timeout);
+        if (closed) {
+          await socket!.close();
+          return;
+        }
+        onOpen?.call();
         socket!.listen(
           (Object? data) {
             try {

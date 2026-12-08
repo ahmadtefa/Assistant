@@ -40,6 +40,17 @@ class TvController extends ChangeNotifier {
   DateTime? _lastOkAt;
   StreamSubscription<TvEvent>? _events;
 
+  /// Whether the screen's event socket is open right now. The status follows
+  /// this line, not the last send that happened to work: a program that cannot
+  /// hear the screen is not connected to it.
+  bool _linkUp = false;
+  Timer? _reconnect;
+  int _reconnectStep = 0;
+  bool _disposed = false;
+
+  /// How long the program waits before opening the line again, then longer.
+  static const List<int> _reconnectSeconds = <int>[2, 4, 8, 15];
+
   List<TvScreen> get screens => discovery.screens.values.toList();
 
   /// Asks the screen what it is showing now, so a program that just connected
@@ -69,7 +80,14 @@ class TvController extends ChangeNotifier {
   DateTime? get lastOkAt => _lastOkAt;
 
   /// Whether the screen answered on the last try.
-  bool get reachable => _problem == null && _client != null;
+  bool get reachable => _problem == null && _client != null && _linkUp;
+
+  /// Whether the line to the screen is open now. This is the real connection:
+  /// it drops the moment the screen stops answering, before anything is sent.
+  bool get connected => _linkUp && _client != null;
+
+  /// Whether the program is trying to get the line back after it was cut.
+  bool get reconnecting => _reconnect?.isActive ?? false;
 
   bool get isPaired => (_client?.token ?? '').isNotEmpty;
 
@@ -646,15 +664,14 @@ class TvController extends ChangeNotifier {
       return;
     }
     _problem = null;
-    _lastOkAt = DateTime.now();
-    try {
+    final bool ok = await _onceMore(() async {
       _call = await client.call(from: from, role: role, timeoutSec: timeoutSec);
+    });
+    if (ok) {
+      _lastOkAt = DateTime.now();
       _state = TvCallState.ringing;
-      notifyListeners();
-    } on TvError catch (e) {
-      _problem = e.message;
-      notifyListeners();
     }
+    notifyListeners();
   }
 
   /// Answers the call from this program, whichever program that is.
@@ -664,14 +681,11 @@ class TvController extends ChangeNotifier {
     final TvClient? client = _client;
     final TvCall? c = _call;
     if (client == null || c == null) return;
-    try {
+    final bool ok = await _onceMore(() async {
       await client.answer(c.id, by: by.isEmpty ? role : by);
-      _state = TvCallState.answered;
-      notifyListeners();
-    } on TvError catch (e) {
-      _problem = e.message;
-      notifyListeners();
-    }
+    });
+    if (ok) _state = TvCallState.answered;
+    notifyListeners();
   }
 
   /// Tells the screen the call is over with nobody coming, so it stops ringing
@@ -680,21 +694,28 @@ class TvController extends ChangeNotifier {
     final TvClient? client = _client;
     final TvCall? c = _call;
     if (client == null || c == null) return;
-    try {
+    final bool ok = await _onceMore(() async {
       await client.cancel(c.id);
-      _state = TvCallState.idle;
-      notifyListeners();
-    } on TvError catch (e) {
-      _problem = e.message;
-      notifyListeners();
-    }
+    });
+    if (ok) _state = TvCallState.idle;
+    notifyListeners();
   }
 
   Future<void> _watch() async {
     final TvClient? client = _client;
     if (client == null) return;
     await _events?.cancel();
-    _events = client.events().listen(
+    _events = client.events(
+      onOpen: () {
+        // Only a socket that is really open counts: the red line goes away and
+        // the wait to try again starts from the beginning.
+        _linkUp = true;
+        _reconnectStep = 0;
+        _problem = null;
+        _lastOkAt = DateTime.now();
+        notifyListeners();
+      },
+    ).listen(
       (TvEvent e) {
         switch (e.type) {
           case 'call.ringing':
@@ -730,16 +751,73 @@ class TvController extends ChangeNotifier {
             break;
         }
       },
-      onError: (Object _) {
-        _problem = 'الاتصال بالشاشة اتقطع. التأكد إن الشاشة شغالة على نفس '
-            'الشبكة الداخلية.';
-        notifyListeners();
-      },
+      onError: (Object _) => _onLinkLost(),
+      onDone: () => _onLinkLost(),
+      cancelOnError: true,
     );
+  }
+
+  /// The line to the screen was cut: the program says so at once and opens it
+  /// again on its own, so nobody has to pair the screen again after a Wi-Fi
+  /// drop or a screen restart.
+  void _onLinkLost() {
+    if (_disposed) return;
+    final bool was = _linkUp;
+    _linkUp = false;
+    _problem = 'الاتصال بالشاشة اتقطع. البرنامج بيحاول يرجع الاتصال لوحده؛ '
+        'لو فضل مقطوع اتأكد إن الشاشة شغالة على نفس الشبكة.';
+    notifyListeners();
+    if (was || _reconnect == null || !_reconnect!.isActive) {
+      _scheduleReconnect();
+    }
+  }
+
+  void _scheduleReconnect() {
+    _reconnect?.cancel();
+    final int wait = _reconnectSeconds[
+        _reconnectStep.clamp(0, _reconnectSeconds.length - 1)];
+    if (_reconnectStep < _reconnectSeconds.length - 1) _reconnectStep++;
+    _reconnect = Timer(Duration(seconds: wait), () async {
+      if (_disposed) return;
+      await _watch();
+      if (_disposed) return;
+      // The socket alone is not proof: one small question says whether the
+      // screen is really there and clears the red line.
+      await checkReachable();
+      if (!_linkUp && !_disposed) _scheduleReconnect();
+    });
+    notifyListeners();
+  }
+
+  /// A request that failed because the line was down is sent once more after
+  /// the line comes back. Once, so a bell is never rung twice for one press.
+  Future<bool> _onceMore(Future<void> Function() send) async {
+    try {
+      await send();
+      return true;
+    } catch (_) {
+      if (_disposed) return false;
+      await _watch();
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+      try {
+        await send();
+        return true;
+      } catch (e) {
+        _problem = e is TvError
+            ? e.message
+            : 'الشاشة مش بتستجيب. اتأكد إنها شغالة على نفس الشبكة، '
+                'وبعدها جرب تاني.';
+        notifyListeners();
+        return false;
+      }
+    }
   }
 
   @override
   void dispose() {
+    _disposed = true;
+    _reconnect?.cancel();
+    _reconnect = null;
     _events?.cancel();
     discovery.stop();
     super.dispose();

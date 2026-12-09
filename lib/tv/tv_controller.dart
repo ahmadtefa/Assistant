@@ -832,6 +832,22 @@ class TvController extends ChangeNotifier {
     final ({String ip, int port})? typed = parseScreenAddress(savedId);
     if (typed == null) return false;
     if (!_restoreTried.add(savedId)) return false;
+    bool landed = false;
+    try {
+      landed = await _restoreByAddress(savedId, typed, savedName, token);
+    } finally {
+      // A screen that was off this time is tried again next time.
+      if (!landed) _restoreTried.remove(savedId);
+    }
+    return landed;
+  }
+
+  Future<bool> _restoreByAddress(
+    String savedId,
+    ({String ip, int port}) typed,
+    String? savedName,
+    String token,
+  ) async {
     final TvScreen target = TvScreen(
       id: savedId,
       name: savedName ?? 'شاشة ${typed.ip}',
@@ -906,12 +922,15 @@ class TvController extends ChangeNotifier {
 
   /// Rings the bell on the screen. The screen shows the red circle and stops
   /// the show until somebody answers or the timeout runs out.
-  Future<void> ring({required String from, int timeoutSec = 45}) async {
+  /// True only when the screen itself took this call. A call that failed
+  /// leaves the old state alone, so the caller must not read the state to know
+  /// whether this one landed.
+  Future<bool> ring({required String from, int timeoutSec = 45}) async {
     final TvClient? client = _client;
     if (client == null) {
       _problem = 'الشاشة مش مقترنة. الاقتران بكود الـPIN مرة واحدة.';
       notifyListeners();
-      return;
+      return false;
     }
     _problem = null;
     final bool ok = await _onceMore(() async {
@@ -922,6 +941,7 @@ class TvController extends ChangeNotifier {
       _state = TvCallState.ringing;
     }
     notifyListeners();
+    return ok;
   }
 
   /// Answers the call from this program, whichever program that is.

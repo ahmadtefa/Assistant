@@ -112,7 +112,7 @@ class AssistantServer {
       }
     }
     if (waiting == null) return;
-    await tv.ring(from: waiting.managerName);
+    await _ringSafely(tv, waiting.managerName);
   }
 
   /// A call that did not land is tried again every few seconds until the
@@ -125,8 +125,7 @@ class AssistantServer {
   /// come out as an error on the way out.
   Future<bool> _ringSafely(TvController tv, String from) async {
     try {
-      await tv.ring(from: from);
-      return true;
+      return await tv.ring(from: from);
     } catch (_) {
       return false;
     }
@@ -147,7 +146,7 @@ class AssistantServer {
     // The call stays in the state either way, so a screen that is away gets it
     // when it comes back instead of losing it.
     final bool sent = await _ringSafely(tv, call.managerName);
-    if (sent && tv.callState == TvCallState.ringing) {
+    if (sent) {
       _screenRetry?.cancel();
       _screenRetry = null;
       return '';
@@ -188,10 +187,8 @@ class AssistantServer {
         return;
       }
       if (!await _ringSafely(tv, waiting.managerName)) return;
-      if (tv.callState == TvCallState.ringing) {
-        _screenRetry?.cancel();
-        _screenRetry = null;
-      }
+      _screenRetry?.cancel();
+      _screenRetry = null;
     });
   }
 

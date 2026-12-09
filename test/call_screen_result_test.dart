@@ -119,6 +119,21 @@ void main() {
     },
   );
 
+  test('a second bell the screen refuses is not reported as rung', () async {
+    final (TvController tv, FakeScreen fake) = await attach();
+    client.placeCall();
+    await waitFor(() => rung == true);
+    rung = null;
+    fake.refuseCalls = true;
+    client.placeCall();
+    await waitFor(() => rung != null);
+    expect(rung, isFalse, reason: 'the old ringing state must not count');
+    expect(reason, contains('الشاشة مش بترد'));
+    fake.refuseCalls = false;
+    tv.dispose();
+    await fake.stop();
+  });
+
   test('the secretary program gives its screen to the server it hosts', () {
     final String src = File('lib/app/secretary_app.dart').readAsStringSync();
     expect(src, contains('server.attachScreen(tv)'));

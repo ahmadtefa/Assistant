@@ -56,6 +56,7 @@ class _SecretaryAppState extends State<SecretaryApp>
   bool _showPermissions = false;
   Timer? _permTimer;
   Timer? _callTimer;
+  Timer? _pairRetry;
   TvController? _tv;
   String? _tvAlertId;
 
@@ -88,6 +89,7 @@ class _SecretaryAppState extends State<SecretaryApp>
     _backupTimer?.cancel();
     _permTimer?.cancel();
     _callTimer?.cancel();
+    _pairRetry?.cancel();
     _server?.attachScreen(null);
     _tv?.dispose();
     WidgetsBinding.instance.removeObserver(this);
@@ -163,16 +165,33 @@ class _SecretaryAppState extends State<SecretaryApp>
       if (widget.tvController == null &&
           settings.tvToken != null &&
           settings.tvScreenId != null) {
+        // The screen is found by its saved address when discovery does not
+        // hear it, and tried again every few seconds until it answers.
         void useStoredToken() {
-          if (tv.isPaired) return;
+          if (tv.isPaired) {
+            _pairRetry?.cancel();
+            _pairRetry = null;
+            return;
+          }
           for (final TvScreen x in tv.screens) {
             if (x.id == settings.tvScreenId) {
               unawaited(tv.pair(x, '', token: settings.tvToken));
               return;
             }
           }
+          unawaited(
+            tv.restorePairing(
+              savedId: settings.tvScreenId!,
+              token: settings.tvToken!,
+            ),
+          );
         }
 
+        _pairRetry?.cancel();
+        _pairRetry = Timer.periodic(
+          const Duration(seconds: 10),
+          (Timer _) => useStoredToken(),
+        );
         tv.addListener(useStoredToken);
         useStoredToken();
       }

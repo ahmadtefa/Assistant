@@ -125,4 +125,23 @@ void main() {
     expect(Ticker.fromJson(<String, dynamic>{'fontSize': 200}).fontSize, 120);
     expect(Ticker.fromJson(<String, dynamic>{}).fontSize, 48);
   });
+
+  testWidgets('a very narrow bar gets a hint, a wide one gets nothing', (
+    WidgetTester tester,
+  ) async {
+    const String hint = 'العرض ده صغير أوي، النص مش هيبان';
+    final Ticker ticker = Ticker(enabled: true)..width = 0.1;
+    await tester.pumpWidget(host(ticker, onChanged: () {}));
+    await tester.tap(find.text('الشكل والخط'));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text(hint), findsOneWidget);
+    ticker.width = 0.2;
+    await tester.pumpWidget(host(ticker, onChanged: () {}));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text(hint), findsNothing);
+    ticker.width = 0.5;
+    await tester.pumpWidget(host(ticker, onChanged: () {}));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text(hint), findsNothing);
+  });
 }

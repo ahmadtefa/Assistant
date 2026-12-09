@@ -18,6 +18,9 @@ import 'theme.dart';
 /// screen. That is what stops Arabic letters from jumping while they are being
 /// typed: a controller built again on every rebuild loses the letters the
 /// keyboard has not finished joining yet.
+/// Below this share of the screen the words do not show on an opaque bar.
+const double narrowTickerWidth = 0.2;
+
 class TickerCard extends StatefulWidget {
   const TickerCard({
     super.key,
@@ -408,6 +411,16 @@ class _TickerCardState extends State<TickerCard> {
                 label: '${(t.width * 100).round()}%',
                 onChanged: (double v) => _change(() => t.width = v),
               ),
+              // A bar this narrow shows no words at all on the screen, which
+              // reads as a broken screen. A hint, not a block.
+              if (t.width < narrowTickerWidth)
+                const Padding(
+                  padding: EdgeInsets.only(bottom: 6),
+                  child: Text(
+                    'العرض ده صغير أوي، النص مش هيبان',
+                    style: TextStyle(fontSize: 11, color: Brand.amber),
+                  ),
+                ),
             ],
           ),
           const SizedBox(height: 10),

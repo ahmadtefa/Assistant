@@ -1007,6 +1007,12 @@ class Ticker {
   Map<String, dynamic> toWire() => <String, dynamic>{
     ...toJson(),
     'fontFamily': wireFont,
+    // Always a solid colour, never transparent: words over a white area are
+    // unreadable otherwise. A strip with no background of its own gets the
+    // default dark one here.
+    'tickerBackgroundColor': noBackground
+        ? rgbHex(defaultBackground)
+        : rgbHex(background),
   };
 
   static Ticker fromJson(Object? raw) {

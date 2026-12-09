@@ -7,6 +7,7 @@ import '../presentation/playlist.dart';
 import 'tv_client.dart';
 import 'tv_discovery.dart';
 import 'tv_screen.dart';
+import 'video_prep.dart';
 
 /// What the office program knows about the bell on one reception screen.
 enum TvCallState { idle, ringing, answered, missed }
@@ -39,6 +40,7 @@ class TvController extends ChangeNotifier {
   /// الاتصال» instead of telling the person the screen cannot be reached.
   int _failedTries = 0;
   bool _reconnecting = false;
+  bool _preparing = false;
 
   /// True while the line is being opened again after a cut. The page shows
   /// this instead of the red line, so a blink on the network does not look
@@ -188,6 +190,10 @@ class TvController extends ChangeNotifier {
 
   /// How far the file being sent has gone, 0..1, and which file it is.
   double? get uploadProgress => _uploadProgress;
+
+  /// True while a video is being made into the shape the screen plays, before
+  /// anything is sent.
+  bool get preparing => _preparing;
   String? get uploadingFile => _uploadingFile;
 
   /// The files on the screen's stick right now.
@@ -489,6 +495,7 @@ class TvController extends ChangeNotifier {
     bool hideHeader = false,
     int revision = 1,
     void Function(int used)? onRevisionUsed,
+    VideoPrep? videoPrep,
   }) async {
     final TvClient? client = _client;
     if (client == null) {
@@ -504,9 +511,39 @@ class TvController extends ChangeNotifier {
     try {
       // The room check first: the screen refuses in the middle of a send when
       // the stick fills up, and half a show is worse than none.
+      // Every video becomes the one shape the screen plays before anything is
+      // sent. A file that already has it is left alone.
+      final Map<String, String> ready = <String, String>{};
+      if (videoPrep != null) {
+        final List<MediaItem> videos = show.items
+            .where((MediaItem i) => i.kind == MediaKind.video)
+            .toList();
+        for (int i = 0; i < videos.length; i++) {
+          final MediaItem v = videos[i];
+          _preparing = true;
+          _uploadingFile = v.name;
+          _uploadProgress = 0;
+          notifyListeners();
+          double shown = 0;
+          ready[v.path] = await videoPrep.prepare(
+            v.path,
+            onProgress: (double f) {
+              final double overall = (i + f) / videos.length;
+              if ((overall - shown).abs() >= 0.01) {
+                shown = overall;
+                _uploadProgress = overall;
+                notifyListeners();
+              }
+            },
+          );
+        }
+        _preparing = false;
+        _uploadProgress = 0;
+        notifyListeners();
+      }
       int total = 0;
       for (final MediaItem item in show.items) {
-        total += await File(item.path).length();
+        total += await File(ready[item.path] ?? item.path).length();
       }
       final TvSpace room = await client.checkSpace(total);
       if (!room.ok) {
@@ -519,7 +556,10 @@ class TvController extends ChangeNotifier {
       // still while the screen writes to its stick.
       int sentBefore = 0;
       for (final MediaItem item in show.items) {
-        final List<int> bytes = await read(item);
+        final String? converted = ready[item.path];
+        final List<int> bytes = converted != null && converted != item.path
+            ? await File(converted).readAsBytes()
+            : await read(item);
         _uploadingFile = item.name;
         _uploadProgress = total == 0 ? 0 : sentBefore / total;
         notifyListeners();
@@ -595,6 +635,13 @@ class TvController extends ChangeNotifier {
       _uploadingFile = null;
       notifyListeners();
       return true;
+    } on VideoPrepError catch (e) {
+      _preparing = false;
+      _uploadProgress = null;
+      _uploadingFile = null;
+      _problem = e.message;
+      notifyListeners();
+      return false;
     } on TvError catch (e) {
       _problem = e.message;
       notifyListeners();

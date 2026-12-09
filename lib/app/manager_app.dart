@@ -16,6 +16,7 @@ import '../presentation/live_capture.dart';
 import '../presentation/playlist.dart';
 import '../tv/kiosk_exit.dart';
 import '../tv/tv_screen.dart';
+import '../tv/video_prep.dart';
 import 'alert_service.dart';
 import 'brand_name_block.dart';
 import 'conversation.dart';
@@ -1950,7 +1951,9 @@ class _ManagerAppState extends State<ManagerApp>
         if (_sending) ...<Widget>[
           _card(<Widget>[
             Text(
-              'بيتبعت: ${_tv?.uploadingFile ?? 'بيبدأ'}',
+              (_tv?.preparing ?? false)
+                  ? 'بيجهّز الفيديو: ${_tv?.uploadingFile ?? ''}'
+                  : 'بيتبعت: ${_tv?.uploadingFile ?? 'بيبدأ'}',
               style: const TextStyle(fontSize: 13, color: Brand.navy),
             ),
             const SizedBox(height: 8),
@@ -1963,7 +1966,10 @@ class _ManagerAppState extends State<ManagerApp>
             Text(
               _tv?.uploadProgress == null
                   ? 'بيحسب المساحة الأول.'
-                  : 'خلص ${((_tv!.uploadProgress!) * 100).round()}٪',
+                  : (_tv?.preparing ?? false)
+                      ? 'التحويل خلص ${((_tv!.uploadProgress!) * 100).round()}٪. '
+                          'الفيديو بيتحوّل مرة واحدة لشكل الشاشة.'
+                      : 'خلص ${((_tv!.uploadProgress!) * 100).round()}٪',
               style: const TextStyle(fontSize: 12, color: Brand.mute),
             ),
           ]),
@@ -2810,6 +2816,7 @@ class _ManagerAppState extends State<ManagerApp>
           ? null
           : () => File(store.presentation.brand.logoPath).readAsBytes(),
       hideHeader: store.presentation.hideHeader,
+      videoPrep: await VideoPrep.locate(),
     );
     if (!mounted) return;
     setState(() => _sending = false);

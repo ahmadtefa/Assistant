@@ -113,6 +113,24 @@ jobs:
         run: |
           Copy-Item -Recurse build/windows/x64/runner/Release dist/manager
           Rename-Item dist/manager/kayan_assistant.exe 'Kayan-Manager.exe'
+      # The manager turns every video into the one shape the screen plays, with
+      # ffmpeg. It ships in a tools folder beside the program, so the office
+      # installs nothing.
+      - name: Converter for videos in the manager
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $url = 'https://github.com/GyanD/codexffmpeg/releases/download/7.1.1/ffmpeg-7.1.1-essentials_build.zip'
+          $zip = Join-Path $env:RUNNER_TEMP 'ffmpeg.zip'
+          Invoke-WebRequest -Uri $url -OutFile $zip
+          $out = Join-Path $env:RUNNER_TEMP 'ffmpeg'
+          Expand-Archive -Path $zip -DestinationPath $out -Force
+          $exe = Get-ChildItem $out -Recurse -Filter ffmpeg.exe | Select-Object -First 1
+          if (-not $exe) { throw 'ffmpeg.exe is not in the download' }
+          New-Item -ItemType Directory -Force dist/manager/tools | Out-Null
+          Copy-Item $exe.FullName dist/manager/tools/ffmpeg.exe
+          & dist/manager/tools/ffmpeg.exe -hide_banner -encoders | Select-String libx264
+          if ($LASTEXITCODE -ne 0 -and -not (& dist/manager/tools/ffmpeg.exe -hide_banner -encoders | Select-String libx264)) { throw 'this ffmpeg has no libx264' }
       # Every Windows build writes into the same folder, so this comes after
       # both programs are copied out. Before that it overwrote the manager and
       # the package shipped the server under the manager's name.

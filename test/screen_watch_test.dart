@@ -46,7 +46,13 @@ void main() {
     expect(await tv.checkReachable(), isTrue);
     final DateTime? last = tv.lastOkAt;
     await screen.stop();
+    // One miss is a quiet socket on an office network, not a lost screen.
     expect(await tv.checkReachable(), isFalse);
+    expect(tv.problem, isNull);
+    await tv.checkReachable();
+    expect(tv.problem, isNull);
+    // Three misses in a row is a screen that is gone.
+    await tv.checkReachable();
     expect(tv.problem, isNotNull);
     // The old time stays: it is what says since when the screen is out.
     expect(tv.lastOkAt, last);

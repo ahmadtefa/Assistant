@@ -571,6 +571,11 @@ class TvClient {
           await socket!.close();
           return;
         }
+        // A socket that stays quiet is closed by the router or by the screen's
+        // own machine, and the program then reads a normal quiet line as a cut
+        // one. A ping every twenty seconds keeps it open, the same rhythm the
+        // screen keeps on its side.
+        socket!.pingInterval = const Duration(seconds: 20);
         onOpen?.call();
         socket!.listen(
           (Object? data) {

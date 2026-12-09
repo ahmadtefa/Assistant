@@ -21,11 +21,29 @@ class TvController extends ChangeNotifier {
     TvDiscovery? discovery,
     this.clientName = 'برنامج المكتب',
     this.role = 'manager',
-  }) : discovery = discovery ?? TvDiscovery();
+    List<int>? reconnectSeconds,
+  })  : discovery = discovery ?? TvDiscovery(),
+        reconnectSeconds = reconnectSeconds ?? defaultReconnectSeconds;
 
   final TvDiscovery discovery;
   final String clientName;
   final String role;
+
+  /// How long the program waits before opening the line again, then longer.
+  final List<int> reconnectSeconds;
+
+  static const List<int> defaultReconnectSeconds = <int>[2, 4, 8, 15];
+
+  /// How many tries in a row have failed. One cut line is normal on an office
+  /// network: the program opens it again quietly and says «جاري إعادة
+  /// الاتصال» instead of telling the person the screen cannot be reached.
+  int _failedTries = 0;
+  bool _reconnecting = false;
+
+  /// True while the line is being opened again after a cut. The page shows
+  /// this instead of the red line, so a blink on the network does not look
+  /// like a screen that is gone.
+  bool get reconnecting => _reconnecting && !_linkUp;
 
   TvClient? _client;
   TvCall? _call;
@@ -47,9 +65,6 @@ class TvController extends ChangeNotifier {
   Timer? _reconnect;
   int _reconnectStep = 0;
   bool _disposed = false;
-
-  /// How long the program waits before opening the line again, then longer.
-  static const List<int> _reconnectSeconds = <int>[2, 4, 8, 15];
 
   List<TvScreen> get screens => discovery.screens.values.toList();
 
@@ -85,9 +100,6 @@ class TvController extends ChangeNotifier {
   /// Whether the line to the screen is open now. This is the real connection:
   /// it drops the moment the screen stops answering, before anything is sent.
   bool get connected => _linkUp && _client != null;
-
-  /// Whether the program is trying to get the line back after it was cut.
-  bool get reconnecting => _reconnect?.isActive ?? false;
 
   bool get isPaired => (_client?.token ?? '').isNotEmpty;
 
@@ -201,15 +213,25 @@ class TvController extends ChangeNotifier {
       // ten seconds and must not load the screen down.
       await client.info();
       _problem = null;
+      _failedTries = 0;
       _lastOkAt = DateTime.now();
       notifyListeners();
       return true;
     } on TvError catch (e) {
+      // The screen answered, so this is not a cut line: it is the screen's own
+      // answer (a key it does not know, a request it refuses) and it is worth
+      // showing as it is.
       _problem = e.message;
       notifyListeners();
       return false;
     } catch (_) {
-      _problem = 'مش قادر أوصل للشاشة. اتأكد إنها شغالة على نفس الشبكة.';
+      // No answer at all. One missed answer on an office network is normal, so
+      // the line stays calm until three tries in a row have failed.
+      _failedTries++;
+      _problem = _failedTries >= 3
+          ? 'مش قادر أوصل للشاشة بعد ثلاث محاولات. اتأكد إنها شغالة على نفس '
+              'الشبكة، وإن كابل الشبكة أو الواي فاي شغال.'
+          : null;
       notifyListeners();
       return false;
     } finally {
@@ -778,10 +800,12 @@ class TvController extends ChangeNotifier {
     await _events?.cancel();
     _events = client.events(
       onOpen: () {
-        // Only a socket that is really open counts: the red line goes away and
-        // the wait to try again starts from the beginning.
+        // Only a socket that is really open counts: the line is back, the wait
+        // starts from the beginning, and nothing red is left on the page.
         _linkUp = true;
         _reconnectStep = 0;
+        _failedTries = 0;
+        _reconnecting = false;
         _problem = null;
         _lastOkAt = DateTime.now();
         notifyListeners();
@@ -828,15 +852,17 @@ class TvController extends ChangeNotifier {
     );
   }
 
-  /// The line to the screen was cut: the program says so at once and opens it
-  /// again on its own, so nobody has to pair the screen again after a Wi-Fi
-  /// drop or a screen restart.
+  /// The line to the screen was cut. On an office network that happens on its
+  /// own: the router closes a socket that has been quiet, the screen restarts,
+  /// a laptop changes from cable to Wi-Fi. The program opens the line again
+  /// quietly, and only says the screen cannot be reached after three tries in
+  /// a row have failed.
   void _onLinkLost() {
     if (_disposed) return;
     final bool was = _linkUp;
     _linkUp = false;
-    _problem = 'الاتصال بالشاشة اتقطع. البرنامج بيحاول يرجع الاتصال لوحده؛ '
-        'لو فضل مقطوع اتأكد إن الشاشة شغالة على نفس الشبكة.';
+    _reconnecting = true;
+    _problem = null;
     notifyListeners();
     if (was || _reconnect == null || !_reconnect!.isActive) {
       _scheduleReconnect();
@@ -845,17 +871,27 @@ class TvController extends ChangeNotifier {
 
   void _scheduleReconnect() {
     _reconnect?.cancel();
-    final int wait = _reconnectSeconds[
-        _reconnectStep.clamp(0, _reconnectSeconds.length - 1)];
-    if (_reconnectStep < _reconnectSeconds.length - 1) _reconnectStep++;
+    final int wait = reconnectSeconds[
+        _reconnectStep.clamp(0, reconnectSeconds.length - 1)];
+    if (_reconnectStep < reconnectSeconds.length - 1) _reconnectStep++;
     _reconnect = Timer(Duration(seconds: wait), () async {
       if (_disposed) return;
       await _watch();
       if (_disposed) return;
       // The socket alone is not proof: one small question says whether the
-      // screen is really there and clears the red line.
+      // screen is really there.
       await checkReachable();
-      if (!_linkUp && !_disposed) _scheduleReconnect();
+      if (_disposed) return;
+      if (!_linkUp) {
+        _failedTries++;
+        _problem = _failedTries >= 3
+            ? 'مش قادر أوصل للشاشة بعد ثلاث محاولات. اتأكد إنها شغالة على نفس '
+                'الشبكة، وإن كابل الشبكة أو الواي فاي شغال، وبعدها البرنامج '
+                'هيجرّب لوحده تاني.'
+            : null;
+        notifyListeners();
+        _scheduleReconnect();
+      }
     });
     notifyListeners();
   }

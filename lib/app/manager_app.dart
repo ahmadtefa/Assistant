@@ -1263,6 +1263,7 @@ class _ManagerAppState extends State<ManagerApp>
   Widget _screensStatus(TvController? tv, List<TvScreen> screens) {
     final TvScreen? connected = tv?.screen;
     final bool online = connected != null && tv!.problem == null;
+    final bool reconnecting = tv?.reconnecting ?? false;
     final int total = screens.isEmpty ? (connected == null ? 0 : 1) : screens.length;
     final int up = online ? 1 : 0;
     final int percent = total == 0 ? 0 : (up * 100 / total).round();
@@ -1286,13 +1287,19 @@ class _ManagerAppState extends State<ManagerApp>
                 width: 10,
                 height: 10,
                 decoration: BoxDecoration(
-                  color: online ? Brand.green : Brand.danger,
+                  color: online
+                      ? Brand.green
+                      : (reconnecting ? Brand.amber : Brand.danger),
                   shape: BoxShape.circle,
                 ),
               ),
               const SizedBox(width: 8),
               Text(
-                'متصلة $up من $total ($percent%)',
+                online
+                    ? 'متصلة $up من $total ($percent%)'
+                    : (reconnecting
+                        ? 'جاري إعادة الاتصال بالشاشة…'
+                        : 'متصلة $up من $total ($percent%)'),
                 style: const TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.w700,
@@ -1386,7 +1393,9 @@ class _ManagerAppState extends State<ManagerApp>
     final bool up = await tv.checkReachable();
     if (!mounted) return;
     final String name = tv.screen?.name ?? 'شاشة الريسبشن';
-    if (!up && !_screenDown) {
+    // The screen is only called down after three tries in a row failed: one
+    // quiet socket on an office network is not a screen that is gone.
+    if (!up && tv.problem != null && !_screenDown) {
       _screenDown = true;
       await AlertService.notify(
         id: _screenDownNotice,

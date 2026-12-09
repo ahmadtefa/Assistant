@@ -96,4 +96,46 @@ void main() {
     await screen.stop();
     await dir.delete(recursive: true);
   });
+
+  test(
+    'the screen gets the prepared file under the item name, not the source',
+    () async {
+      final Directory dir = await Directory.systemTemp.createTemp('vs');
+      final File source = File('${dir.path}/BB.mp4')
+        ..writeAsBytesSync(<int>[1, 1, 1, 1, 1]);
+      final File prepared = File('${dir.path}/made.mp4')
+        ..writeAsBytesSync(<int>[9, 9]);
+      final FakeScreen screen = FakeScreen();
+      await screen.start();
+      final TvController tv = await _paired(screen);
+      final bool done = await tv.sendShow(
+        _show(source.path),
+        // Reading the item gives the source bytes: if they reach the screen the
+        // prepared file was ignored.
+        (MediaItem i) => File(i.path).readAsBytes(),
+        videoPrep: _Fixed(prepared.path),
+      );
+      expect(done, isTrue, reason: tv.problem ?? '');
+      expect(screen.files['BB.mp4'], <int>[9, 9]);
+      expect(screen.uploadedBytes, 2);
+      tv.dispose();
+      await screen.stop();
+      await dir.delete(recursive: true);
+    },
+  );
+}
+
+/// A converter that always answers with the same prepared file.
+class _Fixed extends VideoPrep {
+  _Fixed(this.path) : super(ffmpeg: 'none');
+  final String path;
+
+  @override
+  Future<String> prepare(
+    String input, {
+    void Function(double fraction)? onProgress,
+  }) async => path;
+
+  @override
+  Future<String> infoOf(String path) async => '';
 }

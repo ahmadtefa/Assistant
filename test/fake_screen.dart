@@ -75,6 +75,9 @@ class FakeScreen {
 
   /// What reached the screen: the files, and the list it was told to show.
   final List<String> uploaded = <String>[];
+
+  /// The bytes the screen received under each name, last upload wins.
+  final Map<String, List<int>> files = <String, List<int>>{};
   Map<String, dynamic>? playlist;
 
   /// True when the screen answers an apply with success but keeps the show it
@@ -156,6 +159,7 @@ class FakeScreen {
         (List<int> a, List<int> b) => a..addAll(b),
       );
       uploaded.add(name);
+      files[name] = bytes;
       uploadedBytes += bytes.length;
       _broadcast(<String, dynamic>{
         'type': 'upload.progress',

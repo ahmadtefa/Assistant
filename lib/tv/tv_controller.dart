@@ -947,28 +947,30 @@ class TvController extends ChangeNotifier {
   /// Answers the call from this program, whichever program that is.
   /// Tells the screen somebody is coming. The secretary answering the bell is
   /// what the screen has to show, so the caller can name who answered.
-  Future<void> answer({String by = ''}) async {
+  Future<bool> answer({String by = ''}) async {
     final TvClient? client = _client;
     final TvCall? c = _call;
-    if (client == null || c == null) return;
+    if (client == null || c == null) return false;
     final bool ok = await _onceMore(() async {
       await client.answer(c.id, by: by.isEmpty ? role : by);
     });
     if (ok) _state = TvCallState.answered;
     notifyListeners();
+    return ok;
   }
 
   /// Tells the screen the call is over with nobody coming, so it stops ringing
   /// instead of staying lit until the time runs out.
-  Future<void> cancelCall() async {
+  Future<bool> cancelCall() async {
     final TvClient? client = _client;
     final TvCall? c = _call;
-    if (client == null || c == null) return;
+    if (client == null || c == null) return false;
     final bool ok = await _onceMore(() async {
       await client.cancel(c.id);
     });
     if (ok) _state = TvCallState.idle;
     notifyListeners();
+    return ok;
   }
 
   Future<void> _watch() async {

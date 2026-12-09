@@ -87,6 +87,10 @@ class ManagerClient extends ChangeNotifier {
   /// call this device placed: `rung`, and the reason in words when it was not.
   void Function(bool rung, String reason)? onCallScreen;
 
+  /// A call ended, for whatever reason, and whether the reception screen let
+  /// go of it too.
+  void Function(CallAck ack, bool screenEnded)? onCallEnded;
+
   final DiscoveryScanner _scanner = DiscoveryScanner();
   WebSocket? _ws;
   Timer? _retry;
@@ -426,6 +430,12 @@ class ManagerClient extends ChangeNotifier {
           (data['reason'] as String?) ?? '',
         );
         break;
+      case 'call.ended':
+        onCallEnded?.call(
+          callAckFromKey(data['ack']),
+          data['screenEnded'] == true,
+        );
+        break;
       case 'call.placed':
       case 'call.acked':
         if (data['call'] is Map) {
@@ -619,6 +629,15 @@ class ManagerClient extends ChangeNotifier {
         'fileMime': fileMime,
         'fileSize': fileSize,
       },
+    });
+  }
+
+  /// Stops the call this device placed, on the office and on the screen.
+  void stopCall(String callId) {
+    _send(<String, dynamic>{
+      't': 'cmd',
+      'op': 'call.stop',
+      'data': <String, dynamic>{'callId': callId},
     });
   }
 

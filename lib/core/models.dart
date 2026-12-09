@@ -265,7 +265,7 @@ class ChatMessage {
 }
 
 /// What the secretary did about a bell call.
-enum CallAck { none, coming, busy }
+enum CallAck { none, coming, busy, stopped }
 
 /// Whether this call was never answered and is old enough to count as missed.
 bool isMissedCall(CallRequest c, DateTime now) {
@@ -284,6 +284,7 @@ const Map<CallAck, String> callAckLabels = {
   CallAck.none: 'من غير رد',
   CallAck.coming: 'في الطريق',
   CallAck.busy: 'مشغول',
+  CallAck.stopped: 'اتلغى',
 };
 
 CallAck callAckFromKey(Object? key) {

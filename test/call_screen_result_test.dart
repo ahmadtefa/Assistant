@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kayan_assistant/core/client.dart';
+import 'package:kayan_assistant/core/models.dart';
 import 'package:kayan_assistant/core/server.dart';
 import 'package:kayan_assistant/core/store.dart';
 import 'package:kayan_assistant/tv/tv_controller.dart';
@@ -130,6 +131,77 @@ void main() {
     expect(rung, isFalse, reason: 'the old ringing state must not count');
     expect(reason, contains('الشاشة مش بترد'));
     fake.refuseCalls = false;
+    tv.dispose();
+    await fake.stop();
+  });
+
+  test(
+    'the manager stops the call: the office and the screen both end it',
+    () async {
+      final (TvController tv, FakeScreen fake) = await attach();
+      bool? screenEnded;
+      CallAck? endedAck;
+      client.onCallEnded = (CallAck a, bool e) {
+        endedAck = a;
+        screenEnded = e;
+      };
+      client.placeCall();
+      await waitFor(() => rung == true);
+      final String id = client.myOpenCall!.id;
+      client.stopCall(id);
+      await waitFor(() => endedAck != null);
+      expect(endedAck, CallAck.stopped);
+      expect(screenEnded, isTrue);
+      expect(fake.cancelled, isNotEmpty);
+      expect(server.state.openCall, isNull);
+      expect(tv.callState, TvCallState.idle);
+      tv.dispose();
+      await fake.stop();
+    },
+  );
+
+  test(
+    'the secretary answers: the screen is told and the call is closed',
+    () async {
+      final (TvController tv, FakeScreen fake) = await attach();
+      bool? screenEnded;
+      client.onCallEnded = (CallAck a, bool e) => screenEnded = e;
+      client.placeCall();
+      await waitFor(() => rung == true);
+      await server.ackCall(client.myOpenCall!.id, CallAck.coming);
+      await waitFor(() => screenEnded != null);
+      expect(screenEnded, isTrue);
+      expect(fake.lastAnsweredBy, isNotNull);
+      expect(server.state.openCall, isNull);
+      expect(tv.callState, TvCallState.answered);
+      // A second answer for a call that already ended changes nothing.
+      await server.ackCall(client.myOpenCall!.id, CallAck.busy);
+      expect(client.myOpenCall!.ack, CallAck.coming);
+      tv.dispose();
+      await fake.stop();
+    },
+  );
+
+  test('a stop for a call that is not his own is ignored', () async {
+    final (TvController tv, FakeScreen fake) = await attach();
+    client.placeCall();
+    await waitFor(() => rung == true);
+    final String id = client.myOpenCall!.id;
+    final ManagerClient other = ManagerClient(
+      deviceId: 'dev-other',
+      name: 'تاني',
+      device: 'test',
+    );
+    await other.connectDirect(
+      '127.0.0.1',
+      server.port,
+      code: server.state.pairingCode,
+    );
+    await waitFor(() => other.online);
+    other.stopCall(id);
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+    expect(server.state.openCall?.id, id);
+    await other.stop();
     tv.dispose();
     await fake.stop();
   });

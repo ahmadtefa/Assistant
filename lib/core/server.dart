@@ -192,14 +192,27 @@ class AssistantServer {
     });
   }
 
-  Future<void> _tellScreenAck(CallRequest call) async {
-    final TvController? tv = _screen;
-    if (tv == null || !tv.isPaired) return;
-    if (call.ack == CallAck.coming) {
-      await tv.answer(by: 'secretary');
-    } else {
-      await tv.cancelCall();
+  /// Ends the call on the reception screen, and keeps trying for a little
+  /// while when the screen does not take it the first time: the call is over
+  /// for everybody, so the screen must not keep ringing it. Returns whether the
+  /// screen took it. A screen that is not there has nothing to end.
+  Future<bool> _tellScreenAck(CallRequest call) async {
+    for (int attempt = 0; attempt < 4; attempt++) {
+      final TvController? tv = _screen;
+      if (tv == null || !tv.isPaired) return true;
+      if (tv.callState != TvCallState.ringing) return true;
+      bool ok = false;
+      try {
+        ok = call.ack == CallAck.coming
+            ? await tv.answer(by: 'secretary')
+            : await tv.cancelCall();
+      } catch (_) {
+        ok = false;
+      }
+      if (ok) return true;
+      await Future<void>.delayed(const Duration(seconds: 2));
     }
+    return false;
   }
 
   /// What one device may see: its own private conversations, the general
@@ -649,6 +662,18 @@ class AssistantServer {
           note: d['note'] as String?,
         );
         return;
+      case 'call.stop':
+        // The manager who placed a call can stop it, and so can the desk.
+        if (managerId == null) return;
+        final String id = (d['callId'] as String?) ?? '';
+        final int at = state.calls.indexWhere((CallRequest c) => c.id == id);
+        if (at < 0 || !state.calls[at].isOpen) return;
+        if (state.calls[at].managerId != managerId &&
+            !_isSecretary(managerId)) {
+          return;
+        }
+        await ackCall(id, CallAck.stopped);
+        return;
       case 'task.create':
         if (managerId == null) return;
         await createTask(
@@ -1009,6 +1034,8 @@ class AssistantServer {
   Future<void> ackCall(String callId, CallAck ack, {String? note}) async {
     final int i = state.calls.indexWhere((CallRequest c) => c.id == callId);
     if (i < 0) return;
+    // A call ends once: a second answer or stop for it changes nothing.
+    if (!state.calls[i].isOpen) return;
     final CallRequest updated = state.calls[i].copyWith(
       ack: ack,
       ackAt: nowIso(),
@@ -1023,7 +1050,16 @@ class AssistantServer {
     await _changedFor(updated.managerId, 'call.acked', <String, dynamic>{
       'call': updated.toJson(),
     });
-    await _tellScreenAck(updated);
+    // One state, ended once: the screen is told, the retry for a screen that
+    // was away stops, and the manager hears whether the screen let go.
+    _screenRetry?.cancel();
+    _screenRetry = null;
+    final bool screenEnded = await _tellScreenAck(updated);
+    await _changedFor(updated.managerId, 'call.ended', <String, dynamic>{
+      'callId': updated.id,
+      'ack': ack.name,
+      'screenEnded': screenEnded,
+    });
   }
 
   Future<WorkTask?> createTask(

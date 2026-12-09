@@ -504,7 +504,10 @@ class _SecretaryAppState extends State<SecretaryApp>
             Positioned.fill(
               child: CallOverlay(
                 name: open.managerName,
-                onComing: () => server.ackCall(open.id, CallAck.coming),
+                onComing: () async {
+                  await server.ackCall(open.id, CallAck.coming);
+                  _checkCall();
+                },
               ),
             ),
         ],
@@ -723,6 +726,8 @@ class _SecretaryAppState extends State<SecretaryApp>
               ? 'في الطريق'
               : c.ack == CallAck.busy
               ? 'مشغول'
+              : c.ack == CallAck.stopped
+              ? 'اتلغى'
               : null,
         ),
       );

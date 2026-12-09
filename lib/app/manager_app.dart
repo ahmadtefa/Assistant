@@ -150,6 +150,7 @@ class _ManagerAppState extends State<ManagerApp> with WidgetsBindingObserver {
     client.chosenServerName = settings.chosenServerName;
     client.onMessageArrived = (ChatMessage _) => MessageSound.play();
     client.onCallScreen = _onCallScreen;
+    client.onCallEnded = _onCallEnded;
     client.addListener(_onChange);
     final TvController tv =
         widget.tvController ??
@@ -260,6 +261,7 @@ class _ManagerAppState extends State<ManagerApp> with WidgetsBindingObserver {
       // program only shows the answer to the manager.
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
+        if (call.ack == CallAck.stopped) return;
         _toast(call.ack == CallAck.coming ? 'الرد: في الطريق' : 'الرد: مشغول');
       });
     }
@@ -277,6 +279,30 @@ class _ManagerAppState extends State<ManagerApp> with WidgetsBindingObserver {
   /// The office server says whether the reception screen rang. A screen the
   /// office could not ring is rung from here when this program is paired with
   /// it, and the person is told plainly either way.
+  /// The call is over everywhere. The manager is told whether the reception
+  /// screen let go of it too, and never that it did when it did not.
+  void _onCallEnded(CallAck ack, bool screenEnded) {
+    if (!mounted) return;
+    if (ack == CallAck.stopped) {
+      _toast(
+        screenEnded
+            ? 'الاستدعاء اتلغى، وشاشة الريسبشن قفلته.'
+            : 'الاستدعاء اتلغى عند السكرتاريا، بس شاشة الريسبشن لسه ماردتش. '
+                  'هتقفل لوحدها بعد ٤٥ ثانية.',
+      );
+    }
+  }
+
+  /// Stops the call this program placed, on the office and on the screen. A
+  /// screen this program rang by itself is stopped from here too.
+  void _stopCall(CallRequest call) {
+    _client?.stopCall(call.id);
+    final TvController? tv = _tv;
+    if (tv != null && tv.isPaired && tv.callState == TvCallState.ringing) {
+      unawaited(tv.cancelCall());
+    }
+  }
+
   void _onCallScreen(bool rung, String reason) {
     if (!mounted) return;
     if (rung) {
@@ -720,6 +746,8 @@ class _ManagerAppState extends State<ManagerApp> with WidgetsBindingObserver {
                 ? 'تم الاستدعاء، في انتظار الرد'
                 : call.ack == CallAck.coming
                 ? 'الرد: في الطريق'
+                : call.ack == CallAck.stopped
+                ? 'الاستدعاء اتلغى'
                 : 'الرد: مشغول',
             textAlign: TextAlign.center,
             style: TextStyle(
@@ -737,6 +765,14 @@ class _ManagerAppState extends State<ManagerApp> with WidgetsBindingObserver {
             'الاستدعاء ${fmtWhen(call.at)}',
             style: const TextStyle(fontSize: 12, color: Brand.textSecondary),
           ),
+          if (waiting && !missed) ...<Widget>[
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              onPressed: () => _stopCall(call),
+              icon: const Icon(Icons.notifications_off_outlined, size: 18),
+              label: const Text('وقف الاستدعاء'),
+            ),
+          ],
         ],
       ),
     );

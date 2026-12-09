@@ -88,6 +88,7 @@ class _SecretaryAppState extends State<SecretaryApp>
     _backupTimer?.cancel();
     _permTimer?.cancel();
     _callTimer?.cancel();
+    _server?.attachScreen(null);
     _tv?.dispose();
     WidgetsBinding.instance.removeObserver(this);
     _composer.dispose();
@@ -155,6 +156,10 @@ class _SecretaryAppState extends State<SecretaryApp>
       tv.addListener(_onTvChange);
       if (widget.tvController == null) unawaited(tv.start());
       _tv = tv;
+      // The office server rings the reception screen for every manager's bell,
+      // so it has to hold the screen this program is paired with. Without this
+      // a call reached the secretary and never the TV.
+      server.attachScreen(tv);
       if (widget.tvController == null &&
           settings.tvToken != null &&
           settings.tvScreenId != null) {

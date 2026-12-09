@@ -149,6 +149,7 @@ class _ManagerAppState extends State<ManagerApp> with WidgetsBindingObserver {
     client.chosenServerId = settings.chosenServerId;
     client.chosenServerName = settings.chosenServerName;
     client.onMessageArrived = (ChatMessage _) => MessageSound.play();
+    client.onCallScreen = _onCallScreen;
     client.addListener(_onChange);
     final TvController tv =
         widget.tvController ??
@@ -271,6 +272,24 @@ class _ManagerAppState extends State<ManagerApp> with WidgetsBindingObserver {
       _rebuildTimer = null;
       if (mounted) setState(() {});
     });
+  }
+
+  /// The office server says whether the reception screen rang. A screen the
+  /// office could not ring is rung from here when this program is paired with
+  /// it, and the person is told plainly either way.
+  void _onCallScreen(bool rung, String reason) {
+    if (!mounted) return;
+    if (rung) {
+      _toast('شاشة الريسبشن رنت واسمك ظاهر عليها.');
+      return;
+    }
+    final TvController? tv = _tv;
+    if (tv != null && tv.isPaired) {
+      unawaited(tv.ring(from: _settings?.name ?? 'المدير'));
+      _toast('المكتب مقدرش يرن الشاشة، فرنيتها من هنا. السبب: $reason');
+      return;
+    }
+    _toast('شاشة الريسبشن ماسمعتش الاستدعاء. $reason');
   }
 
   void _toast(String text) {
@@ -585,7 +604,7 @@ class _ManagerAppState extends State<ManagerApp> with WidgetsBindingObserver {
             // reception screen itself, so the call arrives even when the
             // screen was away for a moment, and it is not rung twice.
             client.placeCall();
-            _toast('تم الاستدعاء، اسمك ظهر على شاشة السكرتاريا وشاشة الريسبشن');
+            _toast('تم الاستدعاء للسكرتاريا. بتأكد من شاشة الريسبشن…');
           },
         ),
         const SizedBox(height: 12),
@@ -1204,9 +1223,7 @@ class _ManagerAppState extends State<ManagerApp> with WidgetsBindingObserver {
             onRing: () {
               if (client.online) {
                 client.placeCall();
-                _toast(
-                  'تم الاستدعاء، اسمك ظهر على شاشة السكرتاريا وشاشة الريسبشن',
-                );
+                _toast('تم الاستدعاء للسكرتاريا. بتأكد من شاشة الريسبشن…');
                 return;
               }
               // The secretary program is not on the network, so the screen is

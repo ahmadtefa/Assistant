@@ -132,18 +132,42 @@ class AssistantServer {
     }
   }
 
-  Future<void> _ringScreen(CallRequest call) async {
+  /// Rings the screen for a call and says what happened, in words the person
+  /// who pressed the bell can read. An empty reason means the screen rang.
+  Future<String> _ringScreen(CallRequest call) async {
     final TvController? tv = _screen;
-    if (tv == null || !tv.isPaired) return;
+    if (tv == null) {
+      return 'الشاشة مش مربوطة ببرنامج السكرتاريا اللي شغال كمكتب. افتح '
+          'تاب الشاشة في برنامج السكرتاريا واقترن بالكود.';
+    }
+    if (!tv.isPaired) {
+      return 'الشاشة مش مقترنة ببرنامج السكرتاريا. اقترن بالكود من تاب '
+          'الشاشة في برنامج السكرتاريا.';
+    }
     // The call stays in the state either way, so a screen that is away gets it
     // when it comes back instead of losing it.
-    if (!await _ringSafely(tv, call.managerName)) return;
-    if (tv.callState == TvCallState.ringing) {
+    final bool sent = await _ringSafely(tv, call.managerName);
+    if (sent && tv.callState == TvCallState.ringing) {
       _screenRetry?.cancel();
       _screenRetry = null;
-    } else {
-      _startScreenRetry();
+      return '';
     }
+    _startScreenRetry();
+    return 'الشاشة مش بترد دلوقتي. السكرتاريا هتحاول تاني كل ٥ ثواني لحد ما '
+        'الشاشة ترجع.';
+  }
+
+  /// Tells the manager who pressed the bell whether the screen rang.
+  Future<void> _tellManagerScreen(
+    String managerId,
+    CallRequest call,
+    String reason,
+  ) async {
+    await _changedFor(managerId, 'call.screen', <String, dynamic>{
+      'callId': call.id,
+      'rung': reason.isEmpty,
+      'reason': reason,
+    });
   }
 
   void _startScreenRetry() {
@@ -967,7 +991,7 @@ class AssistantServer {
       await _changedFor(managerId, 'call.placed', <String, dynamic>{
         'call': again.toJson(),
       });
-      await _ringScreen(again);
+      await _tellManagerScreen(managerId, again, await _ringScreen(again));
       return again;
     }
     final CallRequest call = CallRequest(
@@ -981,7 +1005,7 @@ class AssistantServer {
     await _changedFor(managerId, 'call.placed', <String, dynamic>{
       'call': call.toJson(),
     });
-    await _ringScreen(call);
+    await _tellManagerScreen(managerId, call, await _ringScreen(call));
     return call;
   }
 

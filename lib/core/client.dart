@@ -83,6 +83,10 @@ class ManagerClient extends ChangeNotifier {
   /// looking at that conversation. The program plays a sound for it.
   void Function(ChatMessage message)? onMessageArrived;
 
+  /// The office server says whether the reception screen was rung for the
+  /// call this device placed: `rung`, and the reason in words when it was not.
+  void Function(bool rung, String reason)? onCallScreen;
+
   final DiscoveryScanner _scanner = DiscoveryScanner();
   WebSocket? _ws;
   Timer? _retry;
@@ -415,6 +419,12 @@ class ManagerClient extends ChangeNotifier {
           if (m.readBy.contains(readerId)) continue;
           s.messages[i] = m.copyWith(readBy: <String>[...m.readBy, readerId]);
         }
+        break;
+      case 'call.screen':
+        onCallScreen?.call(
+          data['rung'] == true,
+          (data['reason'] as String?) ?? '',
+        );
         break;
       case 'call.placed':
       case 'call.acked':

@@ -87,6 +87,9 @@ class FakeScreen {
   /// Who the last call on this screen was from, and what happened to it.
   String? lastCallFrom;
 
+  /// The id of the call the screen is ringing right now, null when none.
+  String? ringingId;
+
   /// The screen is away: it takes no call at all, the way a screen that is
   /// switched off or off the network answers nothing.
   bool refuseCalls = false;
@@ -332,6 +335,7 @@ class FakeScreen {
           'usbFreeBytes': 3435973836,
           'usbTotalBytes': 8589934592,
           'brightness': brightness,
+          'callId': ringingId,
         }),
       );
     } else if (path == '/api/v1/call') {
@@ -353,6 +357,7 @@ class FakeScreen {
         'answeredBy': '',
       };
       _calls.add('call-$_n');
+      ringingId = 'call-$_n';
       lastCallFrom = j['from'] as String?;
       _broadcast(<String, dynamic>{'type': 'call.ringing', 'call': call});
       r.response.headers.contentType = ContentType.json;
@@ -364,6 +369,7 @@ class FakeScreen {
           .firstMatch(path);
       if (stop != null && _calls.contains(stop.group(1))) {
         cancelled.add(stop.group(1)!);
+        if (ringingId == stop.group(1)) ringingId = null;
         _broadcast(<String, dynamic>{
           'type': 'call.ended',
           'call': <String, dynamic>{
@@ -380,6 +386,7 @@ class FakeScreen {
         r.response.statusCode = 404;
       } else {
         lastAnsweredBy = m.group(1);
+        if (ringingId == m.group(1)) ringingId = null;
         lastAnsweredRole = j['by'] as String?;
         _broadcast(<String, dynamic>{
           'type': 'call.ended',

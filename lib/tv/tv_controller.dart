@@ -505,6 +505,7 @@ class TvController extends ChangeNotifier {
     CompanyBrand? brand,
     Future<List<int>> Function()? readLogo,
     bool hideHeader = false,
+    bool muteVideo = false,
     int revision = 1,
     void Function(int used)? onRevisionUsed,
     VideoPrep? videoPrep,
@@ -638,6 +639,7 @@ class TvController extends ChangeNotifier {
             power: power,
             brand: brand,
             hideHeader: hideHeader,
+            muteVideo: muteVideo,
           ),
         );
       } on TvError catch (e) {
@@ -657,6 +659,7 @@ class TvController extends ChangeNotifier {
             power: power,
             brand: brand,
             hideHeader: hideHeader,
+            muteVideo: muteVideo,
           ),
         );
       }
@@ -944,15 +947,41 @@ class TvController extends ChangeNotifier {
     return ok;
   }
 
+  /// The id of the call the screen is ringing right now, read from the screen
+  /// itself, because the id this program remembers can be one the screen has
+  /// already replaced and the screen then answers 200 and clears nothing. Null
+  /// means the screen says nothing is ringing. When the screen cannot be asked,
+  /// the id this program remembers is the best there is.
+  Future<String?> _ringingId(TvClient client, TvCall? remembered) async {
+    try {
+      final Map<String, dynamic> s = await client.status();
+      final Object? id = s['callId'];
+      if (id == null) return null;
+      final String text = id.toString();
+      return text.isEmpty ? null : text;
+    } catch (_) {
+      return remembered?.id;
+    }
+  }
+
   /// Answers the call from this program, whichever program that is.
   /// Tells the screen somebody is coming. The secretary answering the bell is
   /// what the screen has to show, so the caller can name who answered.
   Future<bool> answer({String by = ''}) async {
     final TvClient? client = _client;
     final TvCall? c = _call;
-    if (client == null || c == null) return false;
+    if (client == null) return false;
+    final String? id = await _ringingId(client, c);
+    if (id == null) {
+      // The screen says nothing is ringing, so there is nothing left to end.
+      if (c != null) {
+        _state = TvCallState.answered;
+        notifyListeners();
+      }
+      return true;
+    }
     final bool ok = await _onceMore(() async {
-      await client.answer(c.id, by: by.isEmpty ? role : by);
+      await client.answer(id, by: by.isEmpty ? role : by);
     });
     if (ok) _state = TvCallState.answered;
     notifyListeners();
@@ -964,9 +993,15 @@ class TvController extends ChangeNotifier {
   Future<bool> cancelCall() async {
     final TvClient? client = _client;
     final TvCall? c = _call;
-    if (client == null || c == null) return false;
+    if (client == null) return false;
+    final String? id = await _ringingId(client, c);
+    if (id == null) {
+      _state = TvCallState.idle;
+      notifyListeners();
+      return true;
+    }
     final bool ok = await _onceMore(() async {
-      await client.cancel(c.id);
+      await client.cancel(id);
     });
     if (ok) _state = TvCallState.idle;
     notifyListeners();

@@ -2315,6 +2315,37 @@ class _ManagerAppState extends State<ManagerApp> with WidgetsBindingObserver {
       const SizedBox(height: 8),
       Row(
         children: <Widget>[
+          const Expanded(
+            child: Text(
+              'كتم صوت الفيديو',
+              style: TextStyle(fontSize: 13, color: Brand.textSecondary),
+            ),
+          ),
+          Switch(
+            value: store.presentation.muteVideo,
+            onChanged: (bool v) async {
+              setState(() => store.presentation.muteVideo = v);
+              await store.save();
+              if (!mounted) return;
+              _toast(
+                v
+                    ? 'الفيديو هيشتغل على الشاشة من غير صوت. ابعت العرض عشان يتطبق.'
+                    : 'صوت الفيديو هيرجع على الشاشة. ابعت العرض عشان يتطبق.',
+              );
+            },
+          ),
+        ],
+      ),
+      const Padding(
+        padding: EdgeInsets.symmetric(horizontal: 4),
+        child: Text(
+          'الإعداد بيتحفظ وبيتبعت مع كل إرسال، وبيفضل بعد ما الشاشة تتقفل وتفتح.',
+          style: TextStyle(fontSize: 12, color: Brand.textSecondary),
+        ),
+      ),
+      const SizedBox(height: 8),
+      Row(
+        children: <Widget>[
           OutlinedButton.icon(
             onPressed: () => _pickLogo(store),
             icon: const Icon(Icons.image_outlined, size: 18),
@@ -3040,6 +3071,7 @@ class _ManagerAppState extends State<ManagerApp> with WidgetsBindingObserver {
           ? null
           : () => File(store.presentation.brand.logoPath).readAsBytes(),
       hideHeader: store.presentation.hideHeader,
+      muteVideo: store.presentation.muteVideo,
       videoPrep: prep,
       converterMissingIn: Platform.isWindows
           ? VideoPrep.expectedFolder()

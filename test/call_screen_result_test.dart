@@ -206,6 +206,56 @@ void main() {
     await fake.stop();
   });
 
+  test(
+    'the answer goes to the call the screen is ringing, not a stale id',
+    () async {
+      final (TvController tv, FakeScreen fake) = await attach();
+      client.placeCall();
+      await waitFor(() => rung == true);
+      final String first = fake.ringingId!;
+      // Somebody else rings the screen: the id the office remembers is stale.
+      final TvController other = TvController(
+        discovery: TvDiscovery(
+          port: fake.udpPort,
+          listenPort: 0,
+          interval: const Duration(seconds: 30),
+        ),
+        clientName: 'تاني',
+      );
+      await other.restorePairing(
+        savedId: '127.0.0.1:${fake.port}',
+        token: FakeScreen.token,
+      );
+      await other.ring(from: 'تاني');
+      expect(fake.ringingId, isNot(first));
+      final String current = fake.ringingId!;
+      await server.ackCall(client.myOpenCall!.id, CallAck.coming);
+      await waitFor(() => fake.ringingId == null);
+      expect(fake.lastAnsweredBy, current);
+      other.dispose();
+      tv.dispose();
+      await fake.stop();
+    },
+  );
+
+  test(
+    'the answer is sent even when the office state is not ringing',
+    () async {
+      final (TvController tv, FakeScreen fake) = await attach();
+      client.placeCall();
+      await waitFor(() => rung == true);
+      // The office forgot it was ringing; the screen still is.
+      await tv.cancelCall();
+      expect(fake.ringingId, isNull);
+      client.placeCall();
+      await waitFor(() => fake.ringingId != null);
+      await server.ackCall(client.myOpenCall!.id, CallAck.coming);
+      await waitFor(() => fake.ringingId == null);
+      tv.dispose();
+      await fake.stop();
+    },
+  );
+
   test('the secretary program gives its screen to the server it hosts', () {
     final String src = File('lib/app/secretary_app.dart').readAsStringSync();
     expect(src, contains('server.attachScreen(tv)'));

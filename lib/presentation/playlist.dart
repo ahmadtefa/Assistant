@@ -666,6 +666,7 @@ class Playlist {
     Power? power,
     CompanyBrand? brand,
     bool hideHeader = false,
+    bool muteVideo = false,
   }) {
     Map<String, dynamic> item(MediaItem i) => <String, dynamic>{
       'file': i.name,
@@ -709,6 +710,8 @@ class Playlist {
           .toList(),
       'ticker': (ticker ?? Ticker()).toWire(),
       'hideHeader': hideHeader,
+      // Always explicit, so a screen that had it muted gets sound back.
+      'muteVideo': muteVideo,
       'brand': <String, dynamic>{
         'name': (brand ?? CompanyBrand()).name,
         'logo': (brand ?? CompanyBrand()).logoFileName,
@@ -1222,13 +1225,15 @@ class Presentation {
     Power? power,
     CompanyBrand? brand,
     bool hideHeader = false,
+    bool muteVideo = false,
   }) : playlist = playlist ?? Playlist(),
        windows = windows ?? <ShowWindow>[],
        log = log ?? <SendEntry>[],
        ticker = ticker ?? Ticker(),
        power = power ?? Power(),
        brand = brand ?? CompanyBrand(),
-       hideHeader = hideHeader;
+       hideHeader = hideHeader,
+       muteVideo = muteVideo;
 
   Playlist playlist;
   final List<ShowWindow> windows;
@@ -1240,6 +1245,10 @@ class Presentation {
   /// True when the screen hides its own top bar, so the show covers the whole
   /// screen and the logo and the screen's name do not sit over it.
   bool hideHeader;
+
+  /// True when the video's sound is off on the reception screen. Saved with
+  /// the show and sent in every manifest, so it survives a screen restart.
+  bool muteVideo;
 
   static const int logLimit = 50;
 
@@ -1256,6 +1265,7 @@ class Presentation {
     'power': power.toJson(),
     'brand': brand.toJson(),
     'hideHeader': hideHeader,
+    'muteVideo': muteVideo,
   };
 
   static Presentation fromJson(Object? raw) {
@@ -1284,6 +1294,7 @@ class Presentation {
       power: Power.fromJson(raw['power']),
       brand: CompanyBrand.fromJson(raw['brand']),
       hideHeader: (raw['hideHeader'] as bool?) ?? false,
+      muteVideo: (raw['muteVideo'] as bool?) ?? false,
     );
   }
 }

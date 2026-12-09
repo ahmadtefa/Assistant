@@ -200,7 +200,6 @@ class AssistantServer {
     for (int attempt = 0; attempt < 4; attempt++) {
       final TvController? tv = _screen;
       if (tv == null || !tv.isPaired) return true;
-      if (tv.callState != TvCallState.ringing) return true;
       bool ok = false;
       try {
         ok = call.ack == CallAck.coming

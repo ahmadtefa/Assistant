@@ -197,6 +197,10 @@ class TvController extends ChangeNotifier {
   /// True while a video is being made into the shape the screen plays, before
   /// anything is sent.
   bool get preparing => _preparing;
+
+  /// One line after a send that carried videos: how many were converted and
+  /// how many went as they were, so a refusal can be traced to the path.
+  String? sendSummary;
   String? get uploadingFile => _uploadingFile;
 
   /// The files on the screen's stick right now.
@@ -504,6 +508,7 @@ class TvController extends ChangeNotifier {
     int revision = 1,
     void Function(int used)? onRevisionUsed,
     VideoPrep? videoPrep,
+    String? converterMissingIn,
   }) async {
     final TvClient? client = _client;
     if (client == null) {
@@ -512,6 +517,20 @@ class TvController extends ChangeNotifier {
       return false;
     }
     _problem = null;
+    sendSummary = null;
+    // On Windows a video is never sent without the converter: the screen
+    // refuses it with a reason nobody can connect to the file. Say what is
+    // missing and where it was looked for.
+    if (converterMissingIn != null &&
+        videoPrep == null &&
+        show.items.any((MediaItem i) => i.kind == MediaKind.video)) {
+      _problem =
+          'محتاج نسخة المدير 0.1.17 بملف tools\\ffmpeg.exe. دورت عليه '
+          'في: $converterMissingIn. ركّب نسخة المدير 0.1.17 كاملة (الـSetup) '
+          'وابعت تاني.';
+      notifyListeners();
+      return false;
+    }
     _lastOkAt = DateTime.now();
     _uploadProgress = 0;
     _uploadingFile = null;
@@ -522,6 +541,8 @@ class TvController extends ChangeNotifier {
       // Every video becomes the one shape the screen plays before anything is
       // sent. A file that already has it is left alone.
       final Map<String, String> ready = <String, String>{};
+      int converted = 0;
+      int asIs = 0;
       if (videoPrep != null) {
         final List<MediaItem> videos = show.items
             .where((MediaItem i) => i.kind == MediaKind.video)
@@ -548,6 +569,15 @@ class TvController extends ChangeNotifier {
         _preparing = false;
         _uploadProgress = 0;
         notifyListeners();
+      }
+      for (final MediaItem i in show.items) {
+        if (i.kind != MediaKind.video) continue;
+        final String? r = ready[i.path];
+        if (r != null && r != i.path) {
+          converted++;
+        } else {
+          asIs++;
+        }
       }
       int total = 0;
       for (final MediaItem item in show.items) {
@@ -647,6 +677,9 @@ class TvController extends ChangeNotifier {
       }
       _uploadProgress = null;
       _uploadingFile = null;
+      sendSummary = converted + asIs == 0
+          ? null
+          : 'الفيديو: اتحوّل $converted، واتبعت زي ما هو $asIs.';
       notifyListeners();
       return true;
     } on VideoPrepError catch (e) {

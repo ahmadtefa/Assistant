@@ -2973,6 +2973,7 @@ class _ManagerAppState extends State<ManagerApp> with WidgetsBindingObserver {
         ? target!.id
         : '${target?.ip}:${target?.port}';
     int usedRevision = (_settings?.screenRevisions[screenKey] ?? 0) + 1;
+    final VideoPrep? prep = await VideoPrep.locate();
     final bool done = await tv.sendShow(
       store.presentation.playlist,
       (MediaItem item) => File(item.path).readAsBytes(),
@@ -2986,7 +2987,10 @@ class _ManagerAppState extends State<ManagerApp> with WidgetsBindingObserver {
           ? null
           : () => File(store.presentation.brand.logoPath).readAsBytes(),
       hideHeader: store.presentation.hideHeader,
-      videoPrep: await VideoPrep.locate(),
+      videoPrep: prep,
+      converterMissingIn: Platform.isWindows
+          ? VideoPrep.expectedFolder()
+          : null,
     );
     if (!mounted) return;
     setState(() => _sending = false);
@@ -3023,7 +3027,11 @@ class _ManagerAppState extends State<ManagerApp> with WidgetsBindingObserver {
     await store.save();
     if (!mounted) return;
     setState(() {});
-    _toast('العرض اتبعت للشاشة');
+    final String? summary = tv.sendSummary;
+    if (summary != null) StartupLog.write('show sent. $summary');
+    _toast(
+      summary == null ? 'العرض اتبعت للشاشة' : 'العرض اتبعت للشاشة. $summary',
+    );
   }
 
   Widget _myName(ManagerClient client) {

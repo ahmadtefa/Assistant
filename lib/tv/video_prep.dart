@@ -25,6 +25,15 @@ class VideoPrep {
   final String ffmpeg;
   final Directory cache;
 
+  /// The place the converter is expected to be, for the line that says it is
+  /// missing.
+  static String expectedFolder() {
+    if (Platform.isWindows) {
+      return '${File(Platform.resolvedExecutable).parent.path}\\tools';
+    }
+    return '';
+  }
+
   /// The converter that ships beside the program, or the one on the PATH.
   /// Null when this machine has neither, and the file is then sent as it is.
   static Future<VideoPrep?> locate() async {

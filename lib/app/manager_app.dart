@@ -66,6 +66,10 @@ class _ManagerAppState extends State<ManagerApp>
   Timer? _permTimer;
   final TextEditingController _taskDetails = TextEditingController();
   final TextEditingController _screenIp = TextEditingController();
+
+  /// The folder this program keeps its own settings in, shown on the screen
+  /// tab so the file can be found without hunting for it.
+  String? _settingsPath;
   DateTime? _taskDue;
   bool _newTaskOpen = false;
 
@@ -104,6 +108,9 @@ class _ManagerAppState extends State<ManagerApp>
       const Duration(seconds: 10),
       (_) => unawaited(_watchScreen()),
     );
+    unawaited(AppSettings.dataDir().then((Directory d) {
+      if (mounted) setState(() => _settingsPath = d.path);
+    }));
     _boot();
   }
 
@@ -1233,6 +1240,16 @@ class _ManagerAppState extends State<ManagerApp>
         ),
         const SizedBox(height: 12),
         _screenAddressCard(tv),
+        if (_settingsPath != null) ...<Widget>[
+          const SizedBox(height: 10),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Text(
+              'إعدادات الربط محفوظة في: ${_settingsPath!}',
+              style: const TextStyle(fontSize: 11, color: Brand.mute),
+            ),
+          ),
+        ],
         const SizedBox(height: 14),
         _kioskCard(set: set, paired: tv?.isPaired ?? false),
       ],

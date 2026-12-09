@@ -5,10 +5,13 @@ import 'package:kayan_assistant/presentation/playlist.dart';
 /// program: the show carries it as ring {enabled, volume, seconds}.
 void main() {
   test('the bell is on and full volume unless someone changes it', () {
-    final Map<String, dynamic> wire =
-        Playlist().toManifest(playlistId: 'show-1', sentBy: 'أحمد');
-    final Map<String, dynamic> ring =
-        Map<String, dynamic>.from(wire['ring'] as Map);
+    final Map<String, dynamic> wire = Playlist().toManifest(
+      playlistId: 'show-1',
+      sentBy: 'أحمد',
+    );
+    final Map<String, dynamic> ring = Map<String, dynamic>.from(
+      wire['ring'] as Map,
+    );
     expect(ring['enabled'], isTrue);
     expect(ring['volume'], 100);
     expect(ring['seconds'], 45);
@@ -18,10 +21,13 @@ void main() {
     final Playlist show = Playlist()
       ..ringEnabled = false
       ..ringVolume = 40;
-    final Map<String, dynamic> wire =
-        show.toManifest(playlistId: 'show-1', sentBy: 'أحمد');
-    final Map<String, dynamic> ring =
-        Map<String, dynamic>.from(wire['ring'] as Map);
+    final Map<String, dynamic> wire = show.toManifest(
+      playlistId: 'show-1',
+      sentBy: 'أحمد',
+    );
+    final Map<String, dynamic> ring = Map<String, dynamic>.from(
+      wire['ring'] as Map,
+    );
     expect(ring['enabled'], isFalse);
     expect(ring['volume'], 40);
   });

@@ -32,11 +32,17 @@ void main() {
 
     await screen.cutEvents();
     await Future<void>.delayed(const Duration(milliseconds: 400));
-    expect(tv.connected, isFalse,
-        reason: 'the status must follow the line, not the last send');
+    expect(
+      tv.connected,
+      isFalse,
+      reason: 'the status must follow the line, not the last send',
+    );
     expect(tv.reconnecting, isTrue);
-    expect(tv.problem, isNull,
-        reason: 'one cut is a reconnect, not a screen that is gone');
+    expect(
+      tv.problem,
+      isNull,
+      reason: 'one cut is a reconnect, not a screen that is gone',
+    );
 
     // The first try comes back after a second, on its own.
     await Future<void>.delayed(const Duration(seconds: 2));

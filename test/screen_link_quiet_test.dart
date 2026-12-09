@@ -25,18 +25,20 @@ void main() {
     return tv;
   }
 
-  test('a screen that answers is connected and has nothing red on it',
-      () async {
-    final FakeScreen screen = FakeScreen();
-    await screen.start();
-    final TvController tv = await paired(screen);
-    await Future<void>.delayed(const Duration(milliseconds: 400));
-    expect(tv.connected, isTrue);
-    expect(tv.problem, isNull);
-    expect(tv.reconnecting, isFalse);
-    tv.dispose();
-    await screen.stop();
-  });
+  test(
+    'a screen that answers is connected and has nothing red on it',
+    () async {
+      final FakeScreen screen = FakeScreen();
+      await screen.start();
+      final TvController tv = await paired(screen);
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+      expect(tv.connected, isTrue);
+      expect(tv.problem, isNull);
+      expect(tv.reconnecting, isFalse);
+      tv.dispose();
+      await screen.stop();
+    },
+  );
 
   test('a quiet line is not a lost screen', () async {
     final FakeScreen screen = FakeScreen();
@@ -50,19 +52,24 @@ void main() {
     await screen.stop();
   });
 
-  test('the first cut says reconnecting, not that the screen is gone',
-      () async {
-    final FakeScreen screen = FakeScreen();
-    await screen.start();
-    final TvController tv = await paired(screen);
-    await screen.stop();
-    await Future<void>.delayed(const Duration(milliseconds: 400));
-    expect(tv.connected, isFalse);
-    expect(tv.reconnecting, isTrue);
-    expect(tv.problem, isNull,
-        reason: 'one cut must not put a red line on the page');
-    tv.dispose();
-  });
+  test(
+    'the first cut says reconnecting, not that the screen is gone',
+    () async {
+      final FakeScreen screen = FakeScreen();
+      await screen.start();
+      final TvController tv = await paired(screen);
+      await screen.stop();
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+      expect(tv.connected, isFalse);
+      expect(tv.reconnecting, isTrue);
+      expect(
+        tv.problem,
+        isNull,
+        reason: 'one cut must not put a red line on the page',
+      );
+      tv.dispose();
+    },
+  );
 
   test('the red line comes after three tries in a row', () async {
     final FakeScreen screen = FakeScreen();

@@ -2,15 +2,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kayan_assistant/core/models.dart';
 
 ServerState _stateWith(CallRequest call) => ServerState(
-      serverId: 's1',
-      secretaryName: 'سكرتاريا كيان',
-      calls: <CallRequest>[call],
-    );
+  serverId: 's1',
+  secretaryName: 'سكرتاريا كيان',
+  calls: <CallRequest>[call],
+);
 
-CallRequest _call({
-  required Duration age,
-  CallAck ack = CallAck.none,
-}) =>
+CallRequest _call({required Duration age, CallAck ack = CallAck.none}) =>
     CallRequest(
       id: 'c1',
       managerId: 'm1',
@@ -28,8 +25,7 @@ void main() {
   });
 
   test('a call nobody answered for two minutes is a missed call', () {
-    final ServerState s =
-        _stateWith(_call(age: const Duration(minutes: 3)));
+    final ServerState s = _stateWith(_call(age: const Duration(minutes: 3)));
     expect(s.openCall, isNull);
     expect(s.openCallOf('m1'), isNull);
     expect(s.missedCallOf('m1'), isNotNull);
@@ -50,8 +46,7 @@ void main() {
   });
 
   test('a missed call from another manager is not mine', () {
-    final ServerState s =
-        _stateWith(_call(age: const Duration(minutes: 4)));
+    final ServerState s = _stateWith(_call(age: const Duration(minutes: 4)));
     expect(s.missedCallOf('m2'), isNull);
   });
 }

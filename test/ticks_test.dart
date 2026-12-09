@@ -40,10 +40,21 @@ void main() {
     );
     await server.start(preferredPort: 0);
     ahmed = ManagerClient(deviceId: 'dev-ahmed', name: 'أحمد', device: 'test');
-    mohamed =
-        ManagerClient(deviceId: 'dev-mohamed', name: 'محمد', device: 'test');
-    await ahmed.connectDirect('127.0.0.1', server.port, code: server.state.pairingCode);
-    await mohamed.connectDirect('127.0.0.1', server.port, code: server.state.pairingCode);
+    mohamed = ManagerClient(
+      deviceId: 'dev-mohamed',
+      name: 'محمد',
+      device: 'test',
+    );
+    await ahmed.connectDirect(
+      '127.0.0.1',
+      server.port,
+      code: server.state.pairingCode,
+    );
+    await mohamed.connectDirect(
+      '127.0.0.1',
+      server.port,
+      code: server.state.pairingCode,
+    );
     await waitFor(() => ahmed.online && mohamed.online, what: 'الاتصال');
   });
 
@@ -79,8 +90,9 @@ void main() {
           .deliveredToDevice('dev-mohamed'),
       what: 'التأكيد الراجع لأحمد',
     );
-    final ChatMessage seen = ahmed.state!.messages
-        .firstWhere((ChatMessage m) => m.id == id);
+    final ChatMessage seen = ahmed.state!.messages.firstWhere(
+      (ChatMessage m) => m.id == id,
+    );
     expect(seen.readByDevice('dev-mohamed'), isFalse);
     expect(seen.deliveredToDevice('dev-ahmed'), isTrue);
   });
@@ -88,7 +100,10 @@ void main() {
   test('the mark turns to read only when the other device opens the '
       'conversation', () async {
     await ahmed.sendTo('dev-mohamed', text: 'الملف جاهز');
-    await waitFor(() => mohamed.state!.messages.isNotEmpty, what: 'وصول الرسالة');
+    await waitFor(
+      () => mohamed.state!.messages.isNotEmpty,
+      what: 'وصول الرسالة',
+    );
     final String id = mohamed.state!.messages.first.id;
     await waitFor(
       () => ahmed.state!.messages
@@ -109,7 +124,10 @@ void main() {
   test('a message read while the sender was offline carries the mark when he '
       'comes back', () async {
     await ahmed.sendTo('dev-mohamed', text: 'مهمة بكرة');
-    await waitFor(() => mohamed.state!.messages.isNotEmpty, what: 'وصول الرسالة');
+    await waitFor(
+      () => mohamed.state!.messages.isNotEmpty,
+      what: 'وصول الرسالة',
+    );
     final String id = mohamed.state!.messages.first.id;
 
     // Ahmed closes his program before Mohamed reads it.
@@ -123,12 +141,20 @@ void main() {
       what: 'القراءة على السكرتاريا',
     );
 
-    final ManagerClient back =
-        ManagerClient(deviceId: 'dev-ahmed', name: 'أحمد', device: 'test');
-    await back.connectDirect('127.0.0.1', server.port, code: server.state.pairingCode);
+    final ManagerClient back = ManagerClient(
+      deviceId: 'dev-ahmed',
+      name: 'أحمد',
+      device: 'test',
+    );
+    await back.connectDirect(
+      '127.0.0.1',
+      server.port,
+      code: server.state.pairingCode,
+    );
     await waitFor(() => back.online, what: 'رجوع أحمد');
-    final ChatMessage seen =
-        back.state!.messages.firstWhere((ChatMessage m) => m.id == id);
+    final ChatMessage seen = back.state!.messages.firstWhere(
+      (ChatMessage m) => m.id == id,
+    );
     expect(seen.readByDevice('dev-mohamed'), isTrue);
     expect(seen.deliveredToDevice('dev-mohamed'), isTrue);
     await back.stop();
@@ -146,26 +172,30 @@ void main() {
     expect(m.readBy, isNot(contains('dev-ahmed')));
   });
 
-  test('a message to the secretariat is delivered the moment it is stored',
-      () async {
-    await ahmed.sendTo(secretaryId, text: 'استدعاء');
-    await waitFor(
-      () => server.state.messages.isNotEmpty,
-      what: 'الرسالة عند السكرتاريا',
-    );
-    final ChatMessage m = server.state.messages.first;
-    expect(m.deliveredToDevice(secretaryId), isTrue);
-    expect(m.readByDevice(secretaryId), isFalse);
-    await server.markReadForSecretary('dev-ahmed');
-    expect(server.state.messages.first.readByDevice(secretaryId), isTrue);
-  });
+  test(
+    'a message to the secretariat is delivered the moment it is stored',
+    () async {
+      await ahmed.sendTo(secretaryId, text: 'استدعاء');
+      await waitFor(
+        () => server.state.messages.isNotEmpty,
+        what: 'الرسالة عند السكرتاريا',
+      );
+      final ChatMessage m = server.state.messages.first;
+      expect(m.deliveredToDevice(secretaryId), isTrue);
+      expect(m.readByDevice(secretaryId), isFalse);
+      await server.markReadForSecretary('dev-ahmed');
+      expect(server.state.messages.first.readByDevice(secretaryId), isTrue);
+    },
+  );
 
-  test('a device that is not in the conversation cannot mark it read',
-      () async {
-    await ahmed.sendTo('dev-mohamed', text: 'سري');
-    await waitFor(() => server.state.messages.isNotEmpty, what: 'الرسالة');
-    final String id = server.state.messages.first.id;
-    await server.markMessageRead('dev-other', id);
-    expect(server.state.messages.first.readBy, isNot(contains('dev-other')));
-  });
+  test(
+    'a device that is not in the conversation cannot mark it read',
+    () async {
+      await ahmed.sendTo('dev-mohamed', text: 'سري');
+      await waitFor(() => server.state.messages.isNotEmpty, what: 'الرسالة');
+      final String id = server.state.messages.first.id;
+      await server.markMessageRead('dev-other', id);
+      expect(server.state.messages.first.readBy, isNot(contains('dev-other')));
+    },
+  );
 }

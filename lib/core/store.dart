@@ -39,8 +39,9 @@ class Store {
         // owner: an empty office that looks normal is the worse outcome.
         String? copy;
         try {
-          final File broken =
-              await f.copy('${f.path}.broken-${DateTime.now().millisecondsSinceEpoch}');
+          final File broken = await f.copy(
+            '${f.path}.broken-${DateTime.now().millisecondsSinceEpoch}',
+          );
           copy = broken.path;
         } catch (_) {}
         final Store store = Store._(dir, state);
@@ -93,13 +94,15 @@ class Store {
 
   /// Adds one line to the log and keeps the log bounded.
   void log(String kind, String actor, String text) {
-    state.log.add(LogEntry(
-      id: newId('log'),
-      at: nowIso(),
-      kind: kind,
-      actor: actor,
-      text: text,
-    ));
+    state.log.add(
+      LogEntry(
+        id: newId('log'),
+        at: nowIso(),
+        kind: kind,
+        actor: actor,
+        text: text,
+      ),
+    );
     if (state.log.length > _maxLog) {
       state.log.removeRange(0, state.log.length - _maxLog);
     }
@@ -128,8 +131,10 @@ class Store {
       state.visitors.removeRange(0, state.visitors.length - _maxVisitors);
     }
     if (state.appointments.length > _maxAppointments) {
-      state.appointments
-          .removeRange(0, state.appointments.length - _maxAppointments);
+      state.appointments.removeRange(
+        0,
+        state.appointments.length - _maxAppointments,
+      );
     }
     if (state.tasks.length > _maxTasks) {
       state.tasks.removeRange(0, state.tasks.length - _maxTasks);

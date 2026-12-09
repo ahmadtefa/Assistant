@@ -11,8 +11,7 @@ import 'ring.dart';
 /// It only plays on the device that receives the message, and the caller only
 /// asks for it when that message is not already in front of the person.
 class MessageSound {
-  static const MethodChannel _channel =
-      MethodChannel('kayan.assistant/alerts');
+  static const MethodChannel _channel = MethodChannel('kayan.assistant/alerts');
 
   /// One sound per burst: a message that lands within this window of the last
   /// sound is part of the same burst and stays silent.
@@ -38,7 +37,8 @@ class MessageSound {
     // the sender, or the announcements everybody reads. Anything else, a
     // message between two other devices included, is not this device's
     // business and stays silent.
-    final bool mine = message.isAnnouncement ||
+    final bool mine =
+        message.isAnnouncement ||
         message.conversationId == conversationIdFor(selfId, message.fromId);
     if (!mine) return false;
     return message.conversationId != openConversationId;
@@ -60,9 +60,8 @@ class MessageSound {
     if (Platform.isWindows) {
       try {
         final File ping = await RingTone.pingFile();
-        unawaited(Process.run(
-          'powershell',
-          <String>[
+        unawaited(
+          Process.run('powershell', <String>[
             '-NoProfile',
             '-NonInteractive',
             '-WindowStyle',
@@ -70,11 +69,9 @@ class MessageSound {
             '-Command',
             // Twice, quickly: one short note is lost in an office, two in a
             // row are heard.
-            r"$p = New-Object System.Media.SoundPlayer '" +
-                ping.path +
-                r"'; $p.PlaySync(); Start-Sleep -Milliseconds 120; $p.PlaySync()",
-          ],
-        ));
+            r"$p = New-Object System.Media.SoundPlayer '" + ping.path + r"'; $p.PlaySync(); Start-Sleep -Milliseconds 120; $p.PlaySync()",
+          ]),
+        );
       } catch (_) {}
       return;
     }

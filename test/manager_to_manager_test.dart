@@ -45,58 +45,69 @@ void main() {
   });
 
   Future<ManagerClient> manager(String id, Map<String, int> rang) async {
-    final ManagerClient c = ManagerClient(
-      deviceId: id,
-      name: id,
-      device: 'pc',
-    );
+    final ManagerClient c = ManagerClient(deviceId: id, name: id, device: 'pc');
     c.onMessageArrived = (ChatMessage _) => rang[id] = (rang[id] ?? 0) + 1;
-    await c.connectDirect('127.0.0.1', server.port,
-        code: server.state.pairingCode);
+    await c.connectDirect(
+      '127.0.0.1',
+      server.port,
+      code: server.state.pairingCode,
+    );
     await waitFor(() => c.online);
     return c;
   }
 
-  test('a message between two managers rings only on the manager it went to',
-      () async {
-    final Map<String, int> rang = <String, int>{};
-    final ManagerClient m1 = await manager('dev-one', rang);
-    final ManagerClient m2 = await manager('dev-two', rang);
-    final ManagerClient m3 = await manager('dev-three', rang);
+  test(
+    'a message between two managers rings only on the manager it went to',
+    () async {
+      final Map<String, int> rang = <String, int>{};
+      final ManagerClient m1 = await manager('dev-one', rang);
+      final ManagerClient m2 = await manager('dev-two', rang);
+      final ManagerClient m3 = await manager('dev-three', rang);
 
-    // What the secretary program's own screen is told, so the test knows the
-    // relay happens and only the sound is missing.
-    final List<String> secretarySaw = <String>[];
-    server.onEvent = (String event, Map<String, dynamic> data) {
-      if (event == 'message.new' && data['message'] is Map) {
-        secretarySaw.add(
-            ChatMessage.fromJson(Map<String, dynamic>.from(data['message'] as Map))
-                .text);
-      }
-    };
+      // What the secretary program's own screen is told, so the test knows the
+      // relay happens and only the sound is missing.
+      final List<String> secretarySaw = <String>[];
+      server.onEvent = (String event, Map<String, dynamic> data) {
+        if (event == 'message.new' && data['message'] is Map) {
+          secretarySaw.add(
+            ChatMessage.fromJson(
+              Map<String, dynamic>.from(data['message'] as Map),
+            ).text,
+          );
+        }
+      };
 
-    await m1.sendTo('dev-two', text: 'الملف على مكتبك');
-    await waitFor(() => server.state.messages.isNotEmpty);
-    await Future<void>.delayed(const Duration(milliseconds: 400));
+      await m1.sendTo('dev-two', text: 'الملف على مكتبك');
+      await waitFor(() => server.state.messages.isNotEmpty);
+      await Future<void>.delayed(const Duration(milliseconds: 400));
 
-    expect(rang['dev-two'] ?? 0, 1, reason: 'المستقبل هو اللي المفروض يسمع الصوت');
-    expect(rang['dev-one'] ?? 0, 0, reason: 'اللي بعت مايسمعش صوته');
-    expect(rang['dev-three'] ?? 0, 0, reason: 'مدير تالت مالهوش دعوة بالرسالة');
+      expect(
+        rang['dev-two'] ?? 0,
+        1,
+        reason: 'المستقبل هو اللي المفروض يسمع الصوت',
+      );
+      expect(rang['dev-one'] ?? 0, 0, reason: 'اللي بعت مايسمعش صوته');
+      expect(
+        rang['dev-three'] ?? 0,
+        0,
+        reason: 'مدير تالت مالهوش دعوة بالرسالة',
+      );
 
-    // The secretary relays the message to its own screen, and still stays
-    // silent: the sound belongs to the manager the message went to.
-    final ChatMessage relayed = server.state.messages.single;
-    expect(secretarySaw, contains('الملف على مكتبك'));
-    expect(
-      MessageSound.shouldRingFor(relayed, selfId: 'sec-dev'),
-      isFalse,
-      reason: 'رسالة بين مديرين مايطلعش عليها صوت عند السكرتيرة',
-    );
+      // The secretary relays the message to its own screen, and still stays
+      // silent: the sound belongs to the manager the message went to.
+      final ChatMessage relayed = server.state.messages.single;
+      expect(secretarySaw, contains('الملف على مكتبك'));
+      expect(
+        MessageSound.shouldRingFor(relayed, selfId: 'sec-dev'),
+        isFalse,
+        reason: 'رسالة بين مديرين مايطلعش عليها صوت عند السكرتيرة',
+      );
 
-    await m1.stop();
-    await m2.stop();
-    await m3.stop();
-  });
+      await m1.stop();
+      await m2.stop();
+      await m3.stop();
+    },
+  );
 
   test('a message to the secretary rings there and on no manager', () async {
     final Map<String, int> rang = <String, int>{};

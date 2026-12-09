@@ -51,20 +51,22 @@ class FakeScreen {
     final Object? j = jsonDecode(utf8.decode(d.data));
     if (j is Map && j['type'] == 'discover') {
       _udp.send(
-        utf8.encode(jsonEncode(<String, dynamic>{
-          'kayan': 'tv',
-          'v': 1,
-          'type': 'announce',
-          'device': <String, dynamic>{
-            'id': 'screen-1',
-            'name': 'شاشة السيرفر',
-            'role': 'screen',
-            'protocol': 1,
-            'version': '1.0.0',
-            'ip': '127.0.0.1',
-            'port': _http.port,
-          },
-        })),
+        utf8.encode(
+          jsonEncode(<String, dynamic>{
+            'kayan': 'tv',
+            'v': 1,
+            'type': 'announce',
+            'device': <String, dynamic>{
+              'id': 'screen-1',
+              'name': 'شاشة السيرفر',
+              'role': 'screen',
+              'protocol': 1,
+              'version': '1.0.0',
+              'ip': '127.0.0.1',
+              'port': _http.port,
+            },
+          }),
+        ),
         d.address,
         d.port,
       );
@@ -120,7 +122,9 @@ class FakeScreen {
       }
       brandLogoFile = r.uri.queryParameters['file'] ?? '';
       final List<int> bytes = await r.fold<List<int>>(
-          <int>[], (List<int> a, List<int> b) => a..addAll(b));
+        <int>[],
+        (List<int> a, List<int> b) => a..addAll(b),
+      );
       brandLogoBytes = bytes.length;
       r.response.headers.contentType = ContentType.json;
       r.response.write(jsonEncode(<String, dynamic>{'ok': true}));
@@ -130,10 +134,12 @@ class FakeScreen {
     if (path == '/api/v1/brand') {
       if (r.method == 'GET') {
         r.response.headers.contentType = ContentType.json;
-        r.response.write(jsonEncode(<String, dynamic>{
-          'name': brandName,
-          'logoFile': brandLogoFile,
-        }));
+        r.response.write(
+          jsonEncode(<String, dynamic>{
+            'name': brandName,
+            'logoFile': brandLogoFile,
+          }),
+        );
         await r.response.close();
         return;
       }
@@ -146,7 +152,9 @@ class FakeScreen {
       }
       final String name = r.uri.queryParameters['file'] ?? '';
       final List<int> bytes = await r.fold<List<int>>(
-          <int>[], (List<int> a, List<int> b) => a..addAll(b));
+        <int>[],
+        (List<int> a, List<int> b) => a..addAll(b),
+      );
       uploaded.add(name);
       uploadedBytes += bytes.length;
       _broadcast(<String, dynamic>{
@@ -189,16 +197,19 @@ class FakeScreen {
     if (path == '/api/v1/display' && r.method == 'GET') {
       r.response.headers.contentType = ContentType.json;
       r.response.write(
-          jsonEncode(<String, dynamic>{'headerVisible': headerVisible}));
+        jsonEncode(<String, dynamic>{'headerVisible': headerVisible}),
+      );
       await r.response.close();
       return;
     }
     if (path == '/api/v1/info') {
       r.response.headers.contentType = ContentType.json;
-      r.response.write(jsonEncode(<String, dynamic>{
-        'device': <String, dynamic>{'id': 'screen-1', 'name': 'شاشة السيرفر'},
-        'protocol': 1,
-      }));
+      r.response.write(
+        jsonEncode(<String, dynamic>{
+          'device': <String, dynamic>{'id': 'screen-1', 'name': 'شاشة السيرفر'},
+          'protocol': 1,
+        }),
+      );
     } else if (path == '/api/v1/kiosk/exit') {
       kioskCommands++;
       if (!inKiosk) {
@@ -212,14 +223,16 @@ class FakeScreen {
       liveSession = j['sessionId'] as String?;
       liveKind = j['kind'] as String?;
       r.response.headers.contentType = ContentType.json;
-      r.response.write(jsonEncode(<String, dynamic>{
-        'sessionId': liveSession,
-        'accepted': true,
-        'answer': <String, dynamic>{
-          'type': 'answer',
-          'sdp': 'v=0\r\no=- 0 0 IN IP4 127.0.0.1\r\ns=-\r\n',
-        },
-      }));
+      r.response.write(
+        jsonEncode(<String, dynamic>{
+          'sessionId': liveSession,
+          'accepted': true,
+          'answer': <String, dynamic>{
+            'type': 'answer',
+            'sdp': 'v=0\r\no=- 0 0 IN IP4 127.0.0.1\r\ns=-\r\n',
+          },
+        }),
+      );
       _broadcast(<String, dynamic>{
         'type': 'live.started',
         'sessionId': liveSession,
@@ -237,7 +250,8 @@ class FakeScreen {
       headerVisible = (j['headerVisible'] as bool?) ?? headerVisible;
       r.response.headers.contentType = ContentType.json;
       r.response.write(
-          jsonEncode(<String, dynamic>{'headerVisible': headerVisible}));
+        jsonEncode(<String, dynamic>{'headerVisible': headerVisible}),
+      );
     } else if (path == '/api/v1/brand') {
       brandName = (j['name'] as String?) ?? brandName;
       final String? logo = j['logoFile'] as String?;
@@ -253,63 +267,76 @@ class FakeScreen {
       final bool room = bytes < 8589934592;
       r.response.statusCode = room ? 200 : 409;
       r.response.headers.contentType = ContentType.json;
-      r.response.write(jsonEncode(<String, dynamic>{
-        'ok': room,
-        'freeBytes': room ? 3435973836 : 1000,
-        'error': room ? '' : 'المساحة على الفلاشة مش كافية للمحتوى الجديد.',
-      }));
+      r.response.write(
+        jsonEncode(<String, dynamic>{
+          'ok': room,
+          'freeBytes': room ? 3435973836 : 1000,
+          'error': room ? '' : 'المساحة على الفلاشة مش كافية للمحتوى الجديد.',
+        }),
+      );
     } else if (path == '/api/v1/playlist' && r.method == 'GET') {
       r.response.headers.contentType = ContentType.json;
       r.response.write(jsonEncode(<String, dynamic>{'playlist': playlist}));
     } else if (path == '/api/v1/media' && r.method == 'GET') {
       r.response.headers.contentType = ContentType.json;
-      r.response.write(jsonEncode(<String, dynamic>{
-        'usbPresent': true,
-        'freeBytes': 3435973836,
-        'totalBytes': 8589934592,
-        'media': uploaded
-            .map((String n) => <String, dynamic>{
+      r.response.write(
+        jsonEncode(<String, dynamic>{
+          'usbPresent': true,
+          'freeBytes': 3435973836,
+          'totalBytes': 8589934592,
+          'media': uploaded
+              .map(
+                (String n) => <String, dynamic>{
                   'file': n,
                   'bytes': 10,
                   'kind': n.endsWith('.mp4') ? 'video' : 'image',
-                })
-            .toList(),
-      }));
+                },
+              )
+              .toList(),
+        }),
+      );
     } else if (path == '/api/v1/apply') {
       final int revision = (j['revision'] as num?)?.toInt() ?? 0;
       r.response.headers.contentType = ContentType.json;
       if (revision < applied) {
         r.response.statusCode = 409;
-        r.response.write(jsonEncode(<String, dynamic>{
-          'error': 'نسخة مش أحدث من اللي على الشاشة',
-          'fix': 'ابعت نسخة برقم revision أكبر من $applied',
-          'revision': applied,
-        }));
+        r.response.write(
+          jsonEncode(<String, dynamic>{
+            'error': 'نسخة مش أحدث من اللي على الشاشة',
+            'fix': 'ابعت نسخة برقم revision أكبر من $applied',
+            'revision': applied,
+          }),
+        );
       } else {
         applied = revision;
         if (!ignoreApply) playlist = j;
-        r.response.write(jsonEncode(<String, dynamic>{
-          'playlistId': j['playlistId'],
-          'applied': (j['images'] as List?)?.length ?? 0,
-        }));
+        r.response.write(
+          jsonEncode(<String, dynamic>{
+            'playlistId': j['playlistId'],
+            'applied': (j['images'] as List?)?.length ?? 0,
+          }),
+        );
       }
     } else if (path == '/api/v1/status') {
       r.response.headers.contentType = ContentType.json;
-      r.response.write(jsonEncode(<String, dynamic>{
-        'mode': 'both',
-        'playing': true,
-        'nowTitle': 'منتج-1.png',
-        'usbPresent': true,
-        'usbFreeBytes': 3435973836,
-        'usbTotalBytes': 8589934592,
-        'brightness': brightness,
-      }));
+      r.response.write(
+        jsonEncode(<String, dynamic>{
+          'mode': 'both',
+          'playing': true,
+          'nowTitle': 'منتج-1.png',
+          'usbPresent': true,
+          'usbFreeBytes': 3435973836,
+          'usbTotalBytes': 8589934592,
+          'brightness': brightness,
+        }),
+      );
     } else if (path == '/api/v1/call') {
       if (refuseCalls) {
         r.response.statusCode = 503;
         r.response.headers.contentType = ContentType.json;
         r.response.write(
-            jsonEncode(<String, dynamic>{'error': 'الشاشة مش متوصلة'}));
+          jsonEncode(<String, dynamic>{'error': 'الشاشة مش متوصلة'}),
+        );
         await r.response.close();
         return;
       }
@@ -327,10 +354,10 @@ class FakeScreen {
       r.response.headers.contentType = ContentType.json;
       r.response.write(jsonEncode(<String, dynamic>{'call': call}));
     } else {
-      final RegExpMatch? m =
-          RegExp(r'^/api/v1/call/([^/]+)/answer$').firstMatch(path);
-      final RegExpMatch? stop =
-          RegExp(r'^/api/v1/call/([^/]+)/cancel$').firstMatch(path);
+      final RegExpMatch? m = RegExp(r'^/api/v1/call/([^/]+)/answer$')
+          .firstMatch(path);
+      final RegExpMatch? stop = RegExp(r'^/api/v1/call/([^/]+)/cancel$')
+          .firstMatch(path);
       if (stop != null && _calls.contains(stop.group(1))) {
         cancelled.add(stop.group(1)!);
         _broadcast(<String, dynamic>{

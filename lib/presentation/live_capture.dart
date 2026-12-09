@@ -17,15 +17,16 @@ class LiveCapture {
   /// Starts the capture and returns the offer the screen answers.
   Future<Map<String, dynamic>> start({int frameRate = 15}) async {
     await stop();
-    final MediaStream stream =
-        await navigator.mediaDevices.getDisplayMedia(<String, dynamic>{
-      'video': <String, dynamic>{
-        'frameRate': frameRate,
-        'width': 1280,
-        'height': 720,
+    final MediaStream stream = await navigator.mediaDevices.getDisplayMedia(
+      <String, dynamic>{
+        'video': <String, dynamic>{
+          'frameRate': frameRate,
+          'width': 1280,
+          'height': 720,
+        },
+        'audio': true,
       },
-      'audio': true,
-    });
+    );
     _stream = stream;
     final RTCPeerConnection pc = await createPeerConnection(<String, dynamic>{
       'sdpSemantics': 'unified-plan',
@@ -35,7 +36,9 @@ class LiveCapture {
     for (final MediaStreamTrack track in stream.getTracks()) {
       await pc.addTrack(track, stream);
     }
-    final RTCSessionDescription offer = await pc.createOffer(<String, dynamic>{});
+    final RTCSessionDescription offer = await pc.createOffer(
+      <String, dynamic>{},
+    );
     await pc.setLocalDescription(offer);
     _sessionId = 'live-${DateTime.now().millisecondsSinceEpoch}';
     return <String, dynamic>{
@@ -48,10 +51,12 @@ class LiveCapture {
   Future<void> accept(Map<String, dynamic> answer) async {
     final RTCPeerConnection? pc = _pc;
     if (pc == null) return;
-    await pc.setRemoteDescription(RTCSessionDescription(
-      answer['sdp'] as String? ?? '',
-      answer['type'] as String? ?? 'answer',
-    ));
+    await pc.setRemoteDescription(
+      RTCSessionDescription(
+        answer['sdp'] as String? ?? '',
+        answer['type'] as String? ?? 'answer',
+      ),
+    );
   }
 
   /// Stops the capture and releases the camera-like devices the system lent.

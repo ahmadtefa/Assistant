@@ -35,7 +35,11 @@ void main() {
       name: name,
       device: 'android',
     );
-    await c.connectDirect('127.0.0.1', server.port, code: server.state.pairingCode);
+    await c.connectDirect(
+      '127.0.0.1',
+      server.port,
+      code: server.state.pairingCode,
+    );
     await waitFor(() => c.online);
     return c;
   }
@@ -60,10 +64,7 @@ void main() {
 
   test('س3 — الجهاز التاني بيظهر لوحده بالاسم من غير أي IP', () async {
     // The device list the manager sees, with no address typed anywhere.
-    expect(
-      manager.otherDevices.map((Device d) => d.name),
-      contains('سلمى'),
-    );
+    expect(manager.otherDevices.map((Device d) => d.name), contains('سلمى'));
     // And the secretary's own screen sees the manager by name.
     expect(server.state.deviceById('dev-mahmoud')?.name, 'محمود سعيد');
     expect(server.onlineIds, contains('dev-mahmoud'));
@@ -101,10 +102,7 @@ void main() {
     final ChatMessage got = server.state.messages.single;
     expect(got.text, 'صورة العقد');
     expect(got.hasFile, isTrue);
-    expect(
-      await server.store.fileFor(got.fileId!).exists(),
-      isTrue,
-    );
+    expect(await server.store.fileFor(got.fileId!).exists(), isTrue);
 
     // Secretary back to the manager.
     await server.sendMessageFromSecretary('dev-mahmoud', text: 'وصلت');
@@ -159,7 +157,11 @@ void main() {
     expect(manager.blocked, isTrue);
 
     await server.setDeviceBlocked('dev-mahmoud', false);
-    await manager.connectDirect('127.0.0.1', server.port, code: server.state.pairingCode);
+    await manager.connectDirect(
+      '127.0.0.1',
+      server.port,
+      code: server.state.pairingCode,
+    );
     await waitFor(() => manager.online);
   });
 
@@ -184,7 +186,11 @@ void main() {
     await manager.sendTo(secretaryId, text: 'وصلت بعد القطع؟');
     expect(manager.waiting, 1);
 
-    await manager.connectDirect('127.0.0.1', server.port, code: server.state.pairingCode);
+    await manager.connectDirect(
+      '127.0.0.1',
+      server.port,
+      code: server.state.pairingCode,
+    );
     await waitFor(() => server.state.messages.isNotEmpty);
     expect(server.state.messages.single.text, 'وصلت بعد القطع؟');
     expect(manager.waiting, 0);
@@ -201,8 +207,10 @@ void main() {
     );
 
     // Neither the secretary nor anybody else gets a copy.
-    expect(server.state.messagesIn(conversationIdFor(secretaryId, 'dev-mahmoud')),
-        isEmpty);
+    expect(
+      server.state.messagesIn(conversationIdFor(secretaryId, 'dev-mahmoud')),
+      isEmpty,
+    );
     expect(server.snapshotFor(secretaryId)['messages'], isEmpty);
     expect(second.messagesWith(secretaryId), isEmpty);
 

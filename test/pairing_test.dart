@@ -29,38 +29,43 @@ void main() {
     required String deviceId,
     String? code,
   }) async {
-    final WebSocket ws =
-        await WebSocket.connect('ws://127.0.0.1:${server.port}/ws');
+    final WebSocket ws = await WebSocket.connect(
+      'ws://127.0.0.1:${server.port}/ws',
+    );
     final Completer<Map<String, dynamic>> first =
         Completer<Map<String, dynamic>>();
     ws.listen((Object? raw) {
       if (raw is! String || first.isCompleted) return;
-      final Map<String, dynamic> j =
-          Map<String, dynamic>.from(jsonDecode(raw) as Map);
+      final Map<String, dynamic> j = Map<String, dynamic>.from(
+        jsonDecode(raw) as Map,
+      );
       // The line also carries broadcasts for other devices; the answer to
       // this hello is the one we wait for.
-      if (j['t'] == 'hello.ok' || j['t'] == 'pairing.required' ||
+      if (j['t'] == 'hello.ok' ||
+          j['t'] == 'pairing.required' ||
           j['t'] == 'denied') {
         first.complete(j);
       }
     });
-    ws.add(jsonEncode(<String, dynamic>{
-      't': 'hello',
-      'deviceId': deviceId,
-      'name': 'أحمد',
-      'device': 'pc',
-      'role': 'manager',
-      'v': Protocol.version,
-      if (code != null) 'code': code,
-    }));
-    final Map<String, dynamic> reply =
-        await first.future.timeout(const Duration(seconds: 5));
+    ws.add(
+      jsonEncode(<String, dynamic>{
+        't': 'hello',
+        'deviceId': deviceId,
+        'name': 'أحمد',
+        'device': 'pc',
+        'role': 'manager',
+        'v': Protocol.version,
+        if (code != null) 'code': code,
+      }),
+    );
+    final Map<String, dynamic> reply = await first.future.timeout(
+      const Duration(seconds: 5),
+    );
     await ws.close();
     return reply;
   }
 
-  test('a new device without the code is turned away and not added',
-      () async {
+  test('a new device without the code is turned away and not added', () async {
     final Map<String, dynamic> reply = await hello(deviceId: 'dev-new');
     expect(reply['t'], 'pairing.required');
     expect(server.state.deviceById('dev-new'), isNull);
@@ -76,10 +81,13 @@ void main() {
   });
 
   test('a wrong code is refused', () async {
-    final String wrong =
-        server.state.pairingCode == '000000' ? '111111' : '000000';
-    final Map<String, dynamic> reply =
-        await hello(deviceId: 'dev-new', code: wrong);
+    final String wrong = server.state.pairingCode == '000000'
+        ? '111111'
+        : '000000';
+    final Map<String, dynamic> reply = await hello(
+      deviceId: 'dev-new',
+      code: wrong,
+    );
     expect(reply['t'], 'pairing.required');
     expect(server.state.deviceById('dev-new'), isNull);
   });
@@ -94,11 +102,15 @@ void main() {
     final String old = server.state.pairingCode;
     final String fresh = await server.regeneratePairingCode();
     expect(fresh, isNot(old));
-    final Map<String, dynamic> withOld =
-        await hello(deviceId: 'dev-other', code: old);
+    final Map<String, dynamic> withOld = await hello(
+      deviceId: 'dev-other',
+      code: old,
+    );
     expect(withOld['t'], 'pairing.required');
-    final Map<String, dynamic> withNew =
-        await hello(deviceId: 'dev-other', code: fresh);
+    final Map<String, dynamic> withNew = await hello(
+      deviceId: 'dev-other',
+      code: fresh,
+    );
     expect(withNew['t'], 'hello.ok');
   });
 }

@@ -43,7 +43,11 @@ void main() {
       name: 'أحمد',
       device: 'test',
     );
-    await client.connectDirect('127.0.0.1', server.port, code: server.state.pairingCode);
+    await client.connectDirect(
+      '127.0.0.1',
+      server.port,
+      code: server.state.pairingCode,
+    );
     await waitFor(() => client.online);
   });
 
@@ -61,13 +65,15 @@ void main() {
   });
 
   for (final SecretaryStatus status in SecretaryStatus.values) {
-    test('picking «${secretaryStatusLabels[status]}» reaches the manager',
-        () async {
-      await server.setSecretaryStatus(status);
-      await waitFor(() => client.state!.status == status);
-      expect(server.state.status, status);
-      expect(secretaryStatusLabels[status], isNotEmpty);
-    });
+    test(
+      'picking «${secretaryStatusLabels[status]}» reaches the manager',
+      () async {
+        await server.setSecretaryStatus(status);
+        await waitFor(() => client.state!.status == status);
+        expect(server.state.status, status);
+        expect(secretaryStatusLabels[status], isNotEmpty);
+      },
+    );
   }
 
   test('the manager sees the last status after reconnecting', () async {
@@ -79,7 +85,11 @@ void main() {
       name: 'محمد',
       device: 'test',
     );
-    await again.connectDirect('127.0.0.1', server.port, code: server.state.pairingCode);
+    await again.connectDirect(
+      '127.0.0.1',
+      server.port,
+      code: server.state.pairingCode,
+    );
     await waitFor(() => again.online);
     expect(again.state!.status, SecretaryStatus.meeting);
     await again.stop();
@@ -99,11 +109,13 @@ void main() {
     await restarted.stop();
   });
 
-  test('changing the name of the secretariat reaches the manager too',
-      () async {
-    await server.setSecretaryName('سكرتاريا القاهرة');
-    await waitFor(() => client.state!.secretaryName == 'سكرتاريا القاهرة');
-  });
+  test(
+    'changing the name of the secretariat reaches the manager too',
+    () async {
+      await server.setSecretaryName('سكرتاريا القاهرة');
+      await waitFor(() => client.state!.secretaryName == 'سكرتاريا القاهرة');
+    },
+  );
 
   test('two devices with the same name stay distinguishable', () {
     final List<Device> devices = <Device>[

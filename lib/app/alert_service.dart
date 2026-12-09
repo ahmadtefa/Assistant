@@ -18,8 +18,7 @@ import 'sounds.dart';
 /// plays through a separate process until the call is answered, so a
 /// minimised window or another program in front does not silence it.
 class AlertService {
-  static const MethodChannel _channel =
-      MethodChannel('kayan.assistant/alerts');
+  static const MethodChannel _channel = MethodChannel('kayan.assistant/alerts');
   static Timer? _beep;
   static Process? _ringProcess;
   static Timer? _ringTimer;
@@ -47,17 +46,16 @@ class AlertService {
     try {
       final File ring = await RingTone.file();
       await RingTone.pingFile();
-      await Process.run(
-        'powershell',
-        <String>[
-          '-NoProfile',
-          '-NonInteractive',
-          '-WindowStyle',
-          'Hidden',
-          '-Command',
-          r"$p = New-Object System.Media.SoundPlayer '" + ring.path + r"'; $p.Load()",
-        ],
-      );
+      await Process.run('powershell', <String>[
+        '-NoProfile',
+        '-NonInteractive',
+        '-WindowStyle',
+        'Hidden',
+        '-Command',
+        r"$p = New-Object System.Media.SoundPlayer '" +
+            ring.path +
+            r"'; $p.Load()",
+      ]);
     } catch (_) {}
   }
 
@@ -142,37 +140,39 @@ class AlertService {
   /// own without a shell shortcut registered first.
   static Future<void> _windowsToast(String title, String body) async {
     try {
-      final Directory dir =
-          Directory('${Directory.systemTemp.path}${Platform.pathSeparator}KayanAssistant');
+      final Directory dir = Directory(
+        '${Directory.systemTemp.path}${Platform.pathSeparator}KayanAssistant',
+      );
       await dir.create(recursive: true);
-      final File xml =
-          File('${dir.path}${Platform.pathSeparator}kayan-toast.xml');
+      final File xml = File(
+        '${dir.path}${Platform.pathSeparator}kayan-toast.xml',
+      );
       await xml.writeAsString(
         '<toast><visual><binding template="ToastGeneric">'
         '<text>${_xmlText(title)}</text><text>${_xmlText(body)}</text>'
         '</binding></visual></toast>',
         encoding: utf8,
       );
-      final String script = r"""
+      final String script =
+          r"""
 $ErrorActionPreference = 'Stop'
 [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null
 [Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] | Out-Null
 $xml = New-Object Windows.Data.Xml.Dom.XmlDocument
-$xml.LoadXml((Get-Content -Raw -Encoding UTF8 '""" + xml.path + r""""))
+$xml.LoadXml((Get-Content -Raw -Encoding UTF8 '""" +
+          xml.path +
+          r""""))
 $toast = New-Object Windows.UI.Notifications.ToastNotification $xml
 [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe').Show($toast)
 """;
-      await Process.run(
-        'powershell',
-        <String>[
-          '-NoProfile',
-          '-NonInteractive',
-          '-WindowStyle',
-          'Hidden',
-          '-Command',
-          script,
-        ],
-      );
+      await Process.run('powershell', <String>[
+        '-NoProfile',
+        '-NonInteractive',
+        '-WindowStyle',
+        'Hidden',
+        '-Command',
+        script,
+      ]);
     } catch (_) {}
   }
 
@@ -195,9 +195,14 @@ $toast = New-Object Windows.UI.Notifications.ToastNotification $xml
       await windowManager.ensureInitialized();
       final Display display = await screenRetriever.getPrimaryDisplay();
       final Size visible = display.visibleSize ?? display.size;
-      final double width = math.min(wantWidth, math.max(720, visible.width - 32));
-      final double height =
-          math.min(wantHeight, math.max(560, visible.height - 32));
+      final double width = math.min(
+        wantWidth,
+        math.max(720, visible.width - 32),
+      );
+      final double height = math.min(
+        wantHeight,
+        math.max(560, visible.height - 32),
+      );
       await windowManager.setMinimumSize(const Size(640, 520));
       await windowManager.setSize(Size(width, height));
       await windowManager.center();
@@ -278,21 +283,18 @@ $toast = New-Object Windows.UI.Notifications.ToastNotification $xml
       // call audible instead of leaving it silent.
       final String script =
           r"try { $p = New-Object System.Media.SoundPlayer '" +
-              ring.path +
-              r"'; $p.PlayLooping(); Start-Sleep -Seconds 1800 } "
+          ring.path +
+          r"'; $p.PlayLooping(); Start-Sleep -Seconds 1800 } "
               r"catch { 1..600 | ForEach-Object { [console]::beep(880,220); "
               r"Start-Sleep -Milliseconds 140 } }";
-      _ringProcess = await Process.start(
-        'powershell',
-        <String>[
-          '-NoProfile',
-          '-NonInteractive',
-          '-WindowStyle',
-          'Hidden',
-          '-Command',
-          script,
-        ],
-      );
+      _ringProcess = await Process.start('powershell', <String>[
+        '-NoProfile',
+        '-NonInteractive',
+        '-WindowStyle',
+        'Hidden',
+        '-Command',
+        script,
+      ]);
     } catch (_) {
       // If the player will not start, the old beep is better than silence.
       _startBeep();
@@ -323,13 +325,12 @@ $toast = New-Object Windows.UI.Notifications.ToastNotification $xml
 
   static void _beepOnce() {
     if (!Platform.isWindows) return;
-    unawaited(Process.run(
-      'powershell',
-      <String>[
+    unawaited(
+      Process.run('powershell', <String>[
         '-NoProfile',
         '-Command',
         '1..3 | ForEach-Object { [console]::beep(880,220); Start-Sleep -Milliseconds 140 }',
-      ],
-    ).then((ProcessResult _) {}).catchError((Object _) {}));
+      ]).then((ProcessResult _) {}).catchError((Object _) {}),
+    );
   }
 }

@@ -14,11 +14,9 @@ void main() {
     final Store store = await Store.open(Directory('${dir.path}/server'));
     server = AssistantServer(store, selfId: 'dev-secretary', selfName: 'منى');
     await server.start(preferredPort: 0);
-    server.state.devices.add(Device(
-      id: 'dev-manager',
-      name: 'أحمد',
-      addedAt: nowIso(),
-    ));
+    server.state.devices.add(
+      Device(id: 'dev-manager', name: 'أحمد', addedAt: nowIso()),
+    );
   });
 
   tearDown(() async {

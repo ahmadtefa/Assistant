@@ -102,8 +102,9 @@ class _SecretaryAppState extends State<SecretaryApp>
       unawaited(AlertService.warmUp());
       await AlertService.setWindowTitle('سكرتاريا كيان');
       final Directory base = await AppSettings.dataDir();
-      final Directory data =
-          Directory('${base.path}${Platform.pathSeparator}secretary');
+      final Directory data = Directory(
+        '${base.path}${Platform.pathSeparator}secretary',
+      );
       final Store store = await Store.open(data);
       final AppSettings settings = await AppSettings.load();
       _settings = settings;
@@ -148,7 +149,8 @@ class _SecretaryAppState extends State<SecretaryApp>
         });
         _watchPermissions();
       }
-      final TvController tv = widget.tvController ??
+      final TvController tv =
+          widget.tvController ??
           TvController(clientName: settings.name, role: 'secretary');
       tv.addListener(_onTvChange);
       if (widget.tvController == null) unawaited(tv.start());
@@ -178,15 +180,15 @@ class _SecretaryAppState extends State<SecretaryApp>
         (_) => _checkCall(),
       );
       if (!settings.named) {
-        WidgetsBinding.instance
-            .addPostFrameCallback((_) => _askFirstName(settings));
+        WidgetsBinding.instance.addPostFrameCallback(
+          (_) => _askFirstName(settings),
+        );
       }
     } catch (e) {
       if (!mounted) return;
       setState(() => _error = '$e');
     }
   }
-
 
   /// One backup a day at 3 in the morning, and the seven newest are kept.
   /// The timer is set for the next 3 am, so a program left running for days
@@ -207,8 +209,10 @@ class _SecretaryAppState extends State<SecretaryApp>
     final AppSettings? settings = _settings;
     if (data == null || settings == null) return;
     try {
-      final Directory folder =
-          await BackupService.folder(data, chosen: settings.backupFolder);
+      final Directory folder = await BackupService.folder(
+        data,
+        chosen: settings.backupFolder,
+      );
       await BackupService.make(data, folder);
     } catch (_) {
       // A missing flash drive or a locked folder must not stop the office;
@@ -271,8 +275,9 @@ class _SecretaryAppState extends State<SecretaryApp>
   /// called, because managers see that name in their list.
   Future<void> _askFirstName(AppSettings settings) async {
     if (!mounted) return;
-    final TextEditingController c =
-        TextEditingController(text: 'سكرتاريا كيان');
+    final TextEditingController c = TextEditingController(
+      text: 'سكرتاريا كيان',
+    );
     c.selection = TextSelection(baseOffset: 0, extentOffset: c.text.length);
     await showDialog<void>(
       context: context,
@@ -295,9 +300,7 @@ class _SecretaryAppState extends State<SecretaryApp>
           FilledButton(
             onPressed: () {
               final String name = c.text.trim();
-              _server!.setSecretaryName(
-                name.isEmpty ? 'سكرتاريا كيان' : name,
-              );
+              _server!.setSecretaryName(name.isEmpty ? 'سكرتاريا كيان' : name);
               settings
                 ..name = name.isEmpty ? 'سكرتاريا كيان' : name
                 ..named = true;
@@ -324,8 +327,9 @@ class _SecretaryAppState extends State<SecretaryApp>
         Map<String, dynamic>.from(data['message'] as Map),
       );
       final String? open = _selectedDevice;
-      final String? openConversation =
-          open == null ? null : conversationIdFor(_selfId(), open);
+      final String? openConversation = open == null
+          ? null
+          : conversationIdFor(_selfId(), open);
       final bool forThisDevice = MessageSound.shouldRingFor(
         m,
         selfId: _selfId(),
@@ -514,7 +518,8 @@ class _SecretaryAppState extends State<SecretaryApp>
       return const EmptyHint(
         icon: Icons.wifi_tethering,
         title: 'لسه مفيش مدير متصل',
-        hint: 'فتح برنامج المدير على جهاز تاني على نفس الشبكة الداخلية. '
+        hint:
+            'فتح برنامج المدير على جهاز تاني على نفس الشبكة الداخلية. '
             'هيتلاقي البرنامج ده لوحده، من غير أي عنوان أو إعداد.',
       );
     }
@@ -524,8 +529,9 @@ class _SecretaryAppState extends State<SecretaryApp>
     final Device selected = state.deviceById(selectedId) ?? others.first;
     final String conversationId = conversationIdFor(selfId, selected.id);
     final List<ChatMessage> thread = state.messagesIn(conversationId);
-    final List<CallRequest> calls =
-        state.calls.where((CallRequest c) => c.managerId == selected.id).toList();
+    final List<CallRequest> calls = state.calls
+        .where((CallRequest c) => c.managerId == selected.id)
+        .toList();
 
     return Row(
       children: <Widget>[
@@ -560,17 +566,21 @@ class _SecretaryAppState extends State<SecretaryApp>
                           subtitle: _server!.onlineIds.contains(d.id)
                               ? 'متصل'
                               : (d.lastSeen == null
-                                  ? 'مش متصل دلوقتي'
-                                  : 'آخر ظهور ${fmtWhen(d.lastSeen)}'),
+                                    ? 'مش متصل دلوقتي'
+                                    : 'آخر ظهور ${fmtWhen(d.lastSeen)}'),
                           online: _server!.onlineIds.contains(d.id),
-                          unread:
-                              state.unreadIn(selfId, conversationIdFor(selfId, d.id)),
+                          unread: state.unreadIn(
+                            selfId,
+                            conversationIdFor(selfId, d.id),
+                          ),
                           selected: d.id == selectedId,
                           letter: deviceNameIsShared(d, others) ? 'م' : null,
                           onTap: () {
                             setState(() => _selectedDevice = d.id);
-                            _server!
-                                .markRead(selfId, conversationIdFor(selfId, d.id));
+                            _server!.markRead(
+                              selfId,
+                              conversationIdFor(selfId, d.id),
+                            );
                           },
                         ),
                     ],
@@ -586,8 +596,10 @@ class _SecretaryAppState extends State<SecretaryApp>
             children: <Widget>[
               Container(
                 color: Colors.white,
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 12,
+                ),
                 child: Row(
                   children: <Widget>[
                     Text(
@@ -615,8 +627,9 @@ class _SecretaryAppState extends State<SecretaryApp>
                     : AnimatedBuilder(
                         animation: _tick,
                         builder: (BuildContext c, Widget? _) {
-                          final List<ChatMessage> list =
-                              state.messagesIn(conversationId);
+                          final List<ChatMessage> list = state.messagesIn(
+                            conversationId,
+                          );
                           return ListView(
                             reverse: true,
                             padding: const EdgeInsets.all(12),
@@ -685,8 +698,8 @@ class _SecretaryAppState extends State<SecretaryApp>
           answer: c.ack == CallAck.coming
               ? 'في الطريق'
               : c.ack == CallAck.busy
-                  ? 'مشغول'
-                  : null,
+              ? 'مشغول'
+              : null,
         ),
       );
     }
@@ -747,8 +760,11 @@ class _SecretaryAppState extends State<SecretaryApp>
                   color: Brand.amber,
                   borderRadius: BorderRadius.circular(8),
                 ),
-                child:
-                    const Icon(Icons.campaign, color: Colors.white, size: 20),
+                child: const Icon(
+                  Icons.campaign,
+                  color: Colors.white,
+                  size: 20,
+                ),
               ),
               const SizedBox(width: 10),
               const Expanded(
@@ -765,7 +781,10 @@ class _SecretaryAppState extends State<SecretaryApp>
                     ),
                     Text(
                       'الرسالة بتوصل لكل الأجهزة على الشبكة',
-                      style: TextStyle(fontSize: 12, color: Brand.textSecondary),
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: Brand.textSecondary,
+                      ),
                     ),
                   ],
                 ),
@@ -1131,13 +1150,13 @@ class _SecretaryAppState extends State<SecretaryApp>
                               color: v.status == VisitorStatus.waiting
                                   ? Brand.amber
                                   : v.status == VisitorStatus.inside
-                                      ? Brand.accent
-                                      : Brand.mute,
+                                  ? Brand.accent
+                                  : Brand.mute,
                               bg: v.status == VisitorStatus.waiting
                                   ? Brand.amberSoft
                                   : v.status == VisitorStatus.inside
-                                      ? Brand.soft
-                                      : const Color(0xFFEDF1F6),
+                                  ? Brand.soft
+                                  : const Color(0xFFEDF1F6),
                             ),
                             IconButton(
                               tooltip: 'مسح الزائر',
@@ -1331,7 +1350,9 @@ class _SecretaryAppState extends State<SecretaryApp>
                     const Text(
                       'كود الاقتران',
                       style: TextStyle(
-                          fontSize: 13, color: Brand.textSecondary),
+                        fontSize: 13,
+                        color: Brand.textSecondary,
+                      ),
                     ),
                     Text(
                       state.pairingCode,
@@ -1345,7 +1366,9 @@ class _SecretaryAppState extends State<SecretaryApp>
                     const Text(
                       'أي مدير جديد بيكتب الكود ده مرة واحدة.',
                       style: TextStyle(
-                          fontSize: 12, color: Brand.textSecondary),
+                        fontSize: 12,
+                        color: Brand.textSecondary,
+                      ),
                     ),
                   ],
                 ),
@@ -1371,7 +1394,9 @@ class _SecretaryAppState extends State<SecretaryApp>
           const SizedBox(height: 12),
         ],
         SectionTitle('المديرون'),
-        for (final Device d in state.devices.where((Device d) => !d.isSecretary))
+        for (final Device d in state.devices.where(
+          (Device d) => !d.isSecretary,
+        ))
           Container(
             margin: const EdgeInsets.only(bottom: 10),
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -1406,8 +1431,8 @@ class _SecretaryAppState extends State<SecretaryApp>
                         _server!.onlineIds.contains(d.id)
                             ? 'متصل دلوقتي'
                             : (d.lastSeen == null
-                                ? 'مش متصل'
-                                : 'آخر ظهور ${fmtWhen(d.lastSeen)}'),
+                                  ? 'مش متصل'
+                                  : 'آخر ظهور ${fmtWhen(d.lastSeen)}'),
                         style: const TextStyle(
                           fontSize: 12,
                           color: Brand.textSecondary,
@@ -1584,8 +1609,9 @@ class _SecretaryAppState extends State<SecretaryApp>
             FilledButton(
               onPressed: () async {
                 if (name.text.trim().isEmpty) return;
-                final Device? host =
-                    hostId == null ? null : _server!.state.deviceById(hostId!);
+                final Device? host = hostId == null
+                    ? null
+                    : _server!.state.deviceById(hostId!);
                 await _server!.addVisitor(
                   name: name.text,
                   phone: phone.text,
@@ -1647,19 +1673,23 @@ class _SecretaryAppState extends State<SecretaryApp>
                           final DateTime? d = await showDatePicker(
                             context: ctx,
                             initialDate: when,
-                            firstDate: DateTime.now()
-                                .subtract(const Duration(days: 1)),
-                            lastDate: DateTime.now()
-                                .add(const Duration(days: 730)),
+                            firstDate: DateTime.now().subtract(
+                              const Duration(days: 1),
+                            ),
+                            lastDate: DateTime.now().add(
+                              const Duration(days: 730),
+                            ),
                           );
                           if (d == null) return;
-                          setLocal(() => when = DateTime(
-                                d.year,
-                                d.month,
-                                d.day,
-                                when.hour,
-                                when.minute,
-                              ));
+                          setLocal(
+                            () => when = DateTime(
+                              d.year,
+                              d.month,
+                              d.day,
+                              when.hour,
+                              when.minute,
+                            ),
+                          );
                         },
                         icon: const Icon(Icons.calendar_today, size: 18),
                         label: Text(fmtDate(when.toIso8601String())),
@@ -1674,13 +1704,15 @@ class _SecretaryAppState extends State<SecretaryApp>
                             initialTime: TimeOfDay.fromDateTime(when),
                           );
                           if (t == null) return;
-                          setLocal(() => when = DateTime(
-                                when.year,
-                                when.month,
-                                when.day,
-                                t.hour,
-                                t.minute,
-                              ));
+                          setLocal(
+                            () => when = DateTime(
+                              when.year,
+                              when.month,
+                              when.day,
+                              t.hour,
+                              t.minute,
+                            ),
+                          );
                         },
                         icon: const Icon(Icons.schedule, size: 18),
                         label: Text(fmtTime(when.toIso8601String())),
@@ -1748,9 +1780,8 @@ class _SecretaryAppState extends State<SecretaryApp>
     if (Platform.isWindows) {
       await Process.run('cmd', <String>['/c', 'start', '', f.path]);
     } else if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('الملف اتحفظ في: ${f.path}')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('الملف اتحفظ في: ${f.path}')));
     }
   }
 

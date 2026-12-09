@@ -6,50 +6,57 @@ void main() {
     final ServerState state = ServerState.fresh();
     state.secretaryName = 'منى';
     state.status = SecretaryStatus.meeting;
-    state.devices.add(Device(
-      id: 'dev-1',
-      name: 'مهندس أحمد',
-      device: 'PC-1',
-      addedAt: nowIso(),
-    ));
-    state.messages.add(ChatMessage(
-      id: 'm1',
-      conversationId: conversationIdFor('dev-1', 'sec'),
-      fromId: 'dev-1',
-      fromName: 'مهندس أحمد',
-      text: 'القهوة لو سمحتي',
-      at: nowIso(),
-    ));
-    state.calls.add(CallRequest(
-      id: 'c1',
-      managerId: 'dev-1',
-      managerName: 'مهندس أحمد',
-      at: nowIso(),
-      ack: CallAck.coming,
-      ackAt: nowIso(),
-    ));
-    state.tasks.add(WorkTask(
-      id: 't1',
-      managerId: 'dev-1',
-      managerName: 'مهندس أحمد',
-      title: 'ملف العملاء',
-      createdAt: nowIso(),
-      dueAt: nowIso(),
-    ));
+    state.devices.add(
+      Device(
+        id: 'dev-1',
+        name: 'مهندس أحمد',
+        device: 'PC-1',
+        addedAt: nowIso(),
+      ),
+    );
+    state.messages.add(
+      ChatMessage(
+        id: 'm1',
+        conversationId: conversationIdFor('dev-1', 'sec'),
+        fromId: 'dev-1',
+        fromName: 'مهندس أحمد',
+        text: 'القهوة لو سمحتي',
+        at: nowIso(),
+      ),
+    );
+    state.calls.add(
+      CallRequest(
+        id: 'c1',
+        managerId: 'dev-1',
+        managerName: 'مهندس أحمد',
+        at: nowIso(),
+        ack: CallAck.coming,
+        ackAt: nowIso(),
+      ),
+    );
+    state.tasks.add(
+      WorkTask(
+        id: 't1',
+        managerId: 'dev-1',
+        managerName: 'مهندس أحمد',
+        title: 'ملف العملاء',
+        createdAt: nowIso(),
+        dueAt: nowIso(),
+      ),
+    );
     state.visitors.add(Visitor(id: 'v1', name: 'زائر', at: nowIso()));
-    state.appointments.add(Appointment(
-      id: 'a1',
-      title: 'اجتماع',
-      at: nowIso(),
-      minutes: 45,
-    ));
-    state.log.add(LogEntry(
-      id: 'l1',
-      at: nowIso(),
-      kind: 'call',
-      actor: 'مهندس أحمد',
-      text: 'استدعى السكرتاريا',
-    ));
+    state.appointments.add(
+      Appointment(id: 'a1', title: 'اجتماع', at: nowIso(), minutes: 45),
+    );
+    state.log.add(
+      LogEntry(
+        id: 'l1',
+        at: nowIso(),
+        kind: 'call',
+        actor: 'مهندس أحمد',
+        text: 'استدعى السكرتاريا',
+      ),
+    );
 
     final ServerState back = ServerState.fromJson(state.toJson());
 
@@ -67,26 +74,22 @@ void main() {
 
   test('the open call is the oldest one nobody answered', () {
     final ServerState state = ServerState.fresh();
-    state.calls.add(CallRequest(
-      id: 'c1',
-      managerId: 'dev-1',
-      managerName: 'أ',
-      at: nowIso(),
-    ));
-    state.calls.add(CallRequest(
-      id: 'c2',
-      managerId: 'dev-1',
-      managerName: 'أ',
-      at: nowIso(),
-      ack: CallAck.busy,
-      ackAt: nowIso(),
-    ));
-    state.calls.add(CallRequest(
-      id: 'c3',
-      managerId: 'dev-2',
-      managerName: 'ب',
-      at: nowIso(),
-    ));
+    state.calls.add(
+      CallRequest(id: 'c1', managerId: 'dev-1', managerName: 'أ', at: nowIso()),
+    );
+    state.calls.add(
+      CallRequest(
+        id: 'c2',
+        managerId: 'dev-1',
+        managerName: 'أ',
+        at: nowIso(),
+        ack: CallAck.busy,
+        ackAt: nowIso(),
+      ),
+    );
+    state.calls.add(
+      CallRequest(id: 'c3', managerId: 'dev-2', managerName: 'ب', at: nowIso()),
+    );
 
     expect(state.openCall?.id, 'c1');
     expect(state.openCallOf('dev-2')?.id, 'c3');
@@ -95,22 +98,26 @@ void main() {
   test('unread counters are per device and per conversation', () {
     final ServerState state = ServerState.fresh();
     final String pair = conversationIdFor('dev-1', 'sec');
-    state.messages.add(ChatMessage(
-      id: 'm1',
-      conversationId: pair,
-      fromId: 'dev-1',
-      fromName: 'أ',
-      text: 'أ',
-      at: nowIso(),
-    ));
-    state.messages.add(ChatMessage(
-      id: 'm2',
-      conversationId: pair,
-      fromId: 'sec',
-      fromName: 'السكرتاريا',
-      text: 'ب',
-      at: nowIso(),
-    ));
+    state.messages.add(
+      ChatMessage(
+        id: 'm1',
+        conversationId: pair,
+        fromId: 'dev-1',
+        fromName: 'أ',
+        text: 'أ',
+        at: nowIso(),
+      ),
+    );
+    state.messages.add(
+      ChatMessage(
+        id: 'm2',
+        conversationId: pair,
+        fromId: 'sec',
+        fromName: 'السكرتاريا',
+        text: 'ب',
+        at: nowIso(),
+      ),
+    );
 
     expect(state.unreadIn('sec', pair), 1);
     expect(state.unreadIn('dev-1', pair), 1);
@@ -134,14 +141,16 @@ void main() {
       Device(id: 'a', name: 'أ', addedAt: nowIso()),
       Device(id: 'b', name: 'ب', addedAt: nowIso()),
     ]);
-    state.messages.add(ChatMessage(
-      id: 'n1',
-      conversationId: announcementsId,
-      fromId: 'a',
-      fromName: 'أ',
-      text: 'اجتماع الساعة ١٠',
-      at: nowIso(),
-    ));
+    state.messages.add(
+      ChatMessage(
+        id: 'n1',
+        conversationId: announcementsId,
+        fromId: 'a',
+        fromName: 'أ',
+        text: 'اجتماع الساعة ١٠',
+        at: nowIso(),
+      ),
+    );
 
     expect(state.unreadIn('a', announcementsId), 0);
     expect(state.unreadIn('b', announcementsId), 1);

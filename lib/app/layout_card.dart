@@ -149,7 +149,9 @@ class LayoutCard extends StatelessWidget {
                     '${list.ringVolume}%',
                     textAlign: TextAlign.end,
                     style: const TextStyle(
-                        fontSize: 12, color: Brand.textSecondary),
+                      fontSize: 12,
+                      color: Brand.textSecondary,
+                    ),
                   ),
                 ),
               ],
@@ -204,11 +206,11 @@ class LayoutCard extends StatelessWidget {
               children: <Widget>[
                 for (final ({PlaylistLayout layout, String label}) one
                     in <({PlaylistLayout layout, String label})>[
-                  (layout: PlaylistLayout.single, label: 'واحد كبير'),
-                  (layout: PlaylistLayout.pair, label: 'أعمدة'),
-                  (layout: PlaylistLayout.grid, label: 'شبكة'),
-                  (layout: PlaylistLayout.wall, label: 'صفوف'),
-                ])
+                      (layout: PlaylistLayout.single, label: 'واحد كبير'),
+                      (layout: PlaylistLayout.pair, label: 'أعمدة'),
+                      (layout: PlaylistLayout.grid, label: 'شبكة'),
+                      (layout: PlaylistLayout.wall, label: 'صفوف'),
+                    ])
                   _chip(
                     label: one.label,
                     on: list.layout == one.layout,
@@ -363,7 +365,9 @@ class LayoutCard extends StatelessWidget {
                 ),
                 const Spacer(),
                 Text(
-                  list.fitFor(index) == SlotFit.cover ? 'يملا الجزء' : 'يبان كامل',
+                  list.fitFor(index) == SlotFit.cover
+                      ? 'يملا الجزء'
+                      : 'يبان كامل',
                   style: const TextStyle(fontSize: 11, color: Brand.mute),
                 ),
               ],
@@ -542,7 +546,8 @@ class LayoutCard extends StatelessWidget {
                       if (c > 0) SizedBox(width: (list.gap / 4).clamp(1, 8)),
                       // A row that is not full leaves its empty half as
                       // background, exactly as the screen does.
-                      if (r * columns + c < (list.slots.isEmpty ? 1 : list.slots.length))
+                      if (r * columns + c <
+                          (list.slots.isEmpty ? 1 : list.slots.length))
                         Expanded(child: _cell(list, r * columns + c))
                       else
                         const Spacer(),
@@ -573,9 +578,9 @@ class LayoutCard extends StatelessWidget {
   }
 
   Widget _label(String text) => Text(
-        text,
-        style: const TextStyle(fontSize: 12, color: Brand.textSecondary),
-      );
+    text,
+    style: const TextStyle(fontSize: 12, color: Brand.textSecondary),
+  );
 
   Widget _chip({
     required String label,

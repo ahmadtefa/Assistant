@@ -3,11 +3,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kayan_assistant/presentation/playlist.dart';
 
 MediaItem picture(String name, double aspect) => MediaItem(
-      name: name,
-      path: '/pictures/$name',
-      kind: MediaKind.image,
-      aspect: aspect,
-    );
+  name: name,
+  path: '/pictures/$name',
+  kind: MediaKind.image,
+  aspect: aspect,
+);
 
 void main() {
   test('جزءين جانب بعض على شاشة ١٦:٩ أطول من عرضهم', () {
@@ -68,7 +68,10 @@ void main() {
     final Playlist show = Playlist(
       layout: PlaylistLayout.pair,
       items: <MediaItem>[photo],
-      slots: <PlaylistSlot>[slot, PlaylistSlot(id: 'slot-2')],
+      slots: <PlaylistSlot>[
+        slot,
+        PlaylistSlot(id: 'slot-2'),
+      ],
     );
     expect(show.fitFor(0), SlotFit.contain);
     slot.fit = SlotFit.cover;
@@ -109,8 +112,9 @@ void main() {
       playlistId: 'show-1',
       sentBy: 'أحمد',
     );
-    final Map<String, dynamic> layout =
-        Map<String, dynamic>.from(manifest['layout'] as Map);
+    final Map<String, dynamic> layout = Map<String, dynamic>.from(
+      manifest['layout'] as Map,
+    );
     final List<dynamic> slots = layout['slots'] as List<dynamic>;
     expect((slots.first as Map)['fit'], 'contain');
     // A part with no files has nothing to cut, so it keeps the plain fit.
@@ -119,8 +123,10 @@ void main() {
 
   test('شيل صورة بيشيلها من الجزء كمان، فمش بتتبعت تاني', () {
     final MediaItem photo = picture('old.jpg', 16 / 9);
-    final PlaylistSlot slot =
-        PlaylistSlot(id: 'slot-1', files: <String>[photo.path]);
+    final PlaylistSlot slot = PlaylistSlot(
+      id: 'slot-1',
+      files: <String>[photo.path],
+    );
     final Playlist show = Playlist(
       items: <MediaItem>[photo],
       slots: <PlaylistSlot>[slot],
@@ -137,8 +143,10 @@ void main() {
       path: '/videos/new.mp4',
       kind: MediaKind.video,
     );
-    final PlaylistSlot images =
-        PlaylistSlot(id: 'slot-1', files: <String>['/pictures/old.jpg']);
+    final PlaylistSlot images = PlaylistSlot(
+      id: 'slot-1',
+      files: <String>['/pictures/old.jpg'],
+    );
     final Playlist show = Playlist(slots: <PlaylistSlot>[images]);
 
     expect(show.attachToSlot(photo), same(images));

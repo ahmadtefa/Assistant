@@ -37,10 +37,13 @@ void main() {
       playlistId: 'show-1',
       sentBy: 'المدير',
     );
-    final Map<String, dynamic> layout =
-        Map<String, dynamic>.from(manifest['layout'] as Map);
+    final Map<String, dynamic> layout = Map<String, dynamic>.from(
+      manifest['layout'] as Map,
+    );
     final List<dynamic> slots = layout['slots'] as List<dynamic>;
-    final Map<String, dynamic> first = Map<String, dynamic>.from(slots.first as Map);
+    final Map<String, dynamic> first = Map<String, dynamic>.from(
+      slots.first as Map,
+    );
     expect(first['files'], <String>['a.png', 'b.png', 'c.png']);
     expect(first['intervalMs'], 5000);
     expect(first['kind'], 'images');

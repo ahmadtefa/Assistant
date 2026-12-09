@@ -1,4 +1,5 @@
 import 'models.dart';
+
 /// Small Arabic date and time formatters.
 ///
 /// Written by hand so the programs do not depend on locale data being loaded
@@ -78,8 +79,13 @@ String counted(int n, String one, String two, String few, String many) {
 }
 
 /// "دقيقة واحدة", "دقيقتين", "5 دقايق", "25 دقيقة".
-String fmtDuration(int minutes) =>
-    counted(minutes, 'دقيقة واحدة', 'دقيقتين', '$minutes دقايق', '$minutes دقيقة');
+String fmtDuration(int minutes) => counted(
+  minutes,
+  'دقيقة واحدة',
+  'دقيقتين',
+  '$minutes دقايق',
+  '$minutes دقيقة',
+);
 
 /// "جهاز واحد", "جهازين", "3 أجهزة".
 String fmtDeviceCount(int n) =>
@@ -93,8 +99,13 @@ String fmtWhen(String? iso) {
   final Duration diff = now.difference(d);
   if (diff.inMinutes < 1) return 'دلوقتي';
   if (diff.inMinutes < 60) {
-    return counted(diff.inMinutes, 'من دقيقة', 'من دقيقتين',
-        'من ${diff.inMinutes} دقايق', 'من ${diff.inMinutes} دقيقة');
+    return counted(
+      diff.inMinutes,
+      'من دقيقة',
+      'من دقيقتين',
+      'من ${diff.inMinutes} دقايق',
+      'من ${diff.inMinutes} دقيقة',
+    );
   }
   final DateTime today = DateTime(now.year, now.month, now.day);
   final DateTime day = DateTime(d.year, d.month, d.day);

@@ -10,8 +10,9 @@ void main() {
       playlistId: 'show-1',
       sentBy: 'المدير',
     );
-    final Map<String, dynamic> layout =
-        Map<String, dynamic>.from(manifest['layout'] as Map);
+    final Map<String, dynamic> layout = Map<String, dynamic>.from(
+      manifest['layout'] as Map,
+    );
     expect(layout['shadow'], isTrue);
     expect(layout['background'], '#000000');
   });
@@ -24,8 +25,9 @@ void main() {
       playlistId: 'show-1',
       sentBy: 'المدير',
     );
-    final Map<String, dynamic> layout =
-        Map<String, dynamic>.from(manifest['layout'] as Map);
+    final Map<String, dynamic> layout = Map<String, dynamic>.from(
+      manifest['layout'] as Map,
+    );
     expect(layout['shadow'], isFalse);
   });
 

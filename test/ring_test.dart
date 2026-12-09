@@ -36,8 +36,8 @@ void main() {
     expect(peak, greaterThan(0.6));
 
     // The last part is the silence between rings.
-    final int gapStart = 44 +
-        ((RingTone.toneSeconds * RingTone.sampleRate).round() * 2);
+    final int gapStart =
+        44 + ((RingTone.toneSeconds * RingTone.sampleRate).round() * 2);
     double gapPeak = 0;
     for (int i = gapStart + 2000; i < 44 + dataBytes; i += 2) {
       final double value = view.getInt16(i, Endian.little).abs() / 32768;

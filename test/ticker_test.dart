@@ -82,9 +82,17 @@ void main() {
   group('the movement in the preview', () {
     test('right to left goes from the right edge to the left one', () {
       final double start = tickerOffset(
-          rightToLeft: true, stripWidth: 200, textWidth: 100, phase: 0);
+        rightToLeft: true,
+        stripWidth: 200,
+        textWidth: 100,
+        phase: 0,
+      );
       final double end = tickerOffset(
-          rightToLeft: true, stripWidth: 200, textWidth: 100, phase: 1);
+        rightToLeft: true,
+        stripWidth: 200,
+        textWidth: 100,
+        phase: 1,
+      );
       expect(start, 200);
       expect(end, -100);
     });
@@ -92,29 +100,49 @@ void main() {
     test('left to right is the same journey the other way', () {
       expect(
         tickerOffset(
-            rightToLeft: false, stripWidth: 200, textWidth: 100, phase: 0),
+          rightToLeft: false,
+          stripWidth: 200,
+          textWidth: 100,
+          phase: 0,
+        ),
         -100,
       );
       expect(
         tickerOffset(
-            rightToLeft: false, stripWidth: 200, textWidth: 100, phase: 1),
+          rightToLeft: false,
+          stripWidth: 200,
+          textWidth: 100,
+          phase: 1,
+        ),
         200,
       );
     });
 
     test('twice the speed is twice the distance in the same second', () {
-      final double slow =
-          tickerPhase(elapsedSeconds: 1, speed: 40, distance: 1000);
-      final double fast =
-          tickerPhase(elapsedSeconds: 1, speed: 80, distance: 1000);
+      final double slow = tickerPhase(
+        elapsedSeconds: 1,
+        speed: 40,
+        distance: 1000,
+      );
+      final double fast = tickerPhase(
+        elapsedSeconds: 1,
+        speed: 80,
+        distance: 1000,
+      );
       expect(fast, closeTo(slow * 2, 0.0001));
     });
 
     test('the journey repeats, so the words come round again', () {
-      final double a =
-          tickerPhase(elapsedSeconds: 0, speed: 100, distance: 1000);
-      final double b =
-          tickerPhase(elapsedSeconds: 10, speed: 100, distance: 1000);
+      final double a = tickerPhase(
+        elapsedSeconds: 0,
+        speed: 100,
+        distance: 1000,
+      );
+      final double b = tickerPhase(
+        elapsedSeconds: 10,
+        speed: 100,
+        distance: 1000,
+      );
       expect(b, closeTo(a, 0.0001));
     });
   });
@@ -125,37 +153,42 @@ void main() {
       Ticker ticker, {
       void Function(double x, double y)? onMoved,
     }) async {
-      await tester.pumpWidget(MaterialApp(
-        home: Directionality(
-          textDirection: TextDirection.rtl,
-          child: Scaffold(
-            body: Center(
-              child: SizedBox(
-                width: 320,
-                child: TickerPreview(ticker: ticker, onMoved: onMoved),
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Directionality(
+            textDirection: TextDirection.rtl,
+            child: Scaffold(
+              body: Center(
+                child: SizedBox(
+                  width: 320,
+                  child: TickerPreview(ticker: ticker, onMoved: onMoved),
+                ),
               ),
             ),
           ),
         ),
-      ));
+      );
       await tester.pump(const Duration(milliseconds: 16));
     }
 
-    testWidgets('the words on the strip are the words that will go out',
-        (WidgetTester tester) async {
+    testWidgets('the words on the strip are the words that will go out', (
+      WidgetTester tester,
+    ) async {
       await pumpPreview(tester, Ticker(text: 'اجتماع الساعة عشر'));
       expect(find.text('اجتماع الساعة عشر'), findsOneWidget);
       expect(find.text('صورة نموذجية'), findsOneWidget);
     });
 
-    testWidgets('a strip with no text still shows a line to judge the look',
-        (WidgetTester tester) async {
+    testWidgets('a strip with no text still shows a line to judge the look', (
+      WidgetTester tester,
+    ) async {
       await pumpPreview(tester, Ticker(text: '   '));
       expect(find.text('نص الشريط'), findsOneWidget);
     });
 
-    testWidgets('the strip is dragged to another place on the picture',
-        (WidgetTester tester) async {
+    testWidgets('the strip is dragged to another place on the picture', (
+      WidgetTester tester,
+    ) async {
       double? x;
       double? y;
       await pumpPreview(
@@ -183,8 +216,9 @@ void main() {
       expect(y, lessThan(0.9));
     });
 
-    testWidgets('a strip with no background still shows over the picture',
-        (WidgetTester tester) async {
+    testWidgets('a strip with no background still shows over the picture', (
+      WidgetTester tester,
+    ) async {
       await pumpPreview(
         tester,
         Ticker(text: 'بدون خلفية', noBackground: true, textColor: 0xFFFFFFFF),
@@ -241,8 +275,7 @@ void main() {
       final Presentation p = Presentation(
         brand: CompanyBrand(name: 'كيان', logoPath: '/tmp/kayan.png'),
       );
-      final Presentation back =
-          Presentation.fromJson(p.toJson());
+      final Presentation back = Presentation.fromJson(p.toJson());
       expect(back.brand.name, 'كيان');
       expect(back.brand.logoPath, '/tmp/kayan.png');
     });

@@ -40,8 +40,11 @@ void main() {
     await server.start(preferredPort: 0);
 
     client = ManagerClient(deviceId: 'dev-test', name: 'أحمد', device: 'test');
-    await client.connectDirect('127.0.0.1', server.port,
-        code: server.state.pairingCode);
+    await client.connectDirect(
+      '127.0.0.1',
+      server.port,
+      code: server.state.pairingCode,
+    );
     await waitFor(() => client.online);
 
     secretary = ManagerClient(
@@ -49,8 +52,11 @@ void main() {
       name: 'منى',
       device: 'test',
     );
-    await secretary.connectDirect('127.0.0.1', server.port,
-        code: server.state.pairingCode);
+    await secretary.connectDirect(
+      '127.0.0.1',
+      server.port,
+      code: server.state.pairingCode,
+    );
     await waitFor(() => secretary.online);
   });
 
@@ -83,15 +89,21 @@ void main() {
           e['event'] == 'visitor.changed' && e['deleted'] == true,
       orElse: () => <String, dynamic>{},
     );
-    expect(gone, isNotEmpty,
-        reason: 'the removal goes out to the secretary screen');
+    expect(
+      gone,
+      isNotEmpty,
+      reason: 'the removal goes out to the secretary screen',
+    );
     expect((gone['visitor'] as Map<String, dynamic>?)?['id'], id);
 
     final List<LogEntry> lines = store.state.log
         .where((LogEntry e) => e.text.contains('مسح زائر'))
         .toList();
-    expect(lines, isNotEmpty,
-        reason: 'the removal is written to the log with the name that went');
+    expect(
+      lines,
+      isNotEmpty,
+      reason: 'the removal is written to the log with the name that went',
+    );
     expect(lines.last.text, contains('زائر بالغلط'));
   });
 
@@ -104,10 +116,15 @@ void main() {
     // Nothing comes back to say it worked, so the check is that the row is
     // still there after the command has had time to reach the office.
     await Future<void>.delayed(const Duration(milliseconds: 600));
-    expect(server.state.visitors.map((Visitor v) => v.id), contains(id),
-        reason: 'the desk alone may clear the list');
     expect(
-        store.state.log.where((LogEntry e) => e.text.contains('مسح زائر')), isEmpty);
+      server.state.visitors.map((Visitor v) => v.id),
+      contains(id),
+      reason: 'the desk alone may clear the list',
+    );
+    expect(
+      store.state.log.where((LogEntry e) => e.text.contains('مسح زائر')),
+      isEmpty,
+    );
   });
 
   test('clearing a row that is already gone changes nothing', () async {

@@ -103,9 +103,7 @@ class TopStrip extends StatelessWidget {
           Container(width: 1, height: 18, color: Brand.hair),
           const SizedBox(width: 12),
           Text(
-            online
-                ? '${fmtDeviceCount(deviceCount)} متصل'
-                : '0 مدير متصل',
+            online ? '${fmtDeviceCount(deviceCount)} متصل' : '0 مدير متصل',
             style: TextStyle(
               fontSize: 14,
               color: online ? Brand.textSecondary : Brand.mute,
@@ -189,8 +187,7 @@ class SideBar extends StatelessWidget {
 /// looking like one device.
 String deviceLabel(Device device, List<Device> all) {
   final String name = device.name.trim();
-  final int same =
-      all.where((Device d) => d.name.trim() == name).length;
+  final int same = all.where((Device d) => d.name.trim() == name).length;
   if (same <= 1) return name;
   final String tail = device.id.length > 4
       ? device.id.substring(device.id.length - 4)
@@ -320,7 +317,12 @@ class DeviceTile extends StatelessWidget {
 
 /// A small coloured label, used for statuses and answers.
 class StatusChip extends StatelessWidget {
-  const StatusChip({super.key, required this.text, required this.color, this.bg});
+  const StatusChip({
+    super.key,
+    required this.text,
+    required this.color,
+    this.bg,
+  });
 
   final String text;
   final Color color;
@@ -427,7 +429,13 @@ class BellLine extends StatelessWidget {
 
 /// The file row inside a message: a type badge, the name and the size.
 class FileRow extends StatelessWidget {
-  const FileRow({super.key, required this.name, required this.size, this.mime, this.onTap});
+  const FileRow({
+    super.key,
+    required this.name,
+    required this.size,
+    this.mime,
+    this.onTap,
+  });
 
   final String name;
   final int? size;
@@ -436,10 +444,11 @@ class FileRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final String ext = (name.contains('.')
-            ? name.split('.').last
-            : (mime ?? '').split('/').last)
-        .toUpperCase();
+    final String ext =
+        (name.contains('.')
+                ? name.split('.').last
+                : (mime ?? '').split('/').last)
+            .toUpperCase();
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(8),
@@ -480,7 +489,10 @@ class FileRow extends StatelessWidget {
               const SizedBox(width: 8),
               Text(
                 fmtSize(size),
-                style: const TextStyle(fontSize: 11, color: Brand.textSecondary),
+                style: const TextStyle(
+                  fontSize: 11,
+                  color: Brand.textSecondary,
+                ),
               ),
             ],
           ],
@@ -521,12 +533,8 @@ class Bubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final Color bg = amber
-        ? Colors.white
-        : (mine ? Brand.navy : Colors.white);
-    final Color fg = amber
-        ? Brand.navy
-        : (mine ? Colors.white : Brand.navy);
+    final Color bg = amber ? Colors.white : (mine ? Brand.navy : Colors.white);
+    final Color fg = amber ? Brand.navy : (mine ? Colors.white : Brand.navy);
     return Align(
       alignment: mine ? Alignment.centerLeft : Alignment.centerRight,
       child: Container(
@@ -541,8 +549,9 @@ class Bubble extends StatelessWidget {
           ),
         ),
         child: Column(
-          crossAxisAlignment:
-              mine ? CrossAxisAlignment.start : CrossAxisAlignment.end,
+          crossAxisAlignment: mine
+              ? CrossAxisAlignment.start
+              : CrossAxisAlignment.end,
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
             if (showSender && !mine && message.fromName.isNotEmpty)
@@ -558,10 +567,7 @@ class Bubble extends StatelessWidget {
                 ),
               ),
             if (message.text.isNotEmpty)
-              Text(
-                message.text,
-                style: TextStyle(fontSize: 15, color: fg),
-              ),
+              Text(message.text, style: TextStyle(fontSize: 15, color: fg)),
             if (message.hasFile) ...<Widget>[
               const SizedBox(height: 6),
               FileRow(
@@ -620,11 +626,7 @@ class Bubble extends StatelessWidget {
 /// One tick when the message left this device, two when the other device has
 /// it, and two in blue when the other device opened the conversation.
 class MessageTicks extends StatelessWidget {
-  const MessageTicks({
-    super.key,
-    required this.delivered,
-    required this.read,
-  });
+  const MessageTicks({super.key, required this.delivered, required this.read});
 
   final bool delivered;
   final bool read;
@@ -682,8 +684,10 @@ class PhraseChips extends StatelessWidget {
             (String p) => GestureDetector(
               onTap: () => onTap(p),
               child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 8,
+                ),
                 decoration: BoxDecoration(
                   color: const Color(0xFFEDF1F6),
                   borderRadius: BorderRadius.circular(18),
@@ -806,8 +810,7 @@ class _ComposerState extends State<Composer> {
                             ),
                           Expanded(
                             child: Padding(
-                              padding:
-                                  const EdgeInsets.symmetric(vertical: 11),
+                              padding: const EdgeInsets.symmetric(vertical: 11),
                               child: TextField(
                                 controller: widget.controller,
                                 minLines: 1,
@@ -895,10 +898,7 @@ class PendingBar extends StatelessWidget {
             ),
           ),
           if (onRetry != null)
-            TextButton(
-              onPressed: onRetry,
-              child: const Text('جرب تاني'),
-            ),
+            TextButton(onPressed: onRetry, child: const Text('جرب تاني')),
         ],
       ),
     );
@@ -1179,7 +1179,12 @@ class DisconnectedBanner extends StatelessWidget {
 
 /// A small pill in the title bar that says how the line is.
 class HeaderPill extends StatelessWidget {
-  const HeaderPill({super.key, required this.text, required this.color, this.bg});
+  const HeaderPill({
+    super.key,
+    required this.text,
+    required this.color,
+    this.bg,
+  });
 
   final String text;
   final Color color;
@@ -1217,11 +1222,7 @@ class TableColumn {
 /// A table with a light header row, as on the visitors and appointments
 /// screens.
 class SimpleTable extends StatelessWidget {
-  const SimpleTable({
-    super.key,
-    required this.columns,
-    required this.rows,
-  });
+  const SimpleTable({super.key, required this.columns, required this.rows});
 
   final List<TableColumn> columns;
   final List<List<Widget>> rows;

@@ -16,13 +16,14 @@ class BackupService {
   static const String _prefix = 'kayan-backup-';
 
   /// The folder beside the data, unless the owner picked another one.
-  static Directory defaultFolder(Directory dataDir) => Directory(
-        '${dataDir.parent.path}${Platform.pathSeparator}نسخ احتياطية',
-      );
+  static Directory defaultFolder(Directory dataDir) =>
+      Directory('${dataDir.parent.path}${Platform.pathSeparator}نسخ احتياطية');
 
   static Future<Directory> folder(Directory dataDir, {String? chosen}) async {
     final String picked = (chosen ?? '').trim();
-    final Directory dir = picked.isEmpty ? defaultFolder(dataDir) : Directory(picked);
+    final Directory dir = picked.isEmpty
+        ? defaultFolder(dataDir)
+        : Directory(picked);
     try {
       await dir.create(recursive: true);
     } catch (_) {}
@@ -55,18 +56,22 @@ class BackupService {
     await folder.create(recursive: true);
     final DateTime now = DateTime.now();
     String two(int v) => v.toString().padLeft(2, '0');
-    final String stamp = '${now.year}-${two(now.month)}-${two(now.day)}'
+    final String stamp =
+        '${now.year}-${two(now.month)}-${two(now.day)}'
         '-${two(now.hour)}${two(now.minute)}${two(now.second)}';
-    final File out =
-        File('${folder.path}${Platform.pathSeparator}$_prefix$stamp.zip');
+    final File out = File(
+      '${folder.path}${Platform.pathSeparator}$_prefix$stamp.zip',
+    );
     final ZipFileEncoder encoder = ZipFileEncoder();
     encoder.create(out.path);
     try {
-      final File state =
-          File('${dataDir.path}${Platform.pathSeparator}state.json');
+      final File state = File(
+        '${dataDir.path}${Platform.pathSeparator}state.json',
+      );
       if (await state.exists()) encoder.addFile(state, 'state.json');
-      final Directory files =
-          Directory('${dataDir.path}${Platform.pathSeparator}files');
+      final Directory files = Directory(
+        '${dataDir.path}${Platform.pathSeparator}files',
+      );
       if (await files.exists()) {
         await for (final FileSystemEntity e in files.list()) {
           if (e is File) {
@@ -113,21 +118,25 @@ class BackupService {
     } finally {
       await input.close();
     }
-    final File state =
-        File('${dataDir.path}${Platform.pathSeparator}state.json');
-    final Directory files =
-        Directory('${dataDir.path}${Platform.pathSeparator}files');
+    final File state = File(
+      '${dataDir.path}${Platform.pathSeparator}state.json',
+    );
+    final Directory files = Directory(
+      '${dataDir.path}${Platform.pathSeparator}files',
+    );
     try {
       if (await state.exists()) await state.delete();
     } catch (_) {}
     try {
       if (await files.exists()) await files.delete(recursive: true);
     } catch (_) {}
-    final File stagedState =
-        File('${staged.path}${Platform.pathSeparator}state.json');
+    final File stagedState = File(
+      '${staged.path}${Platform.pathSeparator}state.json',
+    );
     if (await stagedState.exists()) await stagedState.copy(state.path);
-    final Directory stagedFiles =
-        Directory('${staged.path}${Platform.pathSeparator}files');
+    final Directory stagedFiles = Directory(
+      '${staged.path}${Platform.pathSeparator}files',
+    );
     if (await stagedFiles.exists()) {
       await files.create(recursive: true);
       await for (final FileSystemEntity e in stagedFiles.list()) {

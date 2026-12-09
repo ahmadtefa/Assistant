@@ -73,8 +73,9 @@ class AppSettings {
 
   static Future<Directory> dataDir() async {
     final Directory base = await getApplicationDocumentsDirectory();
-    final Directory dir =
-        Directory('${base.path}${Platform.pathSeparator}KayanAssistant');
+    final Directory dir = Directory(
+      '${base.path}${Platform.pathSeparator}KayanAssistant',
+    );
     await dir.create(recursive: true);
     return dir;
   }
@@ -83,8 +84,9 @@ class AppSettings {
   /// `settings.json`, where it has always been, so its data and its device id
   /// stay exactly as they are on every machine already running.
   static File _file(Directory dir, {bool manager = false}) => File(
-      '${dir.path}${Platform.pathSeparator}'
-      '${manager ? 'manager-settings.json' : 'settings.json'}');
+    '${dir.path}${Platform.pathSeparator}'
+    '${manager ? 'manager-settings.json' : 'settings.json'}',
+  );
 
   /// The name a device starts with: the machine's own name, so two devices on
   /// the same network are told apart from the first second.
@@ -122,8 +124,9 @@ class AppSettings {
     );
     if (manager) {
       final File shared = _file(dir);
-      final bool secretaryHere =
-          await File('${dir.path}${Platform.pathSeparator}state.json').exists();
+      final bool secretaryHere = await File(
+        '${dir.path}${Platform.pathSeparator}state.json',
+      ).exists();
       final AppSettings? old = await _read(shared, manager: true);
       if (old != null) {
         settings = AppSettings(

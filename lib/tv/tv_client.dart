@@ -88,9 +88,10 @@ int? revisionFromErrorBody(String body) {
     }
   } catch (_) {}
   // Some screens put the number in the words: "revision الحالي 2".
-  final RegExpMatch? named =
-      RegExp(r'revision[^0-9]{0,24}(\d+)', caseSensitive: false)
-          .firstMatch(body);
+  final RegExpMatch? named = RegExp(
+    r'revision[^0-9]{0,24}(\d+)',
+    caseSensitive: false,
+  ).firstMatch(body);
   if (named != null) return int.tryParse(named.group(1)!);
   return null;
 }
@@ -124,7 +125,8 @@ class TvMediaList {
     final List<String> names = <String>[];
     if (media is List) {
       for (final Object? one in media) {
-        if (one is Map && one['file'] is String) names.add(one['file'] as String);
+        if (one is Map && one['file'] is String)
+          names.add(one['file'] as String);
       }
     }
     return TvMediaList(
@@ -174,9 +176,8 @@ class TvScreenStatus {
     if (raw is! Map) return TvScreenStatus();
     // The screen answers flat: usbPresent, usbFreeBytes, usbTotalBytes, and
     // what it plays now.
-    final String playing = (raw['nowTitle'] as String?) ??
-        (raw['status'] as String?) ??
-        '';
+    final String playing =
+        (raw['nowTitle'] as String?) ?? (raw['status'] as String?) ?? '';
     return TvScreenStatus(
       playing: playing,
       usbMounted: (raw['usbPresent'] as bool?) ?? false,
@@ -256,11 +257,11 @@ class TvClient {
     required String client,
     required String name,
   }) async {
-    final Map<String, dynamic> j = await _post('/api/v1/pair', <String, dynamic>{
-      'pin': pin,
-      'client': client,
-      'name': name,
-    }, withToken: false);
+    final Map<String, dynamic> j = await _post(
+      '/api/v1/pair',
+      <String, dynamic>{'pin': pin, 'client': client, 'name': name},
+      withToken: false,
+    );
     final String t = (j['token'] as String?) ?? '';
     if (t.isEmpty) {
       throw TvError(0, 'no token', about: 'الاقتران');
@@ -278,12 +279,10 @@ class TvClient {
     required String role,
     int timeoutSec = 45,
   }) async {
-    final Map<String, dynamic> j =
-        await _post('/api/v1/call', <String, dynamic>{
-      'from': from,
-      'role': role,
-      'timeoutSec': timeoutSec,
-    });
+    final Map<String, dynamic> j = await _post(
+      '/api/v1/call',
+      <String, dynamic>{'from': from, 'role': role, 'timeoutSec': timeoutSec},
+    );
     final TvCall? c = TvCall.fromJson(j['call'] ?? j);
     if (c == null) throw TvError(0, 'no call id', about: 'الاستدعاء');
     return c;
@@ -312,21 +311,26 @@ class TvClient {
     required String from,
     required Map<String, dynamic> offer,
   }) async {
-    final Map<String, dynamic> j =
-        await _post('/api/v1/live/start', <String, dynamic>{
-      'sessionId': sessionId,
-      'kind': 'webrtc',
-      'title': title,
-      'from': from,
-      'offer': offer,
-    });
+    final Map<String, dynamic> j = await _post(
+      '/api/v1/live/start',
+      <String, dynamic>{
+        'sessionId': sessionId,
+        'kind': 'webrtc',
+        'title': title,
+        'from': from,
+        'offer': offer,
+      },
+    );
     final Object? answer = j['answer'];
     if (answer is! Map || (j['accepted'] as bool?) == false) {
-      throw TvError(409, 'live refused',
-          custom: (j['error'] as String?)?.isNotEmpty == true
-              ? j['error'] as String
-              : 'الشاشة ما ردتش على البث. جرب تاني، ولو كرر، اتأكد إن '
-                  'برنامج الشاشة شغال على نفس الشبكة الداخلية.');
+      throw TvError(
+        409,
+        'live refused',
+        custom: (j['error'] as String?)?.isNotEmpty == true
+            ? j['error'] as String
+            : 'الشاشة ما ردتش على البث. جرب تاني، ولو كرر، اتأكد إن '
+                  'برنامج الشاشة شغال على نفس الشبكة الداخلية.',
+      );
     }
     return Map<String, dynamic>.from(answer);
   }
@@ -361,15 +365,17 @@ class TvClient {
       ..idleTimeout = uploadTimeout;
     try {
       final HttpClientRequest r = await c.postUrl(
-          Uri.parse('${screen.baseUrl}/api/v1/upload')
-              .replace(queryParameters: <String, String>{'file': name}));
+        Uri.parse('${screen.baseUrl}/api/v1/upload')
+            .replace(queryParameters: <String, String>{'file': name}),
+      );
       r.headers.contentType = ContentType.binary;
       r.headers.contentLength = bytes.length;
       _auth(r);
       int sent = 0;
       while (sent < bytes.length) {
-        final int end =
-            sent + uploadSlice < bytes.length ? sent + uploadSlice : bytes.length;
+        final int end = sent + uploadSlice < bytes.length
+            ? sent + uploadSlice
+            : bytes.length;
         r.add(bytes.sublist(sent, end));
         await r.flush();
         sent = end;
@@ -381,6 +387,22 @@ class TvClient {
     } finally {
       c.close(force: true);
     }
+  }
+
+  /// The numbers the screen reads from its own machine: frames, memory, the
+  /// stick and what is playing now.
+  Future<Map<String, dynamic>> diagnostics() async {
+    final Map<String, dynamic> j = await _get('/api/v1/diagnostics');
+    final Object? d = j['diagnostics'];
+    return d is Map ? Map<String, dynamic>.from(d) : j;
+  }
+
+  /// Opens the same numbers on the TV for [seconds] (5 to 600), then the
+  /// screen closes them by itself. Only the manager's pairing may ask.
+  Future<void> showDiagnostics(int seconds) async {
+    await _post('/api/v1/diagnostics/show', <String, dynamic>{
+      'seconds': seconds.clamp(5, 600),
+    });
   }
 
   /// The show the screen is playing now, read the same way it is written.
@@ -398,8 +420,10 @@ class TvClient {
   /// so a send does not stop halfway through.
   Future<TvSpace> checkSpace(int bytes) async {
     try {
-      final Map<String, dynamic> j =
-          await _post('/api/v1/space/check', <String, dynamic>{'bytes': bytes});
+      final Map<String, dynamic> j = await _post(
+        '/api/v1/space/check',
+        <String, dynamic>{'bytes': bytes},
+      );
       return TvSpace(
         ok: (j['ok'] as bool?) ?? true,
         freeBytes: (j['freeBytes'] as num?)?.toInt() ?? 0,
@@ -418,7 +442,7 @@ class TvClient {
         error: (j['error'] as String?)?.isNotEmpty == true
             ? j['error'] as String
             : 'المساحة على الفلاشة مش كافية. قلل عدد الملفات أو ركب فلاشة أكبر '
-                'وبعدها ابعت تاني.',
+                  'وبعدها ابعت تاني.',
       );
     }
   }
@@ -427,7 +451,9 @@ class TvClient {
   /// which may be different when the request was outside what it allows.
   Future<int> setBrightness(int percent) async {
     final Map<String, dynamic> j = await _post(
-        '/api/v1/brightness', <String, dynamic>{'percent': percent});
+      '/api/v1/brightness',
+      <String, dynamic>{'percent': percent},
+    );
     return (j['brightness'] as num?)?.toInt() ?? percent;
   }
 
@@ -458,8 +484,7 @@ class TvClient {
       if (direction != null && direction.isNotEmpty) 'direction': direction,
       if (background != null && background.isNotEmpty) 'background': background,
       if (color != null && color.isNotEmpty) 'color': color,
-      if (fontFamily != null && fontFamily.isNotEmpty)
-        'fontFamily': fontFamily,
+      if (fontFamily != null && fontFamily.isNotEmpty) 'fontFamily': fontFamily,
       if (bold != null) 'bold': bold,
       if (fontSize != null) 'fontSize': fontSize,
       if (x != null) 'x': x,
@@ -476,10 +501,8 @@ class TvClient {
   }
 
   /// Shows or hides the screen's own bars, so the show takes the whole screen.
-  Future<void> setHeaderVisible(bool visible) => _post(
-        '/api/v1/display',
-        <String, dynamic>{'headerVisible': visible},
-      );
+  Future<void> setHeaderVisible(bool visible) =>
+      _post('/api/v1/display', <String, dynamic>{'headerVisible': visible});
 
   /// The company's name and logo as the screen has them.
   Future<({String name, String logoFile})> brand() async {
@@ -491,13 +514,11 @@ class TvClient {
   }
 
   /// Changes the name, and the logo with it when there is a picture.
-  Future<void> setBrand({String? name, String? logoFile}) => _post(
-        '/api/v1/brand',
-        <String, dynamic>{
-          if (name != null) 'name': name,
-          if (logoFile != null && logoFile.isNotEmpty) 'logoFile': logoFile,
-        },
-      );
+  Future<void> setBrand({String? name, String? logoFile}) =>
+      _post('/api/v1/brand', <String, dynamic>{
+        if (name != null) 'name': name,
+        if (logoFile != null && logoFile.isNotEmpty) 'logoFile': logoFile,
+      });
 
   /// Sends the picture itself. The name is the one the brand points at.
   Future<void> uploadBrandLogo(String fileName, List<int> bytes) async {
@@ -505,8 +526,9 @@ class TvClient {
     final HttpClient c = HttpClient()..connectionTimeout = _timeout;
     try {
       final HttpClientRequest r = await c.postUrl(
-          Uri.parse('${screen.baseUrl}/api/v1/brand/logo')
-              .replace(queryParameters: <String, String>{'file': fileName}));
+        Uri.parse('${screen.baseUrl}/api/v1/brand/logo')
+            .replace(queryParameters: <String, String>{'file': fileName}),
+      );
       r.headers.contentType = ContentType.binary;
       r.headers.contentLength = bytes.length;
       _auth(r);
@@ -537,8 +559,11 @@ class TvClient {
       await _post('/api/v1/kiosk/exit', <String, dynamic>{});
     } on TvError catch (e) {
       if (e.statusCode == 409) {
-        throw TvError(409, e.body,
-            custom: 'الشاشة مش في وضع الكشك. مفيش حاجة تتقفل.');
+        throw TvError(
+          409,
+          e.body,
+          custom: 'الشاشة مش في وضع الكشك. مفيش حاجة تتقفل.',
+        );
       }
       rethrow;
     }
@@ -620,7 +645,9 @@ class TvClient {
     _requireLocal();
     final HttpClient c = HttpClient()..connectionTimeout = _timeout;
     try {
-      final HttpClientRequest r = await c.getUrl(Uri.parse('${screen.baseUrl}$path'));
+      final HttpClientRequest r = await c.getUrl(
+        Uri.parse('${screen.baseUrl}$path'),
+      );
       _auth(r);
       return await _read(r, path);
     } finally {
@@ -636,8 +663,9 @@ class TvClient {
     _requireLocal();
     final HttpClient c = HttpClient()..connectionTimeout = _timeout;
     try {
-      final HttpClientRequest r =
-          await c.postUrl(Uri.parse('${screen.baseUrl}$path'));
+      final HttpClientRequest r = await c.postUrl(
+        Uri.parse('${screen.baseUrl}$path'),
+      );
       r.headers.contentType = ContentType.json;
       if (withToken) _auth(r);
       r.write(jsonEncode(body));
@@ -657,8 +685,7 @@ class TvClient {
     String path, {
     Duration? timeout,
   }) async {
-    final HttpClientResponse res =
-        await r.close().timeout(timeout ?? _timeout);
+    final HttpClientResponse res = await r.close().timeout(timeout ?? _timeout);
     final String text = await res.transform(utf8.decoder).join();
     if (res.statusCode >= 400) {
       throw TvError(res.statusCode, text, about: path);

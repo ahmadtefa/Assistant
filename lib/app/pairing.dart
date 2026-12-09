@@ -7,11 +7,7 @@ import 'theme.dart';
 /// secretary reads out six digits and the manager types them. Without the
 /// code a device on the same network cannot join the office.
 class PairingScreen extends StatefulWidget {
-  const PairingScreen({
-    super.key,
-    required this.onSubmit,
-    this.secretaryName,
-  });
+  const PairingScreen({super.key, required this.onSubmit, this.secretaryName});
 
   final Future<void> Function(String code) onSubmit;
   final String? secretaryName;

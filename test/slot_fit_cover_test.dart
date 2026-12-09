@@ -60,11 +60,13 @@ void main() {
 
     expect(screen.uploaded, contains('big.png'));
     expect(screen.uploadedBytes, greaterThanOrEqualTo(bytes));
-    final Map<String, dynamic> layout =
-        Map<String, dynamic>.from(screen.playlist!['layout'] as Map);
+    final Map<String, dynamic> layout = Map<String, dynamic>.from(
+      screen.playlist!['layout'] as Map,
+    );
     final List<dynamic> slots = layout['slots'] as List<dynamic>;
-    final Map<String, dynamic> first =
-        Map<String, dynamic>.from(slots.first as Map);
+    final Map<String, dynamic> first = Map<String, dynamic>.from(
+      slots.first as Map,
+    );
     // The picture's own shape was never read here, so it is shown whole with
     // black around it instead of being cut.
     expect(first['fit'], 'contain');

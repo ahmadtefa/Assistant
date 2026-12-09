@@ -143,8 +143,11 @@ class ManagerClient extends ChangeNotifier {
     } else {
       servers.add(server);
     }
-    servers.removeWhere((DiscoveredServer s) => s.seenAt != null &&
-        DateTime.now().difference(s.seenAt!).inSeconds > 60);
+    servers.removeWhere(
+      (DiscoveredServer s) =>
+          s.seenAt != null &&
+          DateTime.now().difference(s.seenAt!).inSeconds > 60,
+    );
     if (online || _connecting || blocked) return;
     // Only the secretary the owner picked is connected to, so a second
     // secretary answering on the same network can never take the screen.
@@ -177,8 +180,9 @@ class ManagerClient extends ChangeNotifier {
 
   void _flushOutbox() {
     if (_outbox.isEmpty) return;
-    final List<Map<String, dynamic>> pending =
-        List<Map<String, dynamic>>.from(_outbox);
+    final List<Map<String, dynamic>> pending = List<Map<String, dynamic>>.from(
+      _outbox,
+    );
     _outbox.clear();
     for (final Map<String, dynamic> message in pending) {
       _send(message, queue: false);
@@ -204,15 +208,19 @@ class ManagerClient extends ChangeNotifier {
         onError: (Object _) => _onClosed(),
         cancelOnError: true,
       );
-      _send(<String, dynamic>{
-        't': 'hello',
-        'deviceId': deviceId,
-        'name': name,
-        'device': device,
-        'role': Device.roleManager,
-        'v': Protocol.version,
-        if (pairingCode != null) 'code': pairingCode,
-      }, queue: false, force: true);
+      _send(
+        <String, dynamic>{
+          't': 'hello',
+          'deviceId': deviceId,
+          'name': name,
+          'device': device,
+          'role': Device.roleManager,
+          'v': Protocol.version,
+          if (pairingCode != null) 'code': pairingCode,
+        },
+        queue: false,
+        force: true,
+      );
       // A version warning stays on screen until the two programs match.
       if (problem != Protocol.versionMismatchText) problem = null;
       // Only a real answer from the secretary counts as connected.
@@ -373,8 +381,9 @@ class ManagerClient extends ChangeNotifier {
         break;
       case 'message.new':
         if (data['message'] is Map) {
-          final ChatMessage m =
-              ChatMessage.fromJson(Map<String, dynamic>.from(data['message'] as Map));
+          final ChatMessage m = ChatMessage.fromJson(
+            Map<String, dynamic>.from(data['message'] as Map),
+          );
           final int i = s.messages.indexWhere((ChatMessage x) => x.id == m.id);
           final bool isNew = i < 0;
           if (isNew) {
@@ -385,7 +394,8 @@ class ManagerClient extends ChangeNotifier {
           // Only this device's own conversation with the sender, or the
           // announcements everybody reads. A message between two other
           // devices never makes this program ring.
-          final bool mine = m.isAnnouncement ||
+          final bool mine =
+              m.isAnnouncement ||
               m.conversationId == conversationIdFor(deviceId, m.fromId);
           if (isNew &&
               m.fromId != deviceId &&
@@ -403,16 +413,15 @@ class ManagerClient extends ChangeNotifier {
           final ChatMessage m = s.messages[i];
           if (m.conversationId != conversationId) continue;
           if (m.readBy.contains(readerId)) continue;
-          s.messages[i] = m.copyWith(
-            readBy: <String>[...m.readBy, readerId],
-          );
+          s.messages[i] = m.copyWith(readBy: <String>[...m.readBy, readerId]);
         }
         break;
       case 'call.placed':
       case 'call.acked':
         if (data['call'] is Map) {
-          final CallRequest c =
-              CallRequest.fromJson(Map<String, dynamic>.from(data['call'] as Map));
+          final CallRequest c = CallRequest.fromJson(
+            Map<String, dynamic>.from(data['call'] as Map),
+          );
           final int i = s.calls.indexWhere((CallRequest x) => x.id == c.id);
           if (i >= 0) {
             s.calls[i] = c;
@@ -423,8 +432,9 @@ class ManagerClient extends ChangeNotifier {
         break;
       case 'task.changed':
         if (data['task'] is Map) {
-          final WorkTask t =
-              WorkTask.fromJson(Map<String, dynamic>.from(data['task'] as Map));
+          final WorkTask t = WorkTask.fromJson(
+            Map<String, dynamic>.from(data['task'] as Map),
+          );
           final int i = s.tasks.indexWhere((WorkTask x) => x.id == t.id);
           if (i >= 0) {
             s.tasks[i] = t;
@@ -436,15 +446,17 @@ class ManagerClient extends ChangeNotifier {
       case 'visitor.changed':
         if (data['deleted'] == true && data['visitor'] is Map) {
           final String gone =
-              (Map<String, dynamic>.from(data['visitor'] as Map)['id'] as String?) ??
-                  '';
+              (Map<String, dynamic>.from(data['visitor'] as Map)['id']
+                  as String?) ??
+              '';
           s.visitors.removeWhere((Visitor x) => x.id == gone);
           notifyListeners();
           break;
         }
         if (data['visitor'] is Map) {
-          final Visitor v =
-              Visitor.fromJson(Map<String, dynamic>.from(data['visitor'] as Map));
+          final Visitor v = Visitor.fromJson(
+            Map<String, dynamic>.from(data['visitor'] as Map),
+          );
           final int i = s.visitors.indexWhere((Visitor x) => x.id == v.id);
           if (i >= 0) {
             s.visitors[i] = v;
@@ -456,8 +468,11 @@ class ManagerClient extends ChangeNotifier {
       case 'appointment.changed':
         if (data['appointment'] is Map) {
           final Appointment a = Appointment.fromJson(
-              Map<String, dynamic>.from(data['appointment'] as Map));
-          final int i = s.appointments.indexWhere((Appointment x) => x.id == a.id);
+            Map<String, dynamic>.from(data['appointment'] as Map),
+          );
+          final int i = s.appointments.indexWhere(
+            (Appointment x) => x.id == a.id,
+          );
           if (i >= 0) {
             s.appointments[i] = a;
           } else {
@@ -693,14 +708,22 @@ class ManagerClient extends ChangeNotifier {
   }
 
   void placeCall() {
-    _send(<String, dynamic>{'t': 'cmd', 'op': 'call.place', 'data': <String, dynamic>{}});
+    _send(<String, dynamic>{
+      't': 'cmd',
+      'op': 'call.place',
+      'data': <String, dynamic>{},
+    });
   }
 
   void createTask({required String title, String details = '', String? dueAt}) {
     _send(<String, dynamic>{
       't': 'cmd',
       'op': 'task.create',
-      'data': <String, dynamic>{'title': title, 'details': details, 'dueAt': dueAt},
+      'data': <String, dynamic>{
+        'title': title,
+        'details': details,
+        'dueAt': dueAt,
+      },
     });
   }
 
@@ -908,11 +931,13 @@ class ManagerClient extends ChangeNotifier {
     final ServerState? s = state;
     if (s == null) return 0;
     return s.messages
-        .where((ChatMessage m) =>
-            m.conversationId != announcementsId &&
-            conversationHas(m.conversationId, deviceId) &&
-            m.fromId != deviceId &&
-            !m.readBy.contains(deviceId))
+        .where(
+          (ChatMessage m) =>
+              m.conversationId != announcementsId &&
+              conversationHas(m.conversationId, deviceId) &&
+              m.fromId != deviceId &&
+              !m.readBy.contains(deviceId),
+        )
         .length;
   }
 

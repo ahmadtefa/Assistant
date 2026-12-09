@@ -42,11 +42,15 @@ class StartupLog {
     if (target == null) return;
     final DateTime now = DateTime.now();
     String two(int v) => v.toString().padLeft(2, '0');
-    final String stamp = '${now.year}-${two(now.month)}-${two(now.day)} '
+    final String stamp =
+        '${now.year}-${two(now.month)}-${two(now.day)} '
         '${two(now.hour)}:${two(now.minute)}:${two(now.second)}';
     try {
-      target.writeAsStringSync('$stamp  $line${Platform.lineTerminator}',
-          mode: FileMode.append, flush: true);
+      target.writeAsStringSync(
+        '$stamp  $line${Platform.lineTerminator}',
+        mode: FileMode.append,
+        flush: true,
+      );
     } catch (_) {}
   }
 
@@ -64,7 +68,9 @@ class StartupLog {
     for (final Directory dir in _candidates()) {
       try {
         if (!dir.existsSync()) dir.createSync(recursive: true);
-        final File f = File('${dir.path}${Platform.pathSeparator}kayan-startup.log');
+        final File f = File(
+          '${dir.path}${Platform.pathSeparator}kayan-startup.log',
+        );
         if (!f.existsSync()) f.createSync(recursive: true);
         // Prove it is writable now rather than at the first error.
         f.writeAsStringSync('', mode: FileMode.append, flush: true);

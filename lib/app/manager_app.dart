@@ -48,8 +48,7 @@ class ManagerApp extends StatefulWidget {
   State<ManagerApp> createState() => _ManagerAppState();
 }
 
-class _ManagerAppState extends State<ManagerApp>
-    with WidgetsBindingObserver {
+class _ManagerAppState extends State<ManagerApp> with WidgetsBindingObserver {
   AppSettings? _settings;
   PresentationStore? _show;
   LiveCapture? _live;
@@ -109,9 +108,11 @@ class _ManagerAppState extends State<ManagerApp>
       const Duration(seconds: 10),
       (_) => unawaited(_watchScreen()),
     );
-    unawaited(AppSettings.dataDir().then((Directory d) {
-      if (mounted) setState(() => _settingsPath = d.path);
-    }));
+    unawaited(
+      AppSettings.dataDir().then((Directory d) {
+        if (mounted) setState(() => _settingsPath = d.path);
+      }),
+    );
     _boot();
   }
 
@@ -149,7 +150,8 @@ class _ManagerAppState extends State<ManagerApp>
     client.chosenServerName = settings.chosenServerName;
     client.onMessageArrived = (ChatMessage _) => MessageSound.play();
     client.addListener(_onChange);
-    final TvController tv = widget.tvController ??
+    final TvController tv =
+        widget.tvController ??
         TvController(clientName: settings.name, role: 'manager');
     tv.addListener(_onChange);
     if (widget.tvController == null) unawaited(tv.start());
@@ -162,11 +164,13 @@ class _ManagerAppState extends State<ManagerApp>
       final String savedToken = settings.tvToken!;
       void restore() {
         if (tv.isPaired) return;
-        unawaited(tv.restorePairing(
-          savedId: savedId,
-          token: savedToken,
-          savedName: settings.tvScreenName,
-        ));
+        unawaited(
+          tv.restorePairing(
+            savedId: savedId,
+            token: savedToken,
+            savedName: settings.tvScreenName,
+          ),
+        );
       }
 
       tv.addListener(restore);
@@ -196,8 +200,9 @@ class _ManagerAppState extends State<ManagerApp>
       await client.connectDirect('127.0.0.1', port);
     }
     if (!settings.named) {
-      WidgetsBinding.instance
-          .addPostFrameCallback((_) => _askFirstName(settings, client));
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _askFirstName(settings, client),
+      );
     }
   }
 
@@ -383,7 +388,6 @@ class _ManagerAppState extends State<ManagerApp>
 
   // ------------------------------------------------------------------ home
 
-
   /// The phone's settings can change while the program is open, so the state
   /// is read again when the program comes back to the front and every few
   /// seconds. The warning bar disappears by itself; nobody restarts anything.
@@ -431,44 +435,45 @@ class _ManagerAppState extends State<ManagerApp>
       _toast('مفيش سكرتاريا على الشبكة دلوقتي. بدوّر تاني...');
       return;
     }
-    final DiscoveredServer? picked = await showModalBottomSheet<DiscoveredServer>(
-      context: context,
-      builder: (BuildContext ctx) => SafeArea(
-        child: ListView(
-          shrinkWrap: true,
-          children: <Widget>[
-            const Padding(
-              padding: EdgeInsets.fromLTRB(16, 16, 16, 8),
-              child: Text(
-                'السكرتاريا',
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                  color: Brand.navy,
+    final DiscoveredServer? picked =
+        await showModalBottomSheet<DiscoveredServer>(
+          context: context,
+          builder: (BuildContext ctx) => SafeArea(
+            child: ListView(
+              shrinkWrap: true,
+              children: <Widget>[
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(16, 16, 16, 8),
+                  child: Text(
+                    'السكرتاريا',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                      color: Brand.navy,
+                    ),
+                  ),
                 ),
-              ),
+                for (final DiscoveredServer s in found)
+                  ListTile(
+                    leading: Icon(
+                      s.id == client.chosenServerId
+                          ? Icons.radio_button_checked
+                          : Icons.radio_button_unchecked,
+                      color: Brand.navy,
+                    ),
+                    title: Text(s.secretaryName),
+                    subtitle: Text(
+                      s.id == client.chosenServerId
+                          ? 'اللي بتتعامل معاها دلوقتي'
+                          : 'سكرتاريا على الشبكة',
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                    onTap: () => Navigator.of(ctx).pop(s),
+                  ),
+              ],
             ),
-            for (final DiscoveredServer s in found)
-              ListTile(
-                leading: Icon(
-                  s.id == client.chosenServerId
-                      ? Icons.radio_button_checked
-                      : Icons.radio_button_unchecked,
-                  color: Brand.navy,
-                ),
-                title: Text(s.secretaryName),
-                subtitle: Text(
-                  s.id == client.chosenServerId
-                      ? 'اللي بتتعامل معاها دلوقتي'
-                      : 'سكرتاريا على الشبكة',
-                  style: const TextStyle(fontSize: 12),
-                ),
-                onTap: () => Navigator.of(ctx).pop(s),
-              ),
-          ],
-        ),
-      ),
-    );
+          ),
+        );
     if (picked == null) return;
     await client.chooseServer(picked);
     final AppSettings? s = _settings;
@@ -484,11 +489,12 @@ class _ManagerAppState extends State<ManagerApp>
     final ServerState? state = client.state;
     final List<Device> others = client.otherDevices;
     final Device? secretary = others.cast<Device?>().firstWhere(
-          (Device? d) => d?.isSecretary ?? false,
-          orElse: () => null,
-        );
-    final List<Device> rest =
-        others.where((Device d) => !d.isSecretary).toList();
+      (Device? d) => d?.isSecretary ?? false,
+      orElse: () => null,
+    );
+    final List<Device> rest = others
+        .where((Device d) => !d.isSecretary)
+        .toList();
     final CallRequest? call = client.myOpenCall;
 
     return ListView(
@@ -501,12 +507,13 @@ class _ManagerAppState extends State<ManagerApp>
         if (client.phase != 'online')
           DisconnectedBanner(
             title: 'الاتصال مقطوع',
-            subtitle: client.problem ??
+            subtitle:
+                client.problem ??
                 (client.blocked
                     ? 'الجهاز ده موقوف من شاشة السكرتاريا.'
                     : _settling
-                        ? 'بيجهّز... بيدوّر على السكرتاريا'
-                        : 'بيدور على السكرتاريا على الشبكة الداخلية...'),
+                    ? 'بيجهّز... بيدوّر على السكرتاريا'
+                    : 'بيدور على السكرتاريا على الشبكة الداخلية...'),
           ),
         if (client.chosenServerId == null)
           client.servers.isEmpty
@@ -516,19 +523,18 @@ class _ManagerAppState extends State<ManagerApp>
                   hint: _settling
                       ? 'البرنامج بيفتح وبيدوّر على السكرتاريا على نفس الشبكة.'
                       : 'بيدوّر لوحده كل ثانيتين. اتأكد إن برنامج السكرتارية شغال '
-                          'على نفس الشبكة، وبعدين اضغط «دوّر تاني».',
+                            'على نفس الشبكة، وبعدين اضغط «دوّر تاني».',
                 )
               : const EmptyHint(
                   icon: Icons.wifi_tethering,
                   title: 'اختار السكرتاريا',
-                  hint: 'فيه سكرتاريا على الشبكة. اختيار واحدة بيخلي الجهاز ده '
+                  hint:
+                      'فيه سكرتاريا على الشبكة. اختيار واحدة بيخلي الجهاز ده '
                       'عليها لحد ما تتغير من هنا.',
                 )
         else
           SecretaryCard(
-            name: client.chosenServerName ??
-                secretary?.name ??
-                'سكرتاريا كيان',
+            name: client.chosenServerName ?? secretary?.name ?? 'سكرتاريا كيان',
             online: client.online,
             onTap: secretary == null
                 ? null
@@ -610,8 +616,10 @@ class _ManagerAppState extends State<ManagerApp>
     }
     if (!mounted) return;
     setState(() {});
-    _toast('اتفك الربط بالشاشة. اضغط «اقتران بالكود» واكتب الستة أرقام اللي '
-        'عليها.');
+    _toast(
+      'اتفك الربط بالشاشة. اضغط «اقتران بالكود» واكتب الستة أرقام اللي '
+      'عليها.',
+    );
   }
 
   /// The one pairing step: the six digits on the screen are traded for a
@@ -690,10 +698,10 @@ class _ManagerAppState extends State<ManagerApp>
             missed
                 ? 'استدعاء فات'
                 : waiting
-                    ? 'تم الاستدعاء، في انتظار الرد'
-                    : call.ack == CallAck.coming
-                    ? 'الرد: في الطريق'
-                    : 'الرد: مشغول',
+                ? 'تم الاستدعاء، في انتظار الرد'
+                : call.ack == CallAck.coming
+                ? 'الرد: في الطريق'
+                : 'الرد: مشغول',
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 17,
@@ -701,8 +709,8 @@ class _ManagerAppState extends State<ManagerApp>
               color: waiting
                   ? Brand.navy
                   : call.ack == CallAck.coming
-                      ? Brand.green
-                      : Brand.amber,
+                  ? Brand.green
+                  : Brand.amber,
             ),
           ),
           const SizedBox(height: 4),
@@ -736,11 +744,8 @@ class _ManagerAppState extends State<ManagerApp>
             client.markRead(conversationIdFor(client.deviceId, other.id));
           },
           onClose: () => client.setOpenConversation(null),
-          onSend: (String text) => client.sendTo(
-              other.id,
-              text: text,
-              queuedAt: nowIso(),
-            ),
+          onSend: (String text) =>
+              client.sendTo(other.id, text: text, queuedAt: nowIso()),
           pending: client.waiting,
           onRetry: client.flushNow,
           onAttach: () => _attachTo(client, other.id),
@@ -791,7 +796,10 @@ class _ManagerAppState extends State<ManagerApp>
                     ),
                     Text(
                       'الرسالة بتوصل لكل الأجهزة على الشبكة',
-                      style: TextStyle(fontSize: 12, color: Brand.textSecondary),
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: Brand.textSecondary,
+                      ),
                     ),
                   ],
                 ),
@@ -871,7 +879,10 @@ class _ManagerAppState extends State<ManagerApp>
               ),
               Text(
                 fmtTime(m.at),
-                style: const TextStyle(fontSize: 12, color: Brand.textSecondary),
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: Brand.textSecondary,
+                ),
               ),
               if (m.fromId == client.deviceId) ...<Widget>[
                 const SizedBox(width: 6),
@@ -885,7 +896,11 @@ class _ManagerAppState extends State<ManagerApp>
           const SizedBox(height: 6),
           Text(
             m.text,
-            style: const TextStyle(fontSize: 15, color: Brand.navy, height: 1.5),
+            style: const TextStyle(
+              fontSize: 15,
+              color: Brand.navy,
+              height: 1.5,
+            ),
           ),
           if (m.hasFile) ...<Widget>[
             const SizedBox(height: 8),
@@ -968,8 +983,7 @@ class _ManagerAppState extends State<ManagerApp>
                     fontSize: 16,
                     fontWeight: FontWeight.w700,
                     color: Brand.navy,
-                    decoration:
-                        t.isDone ? TextDecoration.lineThrough : null,
+                    decoration: t.isDone ? TextDecoration.lineThrough : null,
                   ),
                 ),
               ),
@@ -1061,18 +1075,21 @@ class _ManagerAppState extends State<ManagerApp>
                     final DateTime? d = await showDatePicker(
                       context: context,
                       initialDate: _taskDue ?? DateTime.now(),
-                      firstDate: DateTime.now()
-                          .subtract(const Duration(days: 1)),
+                      firstDate: DateTime.now().subtract(
+                        const Duration(days: 1),
+                      ),
                       lastDate: DateTime.now().add(const Duration(days: 730)),
                     );
                     if (d == null) return;
-                    setState(() => _taskDue = DateTime(
-                          d.year,
-                          d.month,
-                          d.day,
-                          _taskDue?.hour ?? 10,
-                          _taskDue?.minute ?? 0,
-                        ));
+                    setState(
+                      () => _taskDue = DateTime(
+                        d.year,
+                        d.month,
+                        d.day,
+                        _taskDue?.hour ?? 10,
+                        _taskDue?.minute ?? 0,
+                      ),
+                    );
                   },
                   icon: const Icon(Icons.calendar_today, size: 18),
                   label: Text(
@@ -1094,13 +1111,15 @@ class _ManagerAppState extends State<ManagerApp>
                     );
                     if (t == null) return;
                     final DateTime base = _taskDue ?? DateTime.now();
-                    setState(() => _taskDue = DateTime(
-                          base.year,
-                          base.month,
-                          base.day,
-                          t.hour,
-                          t.minute,
-                        ));
+                    setState(
+                      () => _taskDue = DateTime(
+                        base.year,
+                        base.month,
+                        base.day,
+                        t.hour,
+                        t.minute,
+                      ),
+                    );
                   },
                   icon: const Icon(Icons.schedule, size: 18),
                   label: Text(
@@ -1185,7 +1204,9 @@ class _ManagerAppState extends State<ManagerApp>
             onRing: () {
               if (client.online) {
                 client.placeCall();
-                _toast('تم الاستدعاء، اسمك ظهر على شاشة السكرتاريا وشاشة الريسبشن');
+                _toast(
+                  'تم الاستدعاء، اسمك ظهر على شاشة السكرتاريا وشاشة الريسبشن',
+                );
                 return;
               }
               // The secretary program is not on the network, so the screen is
@@ -1234,13 +1255,15 @@ class _ManagerAppState extends State<ManagerApp>
           child: Text(
             client.online
                 ? 'زرار الجرس بيبعت الاستدعاء للسكرتاريا، وهي اللي بترن الشاشة. '
-                    'الرد بيوصل من شاشة السكرتاريا.'
+                      'الرد بيوصل من شاشة السكرتاريا.'
                 : 'السكرتاريا مش متصلة. الجرس هيرن الشاشة بس ومحدش هيرد.',
             style: const TextStyle(fontSize: 12, color: Brand.textSecondary),
           ),
         ),
         const SizedBox(height: 12),
         _screenAddressCard(tv),
+        const SizedBox(height: 10),
+        _diagnosticsCard(tv),
         if (_settingsPath != null) ...<Widget>[
           const SizedBox(height: 10),
           Padding(
@@ -1257,6 +1280,104 @@ class _ManagerAppState extends State<ManagerApp>
     );
   }
 
+  /// The screen's own numbers, read from its machine: whether it is dropping
+  /// frames, how much memory is left, where the files are. «اعرضها على
+  /// التلفزيون» opens the same panel on the TV for a minute.
+  Widget _diagnosticsCard(TvController? tv) {
+    final bool paired = tv?.isPaired ?? false;
+    final Map<String, dynamic>? d = tv?.diagnostics;
+    String line(String label, Object? v) => '$label: ${v ?? '-'}';
+    final List<String> lines = <String>[];
+    if (d != null) {
+      Object? storage = d['storage'];
+      if (storage is List) storage = storage.join(' | ');
+      lines.addAll(<String>[
+        line('الإطارات', d['frames']),
+        line('إطار في الثانية', d['fps']),
+        line('إطارات متقطعة', d['jankyFrames']),
+        line('أطول إطار (ملّي ثانية)', d['worstFrameMs']),
+        line('الذاكرة (ميجا)', d['memoryMb']),
+        line('التخزين', storage),
+        line('مكان الملفات', d['contentPath']),
+        line('الفلاشة راكبة', d['usbPresent'] == true ? 'أيوه' : 'لأ'),
+        line('المساحة الفاضية (بايت)', d['freeBytes']),
+        line('المساحة الكلية (بايت)', d['totalBytes']),
+        line('شغال دلوقتي', d['nowTitle']),
+        line('بيتشغل', d['nowPlaying']),
+      ]);
+    }
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Brand.hair),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          const Text(
+            'تشخيص الشاشة',
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+              color: Brand.navy,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: <Widget>[
+              OutlinedButton(
+                onPressed: paired ? () => tv!.readDiagnostics() : null,
+                child: const Text('تشخيص الشاشة'),
+              ),
+              OutlinedButton(
+                onPressed: paired
+                    ? () => tv!.showDiagnosticsOnScreen(seconds: 60)
+                    : null,
+                child: const Text('اعرضها على التلفزيون'),
+              ),
+            ],
+          ),
+          if (!paired)
+            const Padding(
+              padding: EdgeInsets.only(top: 6),
+              child: Text(
+                'الشاشة مش مقترنة. اقترن بالكود الأول.',
+                style: TextStyle(fontSize: 12, color: Brand.mute),
+              ),
+            ),
+          if (tv?.diagnosticsError != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                tv!.diagnosticsError!,
+                style: const TextStyle(fontSize: 12, color: Brand.danger),
+              ),
+            ),
+          if (tv?.diagnosticsNote != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                tv!.diagnosticsNote!,
+                style: const TextStyle(fontSize: 12, color: Brand.mute),
+              ),
+            ),
+          for (final String l in lines)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                l,
+                style: const TextStyle(fontSize: 12, color: Brand.navy),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
   /// Every screen the program can see, with a dot and the time it last
   /// answered, and one line that adds them up. A screen that is out stays in
   /// the list with its old time: a screen that disappears from the list looks
@@ -1265,7 +1386,9 @@ class _ManagerAppState extends State<ManagerApp>
     final TvScreen? connected = tv?.screen;
     final bool online = connected != null && tv!.problem == null;
     final bool reconnecting = tv?.reconnecting ?? false;
-    final int total = screens.isEmpty ? (connected == null ? 0 : 1) : screens.length;
+    final int total = screens.isEmpty
+        ? (connected == null ? 0 : 1)
+        : screens.length;
     final int up = online ? 1 : 0;
     final int percent = total == 0 ? 0 : (up * 100 / total).round();
     final DateTime? last = tv?.lastOkAt;
@@ -1299,8 +1422,8 @@ class _ManagerAppState extends State<ManagerApp>
                 online
                     ? 'متصلة $up من $total ($percent%)'
                     : (reconnecting
-                        ? 'جاري إعادة الاتصال بالشاشة…'
-                        : 'متصلة $up من $total ($percent%)'),
+                          ? 'جاري إعادة الاتصال بالشاشة…'
+                          : 'متصلة $up من $total ($percent%)'),
                 style: const TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.w700,
@@ -1325,7 +1448,8 @@ class _ManagerAppState extends State<ManagerApp>
                       width: 8,
                       height: 8,
                       decoration: BoxDecoration(
-                        color: connected != null &&
+                        color:
+                            connected != null &&
                                 connected.ip == one.ip &&
                                 connected.port == one.port &&
                                 online
@@ -1367,8 +1491,10 @@ class _ManagerAppState extends State<ManagerApp>
     if (store == null || tv == null || !tv.isPaired) return;
     final Map<String, dynamic>? saved = await tv.fetchSavedShow();
     if (saved == null) return;
-    final Playlist? shown =
-        Playlist.fromManifest(saved, local: store.presentation.playlist.items);
+    final Playlist? shown = Playlist.fromManifest(
+      saved,
+      local: store.presentation.playlist.items,
+    );
     if (shown == null || !mounted) return;
     final Ticker? strip = Playlist.tickerFromManifest(saved);
     setState(() {
@@ -1442,7 +1568,8 @@ class _ManagerAppState extends State<ManagerApp>
       state = 'متصلة ومقترنة بـ ${connected.ip}:${connected.port}';
       stateColor = Brand.green;
     } else {
-      state = 'لاقيتها على ${connected.ip}:${connected.port} — محتاجة اقتران بالكود';
+      state =
+          'لاقيتها على ${connected.ip}:${connected.port} — محتاجة اقتران بالكود';
       stateColor = Brand.amber;
     }
     return Container(
@@ -1541,7 +1668,7 @@ class _ManagerAppState extends State<ManagerApp>
     final String time = at == null
         ? ''
         : ' (${at.hour.toString().padLeft(2, '0')}:'
-            '${at.minute.toString().padLeft(2, '0')})';
+              '${at.minute.toString().padLeft(2, '0')})';
     return 'بورت 47801: وصل $how، آخر واحد من $from$time';
   }
 
@@ -1595,10 +1722,10 @@ class _ManagerAppState extends State<ManagerApp>
           Text(
             set
                 ? 'الخروج من الكشك بكلمة سر من هنا. الشاشة بتنفذ الأمر من غير '
-                    'ما تسأل حد، ومفيش إعداد للخروج على الشاشة نفسها.'
+                      'ما تسأل حد، ومفيش إعداد للخروج على الشاشة نفسها.'
                 : 'الخروج من الكشك بيتحكم منه هنا، مش من الشاشة. حط كلمة سر '
-                    'الخروج الأول، وبعدها الشاشة تخرج بكلمة السر دي من غير '
-                    'ما تسأل حد.',
+                      'الخروج الأول، وبعدها الشاشة تخرج بكلمة السر دي من غير '
+                      'ما تسأل حد.',
             style: const TextStyle(fontSize: 13, color: Brand.textSecondary),
           ),
           const SizedBox(height: 12),
@@ -1650,16 +1777,16 @@ class _ManagerAppState extends State<ManagerApp>
                 TextField(
                   controller: again,
                   obscureText: true,
-                  decoration:
-                      const InputDecoration(labelText: 'كلمة السر تاني'),
+                  decoration: const InputDecoration(
+                    labelText: 'كلمة السر تاني',
+                  ),
                 ),
                 if (line != null)
                   Padding(
                     padding: const EdgeInsets.only(top: 10),
                     child: Text(
                       line!,
-                      style:
-                          const TextStyle(fontSize: 12, color: Brand.danger),
+                      style: const TextStyle(fontSize: 12, color: Brand.danger),
                     ),
                   ),
               ],
@@ -1729,9 +1856,11 @@ class _ManagerAppState extends State<ManagerApp>
     }
     final bool done = await (_tv?.exitKiosk() ?? Future<bool>.value(false));
     if (!mounted) return;
-    _toast(done
-        ? 'الشاشة خرجت من الكشك'
-        : 'مش قادر أخرج الشاشة من الكشك. السبب مكتوب في كارت الشاشة.');
+    _toast(
+      done
+          ? 'الشاشة خرجت من الكشك'
+          : 'مش قادر أخرج الشاشة من الكشك. السبب مكتوب في كارت الشاشة.',
+    );
     setState(() {});
   }
 
@@ -1740,8 +1869,7 @@ class _ManagerAppState extends State<ManagerApp>
   /// The show lives on the Windows manager program: the files, their order,
   /// how long each picture stays, the shape, the hours, and what was sent.
   /// The Android version calls the desk and follows the screen only.
-  bool get _presentation =>
-      Platform.isWindows || widget.tvController != null;
+  bool get _presentation => Platform.isWindows || widget.tvController != null;
 
   Widget _showTab(ManagerClient client) {
     final PresentationStore? store = _show;
@@ -1967,9 +2095,9 @@ class _ManagerAppState extends State<ManagerApp>
               _tv?.uploadProgress == null
                   ? 'بيحسب المساحة الأول.'
                   : (_tv?.preparing ?? false)
-                      ? 'التحويل خلص ${((_tv!.uploadProgress!) * 100).round()}٪. '
-                          'الفيديو بيتحوّل مرة واحدة لشكل الشاشة.'
-                      : 'خلص ${((_tv!.uploadProgress!) * 100).round()}٪',
+                  ? 'التحويل خلص ${((_tv!.uploadProgress!) * 100).round()}٪. '
+                        'الفيديو بيتحوّل مرة واحدة لشكل الشاشة.'
+                  : 'خلص ${((_tv!.uploadProgress!) * 100).round()}٪',
               style: const TextStyle(fontSize: 12, color: Brand.mute),
             ),
           ]),
@@ -2016,7 +2144,10 @@ class _ManagerAppState extends State<ManagerApp>
               padding: const EdgeInsets.only(bottom: 4),
               child: Text(
                 '${e.at} — ${e.count} ملف لـ ${e.screen} (${e.layout})',
-                style: const TextStyle(fontSize: 12, color: Brand.textSecondary),
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: Brand.textSecondary,
+                ),
               ),
             ),
         ]),
@@ -2114,11 +2245,14 @@ class _ManagerAppState extends State<ManagerApp>
               await store.save();
               // The screen has its own switch for this, so the picture on the
               // wall changes now and not when the whole show is sent again.
-              final bool ok = await (_tv?.setHeaderVisible(!v) ??
-                  Future<bool>.value(false));
+              final bool ok =
+                  await (_tv?.setHeaderVisible(!v) ??
+                      Future<bool>.value(false));
               if (!mounted) return;
               if (!ok) {
-                _toast('الإخفاء مش اتبعت للشاشة. السبب مكتوب تحت زرار الإرسال.');
+                _toast(
+                  'الإخفاء مش اتبعت للشاشة. السبب مكتوب تحت زرار الإرسال.',
+                );
               }
               setState(() {});
             },
@@ -2188,17 +2322,20 @@ class _ManagerAppState extends State<ManagerApp>
     );
     if (!mounted) return;
     setState(() => _sending = false);
-    _toast(done
-        ? 'اسم الشركة واللوجو اتبعتوا للشاشة'
-        : 'اللوجو مش اتبعت. السبب مكتوب تحت زرار الإرسال.');
+    _toast(
+      done
+          ? 'اسم الشركة واللوجو اتبعتوا للشاشة'
+          : 'اللوجو مش اتبعت. السبب مكتوب تحت زرار الإرسال.',
+    );
     setState(() {});
   }
 
   Widget _tickerCard(PresentationStore store) => TickerCard(
-        ticker: store.presentation.ticker,
-        onChanged: store.save,
-        onSend: (Ticker t) async {
-          final bool ok = await (_tv?.setTicker(
+    ticker: store.presentation.ticker,
+    onChanged: store.save,
+    onSend: (Ticker t) async {
+      final bool ok =
+          await (_tv?.setTicker(
                 enabled: t.enabled,
                 text: t.text.trim(),
                 speed: t.speed,
@@ -2214,10 +2351,10 @@ class _ManagerAppState extends State<ManagerApp>
                 width: t.width,
               ) ??
               Future<bool>.value(false));
-          if (mounted) setState(() {});
-          return ok;
-        },
-      );
+      if (mounted) setState(() {});
+      return ok;
+    },
+  );
 
   /// The hours the screen turns itself on and off. They travel with the show,
   /// because the screen has to keep them after a power cut.
@@ -2337,9 +2474,9 @@ class _ManagerAppState extends State<ManagerApp>
           saved == null
               ? 'مفيش عرض محفوظ على الشاشة.'
               : 'العرض المحفوظ: ${saved['images'] is List ? (saved['images'] as List).length : 0} صورة و'
-                  '${saved['videos'] is List ? (saved['videos'] as List).length : 0} فيديو'
-                  '${(saved['sentBy'] as String?)?.isNotEmpty == true ? '، بعته ${saved['sentBy']}' : ''}'
-                  ' (${saved['mode'] ?? ''}).',
+                    '${saved['videos'] is List ? (saved['videos'] as List).length : 0} فيديو'
+                    '${(saved['sentBy'] as String?)?.isNotEmpty == true ? '، بعته ${saved['sentBy']}' : ''}'
+                    ' (${saved['mode'] ?? ''}).',
           style: const TextStyle(fontSize: 12, color: Brand.textSecondary),
         ),
         if (media != null) ...<Widget>[
@@ -2383,7 +2520,7 @@ class _ManagerAppState extends State<ManagerApp>
         running
             ? 'الشاشة بتعرض شاشتك دلوقتي. البث بيقف لوحده لو الاتصال قطع.'
             : 'يبعت شاشتك أو النافذة اللي تختارها بالصوت، وتظهر في جزء الفيديو '
-                'على شاشة الريسبشن. الشبكة الداخلية بس.',
+                  'على شاشة الريسبشن. الشبكة الداخلية بس.',
         style: const TextStyle(fontSize: 13, color: Brand.textSecondary),
       ),
       const SizedBox(height: 10),
@@ -2396,7 +2533,9 @@ class _ManagerAppState extends State<ManagerApp>
         )
       else
         FilledButton.icon(
-          onPressed: (_liveBusy || !(_tv?.isPaired ?? false)) ? null : _startLive,
+          onPressed: (_liveBusy || !(_tv?.isPaired ?? false))
+              ? null
+              : _startLive,
           style: FilledButton.styleFrom(backgroundColor: Brand.navy),
           icon: const Icon(Icons.podcasts, size: 18),
           label: Text(_liveBusy ? 'بيبدأ…' : 'ابث الشاشة'),
@@ -2434,7 +2573,9 @@ class _ManagerAppState extends State<ManagerApp>
       await capture.stop();
       if (!mounted) return;
       setState(() => _liveBusy = false);
-      _toast('مش قادر أبدأ البث. اتأكد إن الجهاز بيسمح بتسجيل الشاشة، وجرب تاني.');
+      _toast(
+        'مش قادر أبدأ البث. اتأكد إن الجهاز بيسمح بتسجيل الشاشة، وجرب تاني.',
+      );
     }
   }
 
@@ -2451,20 +2592,24 @@ class _ManagerAppState extends State<ManagerApp>
   }
 
   Widget _card(List<Widget> children) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: Brand.hair),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: children,
-        ),
-      );
+    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+    decoration: BoxDecoration(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(14),
+      border: Border.all(color: Brand.hair),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: children,
+    ),
+  );
 
   Widget _mediaRow(
-      PresentationStore store, Playlist list, MediaItem item, int index) {
+    PresentationStore store,
+    Playlist list,
+    MediaItem item,
+    int index,
+  ) {
     final bool image = item.kind == MediaKind.image;
     return Container(
       padding: const EdgeInsets.all(8),
@@ -2486,10 +2631,10 @@ class _ManagerAppState extends State<ManagerApp>
                       fit: BoxFit.cover,
                       errorBuilder: (BuildContext c, Object e, StackTrace? s) =>
                           const SizedBox(
-                        width: 56,
-                        height: 44,
-                        child: Icon(Icons.broken_image_outlined, size: 20),
-                      ),
+                            width: 56,
+                            height: 44,
+                            child: Icon(Icons.broken_image_outlined, size: 20),
+                          ),
                     )
                   : const SizedBox(
                       width: 56,
@@ -2518,8 +2663,11 @@ class _ManagerAppState extends State<ManagerApp>
                     children: <Widget>[
                       IconButton(
                         onPressed: () {
-                          setState(() => item.seconds =
-                              item.seconds > 2 ? item.seconds - 1 : 2);
+                          setState(
+                            () => item.seconds = item.seconds > 2
+                                ? item.seconds - 1
+                                : 2,
+                          );
                           store.save();
                         },
                         icon: const Icon(Icons.remove_circle_outline, size: 18),
@@ -2527,12 +2675,17 @@ class _ManagerAppState extends State<ManagerApp>
                       Text(
                         '${item.seconds} ثانية',
                         style: const TextStyle(
-                            fontSize: 12, color: Brand.textSecondary),
+                          fontSize: 12,
+                          color: Brand.textSecondary,
+                        ),
                       ),
                       IconButton(
                         onPressed: () {
-                          setState(() => item.seconds =
-                              item.seconds < 600 ? item.seconds + 1 : 600);
+                          setState(
+                            () => item.seconds = item.seconds < 600
+                                ? item.seconds + 1
+                                : 600,
+                          );
                           store.save();
                         },
                         icon: const Icon(Icons.add_circle_outline, size: 18),
@@ -2590,34 +2743,40 @@ class _ManagerAppState extends State<ManagerApp>
     );
   }
 
-
   /// Splits the files the person already added into parts: one for the
   /// pictures and one for the videos, which is what the screen would have done
   /// by itself, only now each part can be changed on its own.
   void _splitIntoSlots(PresentationStore store) {
     final Playlist list = store.presentation.playlist;
-    final List<MediaItem> images =
-        list.items.where((MediaItem i) => i.kind == MediaKind.image).toList();
-    final List<MediaItem> videos =
-        list.items.where((MediaItem i) => i.kind == MediaKind.video).toList();
+    final List<MediaItem> images = list.items
+        .where((MediaItem i) => i.kind == MediaKind.image)
+        .toList();
+    final List<MediaItem> videos = list.items
+        .where((MediaItem i) => i.kind == MediaKind.video)
+        .toList();
     setState(() {
       list.singleImage = false;
       list.slots.clear();
       if (images.isNotEmpty) {
-        list.slots.add(PlaylistSlot(
-          id: list.nextSlotId(),
-          files: <String>[for (final MediaItem i in images) i.path],
-        ));
+        list.slots.add(
+          PlaylistSlot(
+            id: list.nextSlotId(),
+            files: <String>[for (final MediaItem i in images) i.path],
+          ),
+        );
       }
       if (videos.isNotEmpty) {
-        list.slots.add(PlaylistSlot(
-          id: list.nextSlotId(),
-          kind: SlotKind.video,
-          files: <String>[for (final MediaItem i in videos) i.path],
-        ));
+        list.slots.add(
+          PlaylistSlot(
+            id: list.nextSlotId(),
+            kind: SlotKind.video,
+            files: <String>[for (final MediaItem i in videos) i.path],
+          ),
+        );
       }
-      list.layout =
-          list.slots.length > 1 ? PlaylistLayout.pair : PlaylistLayout.single;
+      list.layout = list.slots.length > 1
+          ? PlaylistLayout.pair
+          : PlaylistLayout.single;
     });
     store.save();
   }
@@ -2626,8 +2785,9 @@ class _ManagerAppState extends State<ManagerApp>
   /// shape the office uses most, and it must not grow into the other pictures.
   void _oneImage(PresentationStore store) {
     final Playlist list = store.presentation.playlist;
-    final List<MediaItem> images =
-        list.items.where((MediaItem i) => i.kind == MediaKind.image).toList();
+    final List<MediaItem> images = list.items
+        .where((MediaItem i) => i.kind == MediaKind.image)
+        .toList();
     if (images.isEmpty) {
       _toast('مفيش صور في العرض. ضيف صورة الأول.');
       return;
@@ -2637,10 +2797,7 @@ class _ManagerAppState extends State<ManagerApp>
       list.singleImage = true;
       list.slots
         ..clear()
-        ..add(PlaylistSlot(
-          id: 'slot-1',
-          files: <String>[images.first.path],
-        ));
+        ..add(PlaylistSlot(id: 'slot-1', files: <String>[images.first.path]));
     });
     store.save();
   }
@@ -2665,14 +2822,17 @@ class _ManagerAppState extends State<ManagerApp>
       if (path == null) continue;
       final SlotKind? kind = slotKindOfFile(path);
       if (kind != slot.kind) continue;
-      final MediaKind media =
-          kind == SlotKind.video ? MediaKind.video : MediaKind.image;
-      ready.add(MediaItem(
-        name: f.name,
-        path: path,
-        kind: media,
-        aspect: media == MediaKind.image ? await _aspectOf(path) : 0,
-      ));
+      final MediaKind media = kind == SlotKind.video
+          ? MediaKind.video
+          : MediaKind.image;
+      ready.add(
+        MediaItem(
+          name: f.name,
+          path: path,
+          kind: media,
+          aspect: media == MediaKind.image ? await _aspectOf(path) : 0,
+        ),
+      );
     }
     int added = 0;
     setState(() {
@@ -2694,10 +2854,7 @@ class _ManagerAppState extends State<ManagerApp>
   Future<void> _addMedia(PresentationStore store) async {
     final List<PlatformFile> picked = await FilePicker.pickFiles(
       type: FileType.custom,
-      allowedExtensions: <String>[
-        ...imageExtensions,
-        ...videoExtensions,
-      ],
+      allowedExtensions: <String>[...imageExtensions, ...videoExtensions],
     );
     if (picked.isEmpty) return;
     final Playlist list = store.presentation.playlist;
@@ -2707,12 +2864,14 @@ class _ManagerAppState extends State<ManagerApp>
       if (path == null) continue;
       final MediaKind? kind = kindOf(f.name);
       if (kind == null) continue;
-      ready.add(MediaItem(
-        name: f.name,
-        path: path,
-        kind: kind,
-        aspect: kind == MediaKind.image ? await _aspectOf(path) : 0,
-      ));
+      ready.add(
+        MediaItem(
+          name: f.name,
+          path: path,
+          kind: kind,
+          aspect: kind == MediaKind.image ? await _aspectOf(path) : 0,
+        ),
+      );
     }
     int unfiled = 0;
     setState(() {
@@ -2724,13 +2883,19 @@ class _ManagerAppState extends State<ManagerApp>
       }
     });
     await store.save();
-    final int skipped = picked.where((PlatformFile f) => kindOf(f.name) == null).length;
+    final int skipped = picked
+        .where((PlatformFile f) => kindOf(f.name) == null)
+        .length;
     if (skipped > 0) {
-      _toast('اتضاف ${picked.length - skipped}، و$skipped ملف مش صورة ولا فيديو فاتخلى عنه.');
+      _toast(
+        'اتضاف ${picked.length - skipped}، و$skipped ملف مش صورة ولا فيديو فاتخلى عنه.',
+      );
     }
     if (unfiled > 0) {
-      _toast('$unfiled ملف اتضاف للعرض بس مش داخل أي جزء، والأجزاء ستة بالكتير. '
-          'شيل جزء أو ضيف الملف من جوه الجزء نفسه.');
+      _toast(
+        '$unfiled ملف اتضاف للعرض بس مش داخل أي جزء، والأجزاء ستة بالكتير. '
+        'شيل جزء أو ضيف الملف من جوه الجزء نفسه.',
+      );
     }
   }
 
@@ -2773,12 +2938,17 @@ class _ManagerAppState extends State<ManagerApp>
         ],
       ),
     );
-    final ShowWindow w = ShowWindow(start: from.text.trim(), end: to.text.trim());
+    final ShowWindow w = ShowWindow(
+      start: from.text.trim(),
+      end: to.text.trim(),
+    );
     from.dispose();
     to.dispose();
     if (ok != true) return;
     if (!w.valid) {
-      _toast('الموعد مش مقبول. اكتب الوقت زي 09:00 و17:30، وخلي النهاية بعد البداية.');
+      _toast(
+        'الموعد مش مقبول. اكتب الوقت زي 09:00 و17:30، وخلي النهاية بعد البداية.',
+      );
       return;
     }
     setState(() => store.presentation.windows.add(w));
@@ -2842,12 +3012,14 @@ class _ManagerAppState extends State<ManagerApp>
         .toIso8601String()
         .substring(0, 16)
         .replaceFirst('T', ' ');
-    store.presentation.record(SendEntry(
-      at: at,
-      screen: tv.screen?.name ?? '',
-      count: store.presentation.playlist.items.length,
-      layout: layoutId(store.presentation.playlist.shape),
-    ));
+    store.presentation.record(
+      SendEntry(
+        at: at,
+        screen: tv.screen?.name ?? '',
+        count: store.presentation.playlist.items.length,
+        layout: layoutId(store.presentation.playlist.shape),
+      ),
+    );
     await store.save();
     if (!mounted) return;
     setState(() {});
@@ -2981,8 +3153,10 @@ class _ManagerAppState extends State<ManagerApp>
       directory: target,
     );
     if (!mounted) return;
-    _toast(saved == null
-        ? 'الملف مش اتنزل. جرب تاني، ولو المشكلة فضلت اتأكد إن الاتصال شغال.'
-        : 'الملف اتحفظ في: $saved');
+    _toast(
+      saved == null
+          ? 'الملف مش اتنزل. جرب تاني، ولو المشكلة فضلت اتأكد إن الاتصال شغال.'
+          : 'الملف اتحفظ في: $saved',
+    );
   }
 }

@@ -12,13 +12,13 @@ import 'package:kayan_assistant/presentation/ticker_preview.dart';
 void main() {
   group('the show the screen applies', () {
     Playlist show() => Playlist(
-          items: <MediaItem>[
-            MediaItem(name: 'a.png', path: '/tmp/a.png', kind: MediaKind.image),
-          ],
-          slots: <PlaylistSlot>[
-            PlaylistSlot(id: 'slot-1', files: <String>['a.png']),
-          ],
-        );
+      items: <MediaItem>[
+        MediaItem(name: 'a.png', path: '/tmp/a.png', kind: MediaKind.image),
+      ],
+      slots: <PlaylistSlot>[
+        PlaylistSlot(id: 'slot-1', files: <String>['a.png']),
+      ],
+    );
 
     test('carries the font under the name the screen reads', () {
       final Map<String, dynamic> manifest = show().toManifest(
@@ -57,8 +57,10 @@ void main() {
 
   group('a show saved before this change', () {
     test('opens with the font it was saved with', () {
-      expect(Ticker.fromJson(<String, dynamic>{'font': 'Amiri'}).fontFamily,
-          'Amiri');
+      expect(
+        Ticker.fromJson(<String, dynamic>{'font': 'Amiri'}).fontFamily,
+        'Amiri',
+      );
     });
 
     test('a show that came back from a screen is read by its screen name', () {
@@ -71,19 +73,21 @@ void main() {
 
   group('the picture before sending', () {
     Future<void> pump(WidgetTester tester, Ticker ticker) async {
-      await tester.pumpWidget(MaterialApp(
-        home: Directionality(
-          textDirection: TextDirection.rtl,
-          child: Scaffold(
-            body: Center(
-              child: SizedBox(
-                width: 320,
-                child: TickerPreview(ticker: ticker),
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Directionality(
+            textDirection: TextDirection.rtl,
+            child: Scaffold(
+              body: Center(
+                child: SizedBox(
+                  width: 320,
+                  child: TickerPreview(ticker: ticker),
+                ),
               ),
             ),
           ),
         ),
-      ));
+      );
       await tester.pump(const Duration(milliseconds: 16));
     }
 
@@ -92,8 +96,9 @@ void main() {
       return text.style?.fontWeight;
     }
 
-    testWidgets('heavy words are heavy in the picture too',
-        (WidgetTester tester) async {
+    testWidgets('heavy words are heavy in the picture too', (
+      WidgetTester tester,
+    ) async {
       await pump(tester, Ticker(text: 'خبر', fontFamily: 'Cairo', bold: true));
       expect(weightOf(tester, 'خبر'), FontWeight.w700);
     });
@@ -103,17 +108,26 @@ void main() {
       expect(weightOf(tester, 'خبر'), FontWeight.w600);
     });
 
-    testWidgets('the words move as the clock ticks', (WidgetTester tester) async {
+    testWidgets('the words move as the clock ticks', (
+      WidgetTester tester,
+    ) async {
       await pump(
-          tester, Ticker(text: 'خبر عاجل', fontFamily: 'Cairo', speed: 120));
+        tester,
+        Ticker(text: 'خبر عاجل', fontFamily: 'Cairo', speed: 120),
+      );
       final Rect first = tester.getRect(find.text('خبر عاجل'));
       await tester.pump(const Duration(seconds: 1));
       final Rect second = tester.getRect(find.text('خبر عاجل'));
-      expect(second.left, lessThan(first.left),
-          reason: 'the strip is drawn once and never again');
+      expect(
+        second.left,
+        lessThan(first.left),
+        reason: 'the strip is drawn once and never again',
+      );
     });
 
-    testWidgets('the picture uses the chosen family', (WidgetTester tester) async {
+    testWidgets('the picture uses the chosen family', (
+      WidgetTester tester,
+    ) async {
       await pump(tester, Ticker(text: 'خبر', fontFamily: 'ReemKufi'));
       final Text text = tester.widget<Text>(find.text('خبر').first);
       expect(text.style?.fontFamily, 'ReemKufi');

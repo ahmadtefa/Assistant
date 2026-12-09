@@ -93,15 +93,19 @@ class _BrandNameBlockState extends State<BrandNameBlock> {
                         borderRadius: BorderRadius.circular(10),
                       ),
                       child: shipped
-                          ? Image.asset(CompanyBrand.shippedLogo,
-                              fit: BoxFit.contain)
+                          ? Image.asset(
+                              CompanyBrand.shippedLogo,
+                              fit: BoxFit.contain,
+                            )
                           : Image.file(
                               File(widget.brand.logoPath),
                               fit: BoxFit.contain,
-                              errorBuilder: (BuildContext c, Object e,
-                                      StackTrace? s) =>
-                                  const Icon(Icons.broken_image_outlined,
-                                      color: Brand.mute),
+                              errorBuilder:
+                                  (BuildContext c, Object e, StackTrace? s) =>
+                                      const Icon(
+                                        Icons.broken_image_outlined,
+                                        color: Brand.mute,
+                                      ),
                             ),
                     ),
                     const SizedBox(width: 12),

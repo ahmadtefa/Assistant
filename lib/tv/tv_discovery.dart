@@ -57,8 +57,10 @@ class TvDiscovery {
     RawDatagramSocket? socket;
     try {
       socket = await RawDatagramSocket.bind(
-          InternetAddress.anyIPv4, listenPort,
-          reuseAddress: true);
+        InternetAddress.anyIPv4,
+        listenPort,
+        reuseAddress: true,
+      );
     } catch (_) {
       socket = null;
     }
@@ -72,8 +74,10 @@ class TvDiscovery {
       _socket = await RawDatagramSocket.bind(InternetAddress.anyIPv4, 0);
       try {
         _listener = await RawDatagramSocket.bind(
-            InternetAddress.anyIPv4, listenPort,
-            reuseAddress: true);
+          InternetAddress.anyIPv4,
+          listenPort,
+          reuseAddress: true,
+        );
       } catch (_) {
         _listener = null;
       }
@@ -151,10 +155,7 @@ class TvDiscovery {
   /// subnet only answers on its own. So the question also goes to the broadcast
   /// address of every network this machine is on, and to the machine itself.
   static List<String> targetsFor(List<String> localAddresses) {
-    final Set<String> out = <String>{
-      '255.255.255.255',
-      '127.0.0.1',
-    };
+    final Set<String> out = <String>{'255.255.255.255', '127.0.0.1'};
     for (final String address in localAddresses) {
       final List<String> parts = address.split('.');
       if (parts.length != 4) continue;
@@ -186,8 +187,9 @@ class TvDiscovery {
       return;
     }
     if (decoded is! Map) return;
-    final TvScreen? screen =
-        TvScreen.fromAnnounce(Map<String, dynamic>.from(decoded));
+    final TvScreen? screen = TvScreen.fromAnnounce(
+      Map<String, dynamic>.from(decoded),
+    );
     if (screen == null) return;
     screens[screen.id] = screen;
     onChanged?.call();

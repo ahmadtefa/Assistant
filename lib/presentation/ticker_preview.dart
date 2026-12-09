@@ -135,13 +135,14 @@ class _TickerPreviewState extends State<TickerPreview>
             // The strip stays inside the picture whatever it is dragged to.
             final double halfW = stripW / 2 / w;
             final double halfH = stripH / 2 / h;
-            final double left =
-                (t.x.clamp(halfW, 1 - halfW) * w) - stripW / 2;
+            final double left = (t.x.clamp(halfW, 1 - halfW) * w) - stripW / 2;
             final double top = (t.y.clamp(halfH, 1 - halfH) * h) - stripH / 2;
 
             return Stack(
               children: <Widget>[
-                Positioned.fill(child: _SamplePicture(covered: !t.noBackground)),
+                Positioned.fill(
+                  child: _SamplePicture(covered: !t.noBackground),
+                ),
                 if (!t.noBackground)
                   Positioned(
                     left: left,
@@ -182,8 +183,7 @@ class _TickerPreviewState extends State<TickerPreview>
                   height: stripH,
                   child: GestureDetector(
                     behavior: HitTestBehavior.translucent,
-                    onPanEnd: (DragEndDetails _) =>
-                        widget.onMovedEnd?.call(),
+                    onPanEnd: (DragEndDetails _) => widget.onMovedEnd?.call(),
                     onPanUpdate: (DragUpdateDetails d) {
                       final double nx = (t.x + d.delta.dx / w).clamp(0.0, 1.0);
                       final double ny = (t.y + d.delta.dy / h).clamp(0.0, 1.0);
@@ -208,7 +208,9 @@ class _TickerPreviewState extends State<TickerPreview>
                   top: 8,
                   child: Container(
                     padding: const EdgeInsets.symmetric(
-                        horizontal: 8, vertical: 3),
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
                     decoration: BoxDecoration(
                       color: Colors.black.withValues(alpha: 0.35),
                       borderRadius: BorderRadius.circular(20),

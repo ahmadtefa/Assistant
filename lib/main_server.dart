@@ -88,13 +88,17 @@ class _ServerAppState extends State<ServerApp> with WindowListener {
       windowManager.addListener(this);
 
       final Directory base = await AppSettings.dataDir();
-      final Directory data =
-          Directory('${base.path}${Platform.pathSeparator}secretary');
+      final Directory data = Directory(
+        '${base.path}${Platform.pathSeparator}secretary',
+      );
       final Store store = await Store.open(data);
       final AppSettings settings = await AppSettings.load();
       if (store.corruptCopy != null) {
-        setState(() => _error = 'ملف البيانات تالف ومحتاج مراجعة. '
-            'النسخة السليمة محفوظة في: ${store.corruptCopy}');
+        setState(
+          () => _error =
+              'ملف البيانات تالف ومحتاج مراجعة. '
+              'النسخة السليمة محفوظة في: ${store.corruptCopy}',
+        );
         return;
       }
       if (repairOfficeName(settings: settings, state: store.state)) {
@@ -109,7 +113,8 @@ class _ServerAppState extends State<ServerApp> with WindowListener {
       await server.start();
 
       final TvController tv =
-          widget.screen ?? TvController(clientName: 'خادم كيان', role: 'secretary');
+          widget.screen ??
+          TvController(clientName: 'خادم كيان', role: 'secretary');
       // الاقتران اللي كان متسجل في برنامج السكرتارية بيتنقل هنا أول مرة،
       // فمفيش داعي إن أحمد يعيد الاقتران بعد التحديث.
       final String? savedId = settings.tvScreenId;
@@ -128,8 +133,11 @@ class _ServerAppState extends State<ServerApp> with WindowListener {
       });
     } catch (e) {
       if (!mounted) return;
-      setState(() => _error = 'الخادم ماشتغلش. السبب: $e. '
-          'قفل البرنامج وافتحه تاني، ولو المنفذ مشغول اقفل البرنامج التاني.');
+      setState(
+        () => _error =
+            'الخادم ماشتغلش. السبب: $e. '
+            'قفل البرنامج وافتحه تاني، ولو المنفذ مشغول اقفل البرنامج التاني.',
+      );
     }
   }
 
@@ -187,16 +195,19 @@ class _ServerAppState extends State<ServerApp> with WindowListener {
                 style: TextStyle(fontSize: 13, color: Brand.textSecondary),
               ),
               const SizedBox(height: 16),
-              _line('السيرفر', _ready ? 'شغال على المنفذ ${server?.port ?? '-'}' : 'بيبدأ…'),
+              _line(
+                'السيرفر',
+                _ready ? 'شغال على المنفذ ${server?.port ?? '-'}' : 'بيبدأ…',
+              ),
               _line(
                 'الشاشة',
                 tv == null
                     ? 'مش متحددة'
                     : !tv.isPaired
-                        ? 'مقترنة؟ لأ — الاقتران من برنامج السكرتارية'
-                        : tv.connected
-                            ? 'موصولة'
-                            : 'مقترنة ومش موصولة دلوقتي',
+                    ? 'مقترنة؟ لأ — الاقتران من برنامج السكرتارية'
+                    : tv.connected
+                    ? 'موصولة'
+                    : 'مقترنة ومش موصولة دلوقتي',
               ),
               _line('استدعاءات مستنية', '$openCalls'),
               if (_error != null) ...<Widget>[
@@ -232,23 +243,23 @@ class _ServerAppState extends State<ServerApp> with WindowListener {
   }
 
   Widget _line(String label, String value) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        child: Row(
-          children: <Widget>[
-            SizedBox(
-              width: 130,
-              child: Text(
-                label,
-                style: const TextStyle(fontSize: 14, color: Brand.textSecondary),
-              ),
-            ),
-            Expanded(
-              child: Text(
-                value,
-                style: const TextStyle(fontSize: 14, color: Brand.navy),
-              ),
-            ),
-          ],
+    padding: const EdgeInsets.symmetric(vertical: 4),
+    child: Row(
+      children: <Widget>[
+        SizedBox(
+          width: 130,
+          child: Text(
+            label,
+            style: const TextStyle(fontSize: 14, color: Brand.textSecondary),
+          ),
         ),
-      );
+        Expanded(
+          child: Text(
+            value,
+            style: const TextStyle(fontSize: 14, color: Brand.navy),
+          ),
+        ),
+      ],
+    ),
+  );
 }

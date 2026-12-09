@@ -69,8 +69,7 @@ class RingTone {
       final int fade = (0.01 * sampleRate).round();
       if (i < fade) envelope = i / fade;
       if (i > toneSamples - fade) envelope = (toneSamples - i) / fade;
-      samples[i] =
-          amplitude * envelope * math.sin(2 * math.pi * frequency * t);
+      samples[i] = amplitude * envelope * math.sin(2 * math.pi * frequency * t);
     }
     return samples;
   }
@@ -130,8 +129,7 @@ class RingTone {
       '${Directory.systemTemp.path}${Platform.pathSeparator}KayanAssistant',
     );
     await dir.create(recursive: true);
-    final File f =
-        File('${dir.path}${Platform.pathSeparator}message-ping.wav');
+    final File f = File('${dir.path}${Platform.pathSeparator}message-ping.wav');
     if (!await f.exists() || await f.length() < 500) {
       await f.writeAsBytes(pingWavBytes(), flush: true);
     }
@@ -144,8 +142,7 @@ class RingTone {
       '${Directory.systemTemp.path}${Platform.pathSeparator}KayanAssistant',
     );
     await dir.create(recursive: true);
-    final File f =
-        File('${dir.path}${Platform.pathSeparator}call-ring.wav');
+    final File f = File('${dir.path}${Platform.pathSeparator}call-ring.wav');
     if (!await f.exists() || await f.length() < 1000) {
       await f.writeAsBytes(wavBytes(), flush: true);
     }

@@ -2,20 +2,20 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kayan_assistant/presentation/playlist.dart';
 
 MediaItem image(String name) => MediaItem(
-      name: name,
-      path: '/tmp/$name',
-      kind: MediaKind.image,
-      seconds: 8,
-      aspect: 1.0,
-    );
+  name: name,
+  path: '/tmp/$name',
+  kind: MediaKind.image,
+  seconds: 8,
+  aspect: 1.0,
+);
 
 MediaItem video(String name) => MediaItem(
-      name: name,
-      path: '/tmp/$name',
-      kind: MediaKind.video,
-      seconds: 0,
-      aspect: 16 / 9,
-    );
+  name: name,
+  path: '/tmp/$name',
+  kind: MediaKind.video,
+  seconds: 0,
+  aspect: 16 / 9,
+);
 
 Playlist withParts(PlaylistLayout layout, int count) {
   final Playlist list = Playlist(layout: layout);
@@ -56,19 +56,21 @@ void main() {
     expect(list.arrangement, 'rows');
   });
 
-  test('«شبكة» is two per row, and an odd last row is one part at half width',
-      () {
-    final Playlist five = withParts(PlaylistLayout.grid, 5);
-    expect(five.slotColumns, 2);
-    expect(five.slotRows, 3);
-    expect(five.slotAspectAt(0), closeTo(8 * 3 / 9, 0.001));
-    expect(five.arrangement, 'grid');
+  test(
+    '«شبكة» is two per row, and an odd last row is one part at half width',
+    () {
+      final Playlist five = withParts(PlaylistLayout.grid, 5);
+      expect(five.slotColumns, 2);
+      expect(five.slotRows, 3);
+      expect(five.slotAspectAt(0), closeTo(8 * 3 / 9, 0.001));
+      expect(five.arrangement, 'grid');
 
-    final Playlist three = withParts(PlaylistLayout.grid, 3);
-    expect(three.slotColumns, 2);
-    expect(three.slotRows, 2);
-    expect(three.slotAspectAt(0), closeTo(8 * 2 / 9, 0.001));
-  });
+      final Playlist three = withParts(PlaylistLayout.grid, 3);
+      expect(three.slotColumns, 2);
+      expect(three.slotRows, 2);
+      expect(three.slotAspectAt(0), closeTo(8 * 2 / 9, 0.001));
+    },
+  );
 
   test('choosing an arrangement on a show with no parts makes the parts', () {
     final Playlist list = Playlist();
@@ -84,41 +86,57 @@ void main() {
 
     expect(list.layout, PlaylistLayout.grid);
     expect(list.slots.length, 5);
-    expect(list.slots.take(4).every((PlaylistSlot s) => s.kind == SlotKind.images),
-        isTrue);
-    expect(list.slots.take(4).map((PlaylistSlot s) => s.files.length), <int>[1, 1, 1, 1]);
+    expect(
+      list.slots.take(4).every((PlaylistSlot s) => s.kind == SlotKind.images),
+      isTrue,
+    );
+    expect(list.slots.take(4).map((PlaylistSlot s) => s.files.length), <int>[
+      1,
+      1,
+      1,
+      1,
+    ]);
     expect(list.slots.last.kind, SlotKind.video);
     expect(list.slots.last.files, <String>['/tmp/v.mp4']);
 
     // And the screen is told the arrangement, not the old fixed template.
     final Map<String, dynamic> layout =
-        list.toManifest(playlistId: 'p', sentBy: 'أحمد')['layout'] as Map<String, dynamic>;
+        list.toManifest(playlistId: 'p', sentBy: 'أحمد')['layout']
+            as Map<String, dynamic>;
     expect(layout['arrangement'], 'grid');
     expect((layout['slots'] as List<Object?>).length, 5);
   });
 
   test('«واحد كبير» keeps every picture in the one part', () {
     final Playlist list = Playlist();
-    list.items.addAll(<MediaItem>[image('a.png'), image('b.png'), image('c.png')]);
+    list.items.addAll(<MediaItem>[
+      image('a.png'),
+      image('b.png'),
+      image('c.png'),
+    ]);
     list.chooseArrangement(PlaylistLayout.single);
     expect(list.slots.length, 1);
     expect(list.slots.single.files.length, 3);
     expect(list.arrangement, 'single');
   });
 
-  test('pictures over the six parts join the last one instead of being dropped',
-      () {
-    final Playlist list = Playlist();
-    list.items.addAll(<MediaItem>[
-      for (int i = 0; i < 8; i++) image('p$i.png'),
-    ]);
-    list.chooseArrangement(PlaylistLayout.grid);
-    expect(list.slots.length, 6);
-    expect(list.slots.last.files.length, 3);
-    final int files = list.slots.fold<int>(
-        0, (int sum, PlaylistSlot s) => sum + s.files.length);
-    expect(files, 8, reason: 'no picture is dropped');
-  });
+  test(
+    'pictures over the six parts join the last one instead of being dropped',
+    () {
+      final Playlist list = Playlist();
+      list.items.addAll(<MediaItem>[
+        for (int i = 0; i < 8; i++) image('p$i.png'),
+      ]);
+      list.chooseArrangement(PlaylistLayout.grid);
+      expect(list.slots.length, 6);
+      expect(list.slots.last.files.length, 3);
+      final int files = list.slots.fold<int>(
+        0,
+        (int sum, PlaylistSlot s) => sum + s.files.length,
+      );
+      expect(files, 8, reason: 'no picture is dropped');
+    },
+  );
 
   test('a show that already has parts only changes how they sit', () {
     final Playlist list = withParts(PlaylistLayout.pair, 2);
@@ -136,10 +154,20 @@ void main() {
     ]);
     list.chooseArrangement(PlaylistLayout.grid);
     final List<String> ids = list.slots.map((PlaylistSlot s) => s.id).toList();
-    expect(ids, <String>['slot-1', 'slot-2', 'slot-3', 'slot-4', 'slot-5', 'slot-6']);
+    expect(ids, <String>[
+      'slot-1',
+      'slot-2',
+      'slot-3',
+      'slot-4',
+      'slot-5',
+      'slot-6',
+    ]);
     expect(ids.toSet().length, ids.length, reason: 'no two parts share a name');
-    expect(list.slotProblems, isEmpty,
-        reason: 'the warning must not fire on a show the program made itself');
+    expect(
+      list.slotProblems,
+      isEmpty,
+      reason: 'the warning must not fire on a show the program made itself',
+    );
   });
 
   test('a part added after one was removed takes the free number', () {
@@ -151,23 +179,35 @@ void main() {
     expect(ids.toSet().length, ids.length);
   });
 
-  test('ids read back from a screen are made unique instead of stopping the send',
-      () {
-    final Playlist? back = Playlist.fromManifest(<String, dynamic>{
-      'layout': <String, dynamic>{
-        'arrangement': 'grid',
-        'slots': <Map<String, dynamic>>[
-          <String, dynamic>{'id': 'slot-1', 'kind': 'images', 'files': <String>[]},
-          <String, dynamic>{'id': 'slot-1', 'kind': 'images', 'files': <String>[]},
-          <String, dynamic>{'id': '', 'kind': 'images', 'files': <String>[]},
-        ],
-      },
-    });
-    expect(back, isNotNull);
-    final List<String> ids = back!.slots.map((PlaylistSlot s) => s.id).toList();
-    expect(ids.toSet().length, ids.length);
-    expect(ids.every((String id) => id.isNotEmpty), isTrue);
-  });
+  test(
+    'ids read back from a screen are made unique instead of stopping the send',
+    () {
+      final Playlist? back = Playlist.fromManifest(<String, dynamic>{
+        'layout': <String, dynamic>{
+          'arrangement': 'grid',
+          'slots': <Map<String, dynamic>>[
+            <String, dynamic>{
+              'id': 'slot-1',
+              'kind': 'images',
+              'files': <String>[],
+            },
+            <String, dynamic>{
+              'id': 'slot-1',
+              'kind': 'images',
+              'files': <String>[],
+            },
+            <String, dynamic>{'id': '', 'kind': 'images', 'files': <String>[]},
+          ],
+        },
+      });
+      expect(back, isNotNull);
+      final List<String> ids = back!.slots
+          .map((PlaylistSlot s) => s.id)
+          .toList();
+      expect(ids.toSet().length, ids.length);
+      expect(ids.every((String id) => id.isNotEmpty), isTrue);
+    },
+  );
 
   test('the wire never carries two parts with the same name', () {
     final Playlist list = Playlist(layout: PlaylistLayout.grid);
@@ -177,15 +217,19 @@ void main() {
       PlaylistSlot(id: ''),
     ]);
     final Map<String, dynamic> layout =
-        list.toManifest(playlistId: 'p', sentBy: 'أحمد')['layout'] as Map<String, dynamic>;
+        list.toManifest(playlistId: 'p', sentBy: 'أحمد')['layout']
+            as Map<String, dynamic>;
     final List<String> ids = <String>[
       for (final Object? one in layout['slots'] as List<Object?>)
         (one as Map<String, dynamic>)['id'] as String,
     ];
     expect(ids.toSet().length, ids.length);
     expect(ids.every((String id) => id.isNotEmpty), isTrue);
-    expect(list.problems.where((String p) => p.contains('معرّف')), isEmpty,
-        reason: 'an id is never his to fix');
+    expect(
+      list.problems.where((String p) => p.contains('معرّف')),
+      isEmpty,
+      reason: 'an id is never his to fix',
+    );
   });
 
   test('a show with no files gets no parts from an arrangement', () {
@@ -195,7 +239,8 @@ void main() {
     // With nothing to show, the manifest still carries a template the screen
     // knows, so a send is never a 400.
     final Map<String, dynamic> layout =
-        list.toManifest(playlistId: 'p', sentBy: 'أحمد')['layout'] as Map<String, dynamic>;
+        list.toManifest(playlistId: 'p', sentBy: 'أحمد')['layout']
+            as Map<String, dynamic>;
     expect(layout['id'], isNotNull);
   });
 }

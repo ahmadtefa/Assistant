@@ -43,8 +43,9 @@ class TickerCard extends StatefulWidget {
 }
 
 class _TickerCardState extends State<TickerCard> {
-  late final TextEditingController _text =
-      TextEditingController(text: widget.ticker.text);
+  late final TextEditingController _text = TextEditingController(
+    text: widget.ticker.text,
+  );
   final FocusNode _focus = FocusNode();
   Timer? _saveSoon;
   bool _sending = false;
@@ -188,10 +189,10 @@ class _TickerCardState extends State<TickerCard> {
               const SizedBox(width: 8),
               for (final ({String label, double y}) spot
                   in <({String label, double y})>[
-                (label: 'فوق', y: 0.10),
-                (label: 'وسط', y: 0.50),
-                (label: 'تحت', y: 0.90),
-              ]) ...<Widget>[
+                    (label: 'فوق', y: 0.10),
+                    (label: 'وسط', y: 0.50),
+                    (label: 'تحت', y: 0.90),
+                  ]) ...<Widget>[
                 const SizedBox(width: 6),
                 _choice(
                   label: spot.label,
@@ -208,7 +209,10 @@ class _TickerCardState extends State<TickerCard> {
               const Spacer(),
               Text(
                 '${t.speed} بكسل/ثانية',
-                style: const TextStyle(fontSize: 11, color: Brand.textSecondary),
+                style: const TextStyle(
+                  fontSize: 11,
+                  color: Brand.textSecondary,
+                ),
               ),
             ],
           ),
@@ -237,7 +241,8 @@ class _TickerCardState extends State<TickerCard> {
                       label: 'يمين ← شمال',
                       on: t.isRightToLeft,
                       onTap: () => _change(
-                          () => t.direction = TickerDirection.rightToLeft),
+                        () => t.direction = TickerDirection.rightToLeft,
+                      ),
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -246,7 +251,8 @@ class _TickerCardState extends State<TickerCard> {
                       label: 'شمال ← يمين',
                       on: !t.isRightToLeft,
                       onTap: () => _change(
-                          () => t.direction = TickerDirection.leftToRight),
+                        () => t.direction = TickerDirection.leftToRight,
+                      ),
                     ),
                   ),
                 ],
@@ -330,7 +336,10 @@ class _TickerCardState extends State<TickerCard> {
                   const Expanded(
                     child: Text(
                       'حروف أتخن، بتتقرا من آخر الأوضة.',
-                      style: TextStyle(fontSize: 11, color: Brand.textSecondary),
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: Brand.textSecondary,
+                      ),
                     ),
                   ),
                 ],
@@ -353,8 +362,10 @@ class _TickerCardState extends State<TickerCard> {
                             in tickerFonts.entries)
                           DropdownMenuItem<String>(
                             value: f.key,
-                            child: Text(f.value,
-                                style: const TextStyle(fontSize: 13)),
+                            child: Text(
+                              f.value,
+                              style: const TextStyle(fontSize: 13),
+                            ),
                           ),
                       ],
                       onChanged: (String? v) {
@@ -369,7 +380,9 @@ class _TickerCardState extends State<TickerCard> {
                     child: Text(
                       'حجم ${t.fontSize}',
                       style: const TextStyle(
-                          fontSize: 12, color: Brand.textSecondary),
+                        fontSize: 12,
+                        color: Brand.textSecondary,
+                      ),
                       textAlign: TextAlign.end,
                     ),
                   ),
@@ -404,11 +417,17 @@ class _TickerCardState extends State<TickerCard> {
                     final bool ok = await widget.onSend(t);
                     if (!mounted) return;
                     setState(() => _sending = false);
-                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                      content: Text(ok
-                          ? (t.enabled ? 'الشريط ظهر على الشاشة' : 'الشريط وقف')
-                          : 'الشريط مش اتبعت. السبب مكتوب تحت.'),
-                    ));
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          ok
+                              ? (t.enabled
+                                    ? 'الشريط ظهر على الشاشة'
+                                    : 'الشريط وقف')
+                              : 'الشريط مش اتبعت. السبب مكتوب تحت.',
+                        ),
+                      ),
+                    );
                   },
             style: FilledButton.styleFrom(backgroundColor: Brand.navy),
             icon: const Icon(Icons.campaign_outlined, size: 18),
@@ -443,9 +462,9 @@ class _TickerCardState extends State<TickerCard> {
   }
 
   Widget _label(String text) => Text(
-        text,
-        style: const TextStyle(fontSize: 12, color: Brand.textSecondary),
-      );
+    text,
+    style: const TextStyle(fontSize: 12, color: Brand.textSecondary),
+  );
 
   /// One line that opens into the settings that are set once and left alone.
   Widget _folded({required String title, required List<Widget> children}) {
@@ -454,16 +473,16 @@ class _TickerCardState extends State<TickerCard> {
       child: Theme(
         data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
         child: ExpansionTile(
-        tilePadding: EdgeInsets.zero,
-        childrenPadding: const EdgeInsets.only(bottom: 4),
-        title: Text(
-          title,
-          style: const TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w700,
-            color: Brand.navy,
+          tilePadding: EdgeInsets.zero,
+          childrenPadding: const EdgeInsets.only(bottom: 4),
+          title: Text(
+            title,
+            style: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              color: Brand.navy,
+            ),
           ),
-        ),
           children: <Widget>[
             Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,

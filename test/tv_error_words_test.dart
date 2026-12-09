@@ -19,7 +19,9 @@ void main() {
   test('سبب من غير إصلاح بيتعرض لوحده', () {
     final TvError error = TvError(
       409,
-      jsonEncode(<String, String>{'error': 'النسخة دي أقدم من اللي على الشاشة'}),
+      jsonEncode(<String, String>{
+        'error': 'النسخة دي أقدم من اللي على الشاشة',
+      }),
     );
     expect(error.message, 'النسخة دي أقدم من اللي على الشاشة');
   });

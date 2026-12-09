@@ -22,13 +22,17 @@ void main() {
   });
 
   Future<void> writeSettings(String id, {String name = 'لابتوب المكتب'}) async {
-    await File('${dir.path}${Platform.pathSeparator}settings.json').writeAsString(
-      jsonEncode(<String, dynamic>{'deviceId': id, 'name': name, 'named': true}),
-    );
+    await File('${dir.path}${Platform.pathSeparator}settings.json')
+        .writeAsString(
+          jsonEncode(<String, dynamic>{
+            'deviceId': id,
+            'name': name,
+            'named': true,
+          }),
+        );
   }
 
-  test('the manager on a machine that is also the secretary takes its own id',
-      () async {
+  test('the manager on a machine that is also the secretary takes its own id', () async {
     await writeSettings('dev-secretary');
     // A secretary has its data in the same folder, and that is how the manager
     // knows this identity is not its own.
@@ -43,7 +47,8 @@ void main() {
     final AppSettings secretary = await AppSettings.loadFrom(dir);
     expect(secretary.deviceId, 'dev-secretary');
     expect(
-      File('${dir.path}${Platform.pathSeparator}manager-settings.json').existsSync(),
+      File('${dir.path}${Platform.pathSeparator}manager-settings.json')
+          .existsSync(),
       isTrue,
     );
   });

@@ -85,16 +85,14 @@ void main() {
     expect(sent['color'], '#C62828');
   });
 
-  test('a font the screen does not have is asked for as the system one',
-      () async {
-    await pair();
-    await tv.setTicker(
-      enabled: true,
-      text: 'خبر',
-      fontFamily: 'Comic Sans',
-    );
-    expect(screen.ticker!['fontFamily'], 'system');
-  });
+  test(
+    'a font the screen does not have is asked for as the system one',
+    () async {
+      await pair();
+      await tv.setTicker(enabled: true, text: 'خبر', fontFamily: 'Comic Sans');
+      expect(screen.ticker!['fontFamily'], 'system');
+    },
+  );
 
   test('hiding the top bar goes to the screen own display switch', () async {
     await pair();
@@ -104,8 +102,7 @@ void main() {
     expect(screen.headerVisible, isTrue);
   });
 
-  test('the company name and logo reach the screen with the picture',
-      () async {
+  test('the company name and logo reach the screen with the picture', () async {
     await pair();
     final CompanyBrand brand = CompanyBrand(
       name: 'كيان',
@@ -121,46 +118,48 @@ void main() {
     expect(screen.brandName, 'كيان');
   });
 
-  test('the show carries the font, and the screen holds it after the send',
-      () async {
-    await pair();
-    final Directory dir = await Directory.systemTemp.createTemp('kayan-font');
-    final File picture = File('${dir.path}${Platform.pathSeparator}a.png');
-    await picture.writeAsBytes(<int>[1, 2, 3, 4]);
-    addTearDown(() async {
-      if (await dir.exists()) await dir.delete(recursive: true);
-    });
-    final Playlist show = Playlist(
-      items: <MediaItem>[
-        MediaItem(
-          name: 'a.png',
-          path: picture.path,
-          kind: MediaKind.image,
-          seconds: 5,
+  test(
+    'the show carries the font, and the screen holds it after the send',
+    () async {
+      await pair();
+      final Directory dir = await Directory.systemTemp.createTemp('kayan-font');
+      final File picture = File('${dir.path}${Platform.pathSeparator}a.png');
+      await picture.writeAsBytes(<int>[1, 2, 3, 4]);
+      addTearDown(() async {
+        if (await dir.exists()) await dir.delete(recursive: true);
+      });
+      final Playlist show = Playlist(
+        items: <MediaItem>[
+          MediaItem(
+            name: 'a.png',
+            path: picture.path,
+            kind: MediaKind.image,
+            seconds: 5,
+          ),
+        ],
+      );
+      final bool sent = await tv.sendShow(
+        show,
+        (MediaItem _) async => <int>[1, 2, 3, 4],
+        ticker: Ticker(
+          enabled: true,
+          text: 'عروض الأسبوع',
+          fontFamily: 'NotoKufiArabic',
         ),
-      ],
-    );
-    final bool sent = await tv.sendShow(
-      show,
-      (MediaItem _) async => <int>[1, 2, 3, 4],
-      ticker: Ticker(
-        enabled: true,
-        text: 'عروض الأسبوع',
-        fontFamily: 'NotoKufiArabic',
-      ),
-      revision: 1,
-    );
-    expect(sent, isTrue, reason: tv.problem ?? 'the show did not go out');
+        revision: 1,
+      );
+      expect(sent, isTrue, reason: tv.problem ?? 'the show did not go out');
 
-    // What the screen received, under the name its own endpoint uses.
-    final Map<String, dynamic> strip =
-        screen.playlist!['ticker'] as Map<String, dynamic>;
-    expect(strip['fontFamily'], 'NotoKufiArabic');
+      // What the screen received, under the name its own endpoint uses.
+      final Map<String, dynamic> strip =
+          screen.playlist!['ticker'] as Map<String, dynamic>;
+      expect(strip['fontFamily'], 'NotoKufiArabic');
 
-    // And read back from the screen, the strip comes back with that font.
-    final Map<String, dynamic>? back = await tv.fetchSavedShow();
-    final Map<String, dynamic> backStrip =
-        (back?['ticker'] as Map<String, dynamic>?) ?? <String, dynamic>{};
-    expect(backStrip['fontFamily'], 'NotoKufiArabic');
-  });
+      // And read back from the screen, the strip comes back with that font.
+      final Map<String, dynamic>? back = await tv.fetchSavedShow();
+      final Map<String, dynamic> backStrip =
+          (back?['ticker'] as Map<String, dynamic>?) ?? <String, dynamic>{};
+      expect(backStrip['fontFamily'], 'NotoKufiArabic');
+    },
+  );
 }

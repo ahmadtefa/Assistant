@@ -63,7 +63,8 @@ class _BackupPageState extends State<BackupPage> {
       _note = null;
     });
     try {
-      final Directory folder = _folder ??
+      final Directory folder =
+          _folder ??
           await BackupService.folder(
             widget.dataDir,
             chosen: widget.settings.backupFolder,
@@ -72,7 +73,8 @@ class _BackupPageState extends State<BackupPage> {
       final int size = await out.length();
       if (!mounted) return;
       setState(() {
-        _note = 'تمت النسخة: ${out.uri.pathSegments.last} '
+        _note =
+            'تمت النسخة: ${out.uri.pathSegments.last} '
             '(${(size / 1024).round()} كيلوبايت)';
       });
       await _load();
@@ -148,8 +150,7 @@ class _BackupPageState extends State<BackupPage> {
             child: const Text('إلغاء'),
           ),
           FilledButton(
-            onPressed: () =>
-                Navigator.of(ctx).pop(c.text.trim() == 'استرجاع'),
+            onPressed: () => Navigator.of(ctx).pop(c.text.trim() == 'استرجاع'),
             child: const Text('استرجع'),
           ),
         ],
@@ -267,8 +268,11 @@ class _BackupPageState extends State<BackupPage> {
                 ),
                 child: Row(
                   children: <Widget>[
-                    const Icon(Icons.archive_outlined,
-                        size: 20, color: Brand.navy),
+                    const Icon(
+                      Icons.archive_outlined,
+                      size: 20,
+                      color: Brand.navy,
+                    ),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Directionality(
@@ -277,7 +281,9 @@ class _BackupPageState extends State<BackupPage> {
                           _when(f),
                           textAlign: TextAlign.left,
                           style: const TextStyle(
-                              fontSize: 14, color: Brand.navy),
+                            fontSize: 14,
+                            color: Brand.navy,
+                          ),
                         ),
                       ),
                     ),
@@ -424,7 +430,10 @@ class _RecoveryScreenState extends State<RecoveryScreen> {
                   children: <Widget>[
                     const Text(
                       'أحدث نسخة احتياطية',
-                      style: TextStyle(fontSize: 13, color: Brand.textSecondary),
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: Brand.textSecondary,
+                      ),
                     ),
                     const SizedBox(height: 4),
                     Text(

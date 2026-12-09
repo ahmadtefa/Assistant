@@ -17,8 +17,7 @@ String newPairingCode() {
 
 String newId(String prefix) {
   final String t = DateTime.now().microsecondsSinceEpoch.toRadixString(36);
-  final String r =
-      _random.nextInt(1679616).toRadixString(36).padLeft(4, '0');
+  final String r = _random.nextInt(1679616).toRadixString(36).padLeft(4, '0');
   return '$prefix-$t-$r';
 }
 
@@ -70,40 +69,39 @@ class Device {
   bool get isSecretary => role == roleSecretary;
 
   factory Device.fromJson(Map<String, dynamic> j) => Device(
-        id: (j['id'] as String?) ?? '',
-        name: (j['name'] as String?) ?? 'جهاز',
-        role: (j['role'] as String?) ?? roleManager,
-        device: (j['device'] as String?) ?? '',
-        blocked: (j['blocked'] as bool?) ?? false,
-        addedAt: (j['addedAt'] as String?) ?? nowIso(),
-        lastSeen: j['lastSeen'] as String?,
-      );
+    id: (j['id'] as String?) ?? '',
+    name: (j['name'] as String?) ?? 'جهاز',
+    role: (j['role'] as String?) ?? roleManager,
+    device: (j['device'] as String?) ?? '',
+    blocked: (j['blocked'] as bool?) ?? false,
+    addedAt: (j['addedAt'] as String?) ?? nowIso(),
+    lastSeen: j['lastSeen'] as String?,
+  );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-        'id': id,
-        'name': name,
-        'role': role,
-        'device': device,
-        'blocked': blocked,
-        'addedAt': addedAt,
-        'lastSeen': lastSeen,
-      };
+    'id': id,
+    'name': name,
+    'role': role,
+    'device': device,
+    'blocked': blocked,
+    'addedAt': addedAt,
+    'lastSeen': lastSeen,
+  };
 
   Device copyWith({
     String? name,
     String? role,
     bool? blocked,
     String? lastSeen,
-  }) =>
-      Device(
-        id: id,
-        name: name ?? this.name,
-        role: role ?? this.role,
-        device: device,
-        blocked: blocked ?? this.blocked,
-        addedAt: addedAt,
-        lastSeen: lastSeen ?? this.lastSeen,
-      );
+  }) => Device(
+    id: id,
+    name: name ?? this.name,
+    role: role ?? this.role,
+    device: device,
+    blocked: blocked ?? this.blocked,
+    addedAt: addedAt,
+    lastSeen: lastSeen ?? this.lastSeen,
+  );
 }
 
 /// The one conversation that every device sees: general announcements.
@@ -161,8 +159,8 @@ class ChatMessage {
     List<String>? readBy,
     List<String>? deliveredTo,
     this.queuedAt,
-  })  : readBy = readBy ?? <String>[],
-        deliveredTo = deliveredTo ?? <String>[];
+  }) : readBy = readBy ?? <String>[],
+       deliveredTo = deliveredTo ?? <String>[];
 
   final String id;
   final String conversationId;
@@ -208,44 +206,46 @@ class ChatMessage {
       fromId == deviceId || readBy.contains(deviceId);
 
   factory ChatMessage.fromJson(Map<String, dynamic> j) => ChatMessage(
-        id: (j['id'] as String?) ?? '',
-        conversationId: (j['conversationId'] as String?) ?? announcementsId,
-        fromId: (j['fromId'] as String?) ?? '',
-        fromName: (j['fromName'] as String?) ?? '',
-        text: (j['text'] as String?) ?? '',
-        at: (j['at'] as String?) ?? nowIso(),
-        queuedAt: j['queuedAt'] as String?,
-        fileId: j['fileId'] as String?,
-        fileName: j['fileName'] as String?,
-        fileMime: j['fileMime'] as String?,
-        fileSize: (j['fileSize'] as num?)?.toInt(),
-        readBy: <String>[
-          for (final Object? id in (j['readBy'] is List ? j['readBy'] as List : const <Object>[]))
-            if (id is String) id,
-        ],
-        deliveredTo: <String>[
-          for (final Object? id in (j['deliveredTo'] is List
+    id: (j['id'] as String?) ?? '',
+    conversationId: (j['conversationId'] as String?) ?? announcementsId,
+    fromId: (j['fromId'] as String?) ?? '',
+    fromName: (j['fromName'] as String?) ?? '',
+    text: (j['text'] as String?) ?? '',
+    at: (j['at'] as String?) ?? nowIso(),
+    queuedAt: j['queuedAt'] as String?,
+    fileId: j['fileId'] as String?,
+    fileName: j['fileName'] as String?,
+    fileMime: j['fileMime'] as String?,
+    fileSize: (j['fileSize'] as num?)?.toInt(),
+    readBy: <String>[
+      for (final Object? id
+          in (j['readBy'] is List ? j['readBy'] as List : const <Object>[]))
+        if (id is String) id,
+    ],
+    deliveredTo: <String>[
+      for (final Object? id
+          in (j['deliveredTo'] is List
               ? j['deliveredTo'] as List
               : const <Object>[]))
-            if (id is String) id,
-        ],
-      );
+        if (id is String) id,
+    ],
+  );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-        'id': id,
-        'conversationId': conversationId,
-        'fromId': fromId,
-        'fromName': fromName,
-        'text': text,
-        'at': at,
-        'queuedAt': queuedAt,
-        'fileId': fileId,
-        'fileName': fileName,
-        'fileMime': fileMime,
-        'fileSize': fileSize,
-        'readBy': readBy,
-        'deliveredTo': deliveredTo,
-      };
+    'id': id,
+    'conversationId': conversationId,
+    'fromId': fromId,
+    'fromName': fromName,
+    'text': text,
+    'at': at,
+    'queuedAt': queuedAt,
+    'fileId': fileId,
+    'fileName': fileName,
+    'fileMime': fileMime,
+    'fileSize': fileSize,
+    'readBy': readBy,
+    'deliveredTo': deliveredTo,
+  };
 
   ChatMessage copyWith({List<String>? readBy, List<String>? deliveredTo}) =>
       ChatMessage(
@@ -316,24 +316,24 @@ class CallRequest {
   bool get isOpen => ack == CallAck.none;
 
   factory CallRequest.fromJson(Map<String, dynamic> j) => CallRequest(
-        id: (j['id'] as String?) ?? '',
-        managerId: (j['managerId'] as String?) ?? '',
-        managerName: (j['managerName'] as String?) ?? 'مدير',
-        at: (j['at'] as String?) ?? nowIso(),
-        ack: callAckFromKey(j['ack']),
-        ackAt: j['ackAt'] as String?,
-        note: j['note'] as String?,
-      );
+    id: (j['id'] as String?) ?? '',
+    managerId: (j['managerId'] as String?) ?? '',
+    managerName: (j['managerName'] as String?) ?? 'مدير',
+    at: (j['at'] as String?) ?? nowIso(),
+    ack: callAckFromKey(j['ack']),
+    ackAt: j['ackAt'] as String?,
+    note: j['note'] as String?,
+  );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-        'id': id,
-        'managerId': managerId,
-        'managerName': managerName,
-        'at': at,
-        'ack': ack.name,
-        'ackAt': ackAt,
-        'note': note,
-      };
+    'id': id,
+    'managerId': managerId,
+    'managerName': managerName,
+    'at': at,
+    'ack': ack.name,
+    'ackAt': ackAt,
+    'note': note,
+  };
 
   CallRequest copyWith({CallAck? ack, String? ackAt, String? note}) =>
       CallRequest(
@@ -372,37 +372,37 @@ class WorkTask {
   bool get isDone => doneAt != null;
 
   factory WorkTask.fromJson(Map<String, dynamic> j) => WorkTask(
-        id: (j['id'] as String?) ?? '',
-        managerId: (j['managerId'] as String?) ?? '',
-        managerName: (j['managerName'] as String?) ?? 'مدير',
-        title: (j['title'] as String?) ?? '',
-        details: (j['details'] as String?) ?? '',
-        dueAt: j['dueAt'] as String?,
-        doneAt: j['doneAt'] as String?,
-        createdAt: (j['createdAt'] as String?) ?? nowIso(),
-      );
+    id: (j['id'] as String?) ?? '',
+    managerId: (j['managerId'] as String?) ?? '',
+    managerName: (j['managerName'] as String?) ?? 'مدير',
+    title: (j['title'] as String?) ?? '',
+    details: (j['details'] as String?) ?? '',
+    dueAt: j['dueAt'] as String?,
+    doneAt: j['doneAt'] as String?,
+    createdAt: (j['createdAt'] as String?) ?? nowIso(),
+  );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-        'id': id,
-        'managerId': managerId,
-        'managerName': managerName,
-        'title': title,
-        'details': details,
-        'dueAt': dueAt,
-        'doneAt': doneAt,
-        'createdAt': createdAt,
-      };
+    'id': id,
+    'managerId': managerId,
+    'managerName': managerName,
+    'title': title,
+    'details': details,
+    'dueAt': dueAt,
+    'doneAt': doneAt,
+    'createdAt': createdAt,
+  };
 
   WorkTask copyWith({String? doneAt, bool clearDone = false}) => WorkTask(
-        id: id,
-        managerId: managerId,
-        managerName: managerName,
-        title: title,
-        details: details,
-        dueAt: dueAt,
-        doneAt: clearDone ? null : (doneAt ?? this.doneAt),
-        createdAt: createdAt,
-      );
+    id: id,
+    managerId: managerId,
+    managerName: managerName,
+    title: title,
+    details: details,
+    dueAt: dueAt,
+    doneAt: clearDone ? null : (doneAt ?? this.doneAt),
+    createdAt: createdAt,
+  );
 }
 
 /// Where a visitor is in their visit.
@@ -448,43 +448,43 @@ class Visitor {
   final String note;
 
   factory Visitor.fromJson(Map<String, dynamic> j) => Visitor(
-        id: (j['id'] as String?) ?? '',
-        name: (j['name'] as String?) ?? '',
-        phone: (j['phone'] as String?) ?? '',
-        company: (j['company'] as String?) ?? '',
-        purpose: (j['purpose'] as String?) ?? '',
-        hostManagerId: j['hostManagerId'] as String?,
-        hostManagerName: j['hostManagerName'] as String?,
-        at: (j['at'] as String?) ?? nowIso(),
-        status: visitorStatusFromKey(j['status']),
-        note: (j['note'] as String?) ?? '',
-      );
+    id: (j['id'] as String?) ?? '',
+    name: (j['name'] as String?) ?? '',
+    phone: (j['phone'] as String?) ?? '',
+    company: (j['company'] as String?) ?? '',
+    purpose: (j['purpose'] as String?) ?? '',
+    hostManagerId: j['hostManagerId'] as String?,
+    hostManagerName: j['hostManagerName'] as String?,
+    at: (j['at'] as String?) ?? nowIso(),
+    status: visitorStatusFromKey(j['status']),
+    note: (j['note'] as String?) ?? '',
+  );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-        'id': id,
-        'name': name,
-        'phone': phone,
-        'company': company,
-        'purpose': purpose,
-        'hostManagerId': hostManagerId,
-        'hostManagerName': hostManagerName,
-        'at': at,
-        'status': status.name,
-        'note': note,
-      };
+    'id': id,
+    'name': name,
+    'phone': phone,
+    'company': company,
+    'purpose': purpose,
+    'hostManagerId': hostManagerId,
+    'hostManagerName': hostManagerName,
+    'at': at,
+    'status': status.name,
+    'note': note,
+  };
 
   Visitor copyWith({VisitorStatus? status, String? note}) => Visitor(
-        id: id,
-        name: name,
-        phone: phone,
-        company: company,
-        purpose: purpose,
-        hostManagerId: hostManagerId,
-        hostManagerName: hostManagerName,
-        at: at,
-        status: status ?? this.status,
-        note: note ?? this.note,
-      );
+    id: id,
+    name: name,
+    phone: phone,
+    company: company,
+    purpose: purpose,
+    hostManagerId: hostManagerId,
+    hostManagerName: hostManagerName,
+    at: at,
+    status: status ?? this.status,
+    note: note ?? this.note,
+  );
 }
 
 /// An appointment on the secretary's calendar.
@@ -512,40 +512,40 @@ class Appointment {
   final bool done;
 
   factory Appointment.fromJson(Map<String, dynamic> j) => Appointment(
-        id: (j['id'] as String?) ?? '',
-        title: (j['title'] as String?) ?? '',
-        withWhom: (j['withWhom'] as String?) ?? '',
-        at: (j['at'] as String?) ?? nowIso(),
-        minutes: (j['minutes'] as num?)?.toInt() ?? 30,
-        managerId: j['managerId'] as String?,
-        managerName: j['managerName'] as String?,
-        notes: (j['notes'] as String?) ?? '',
-        done: (j['done'] as bool?) ?? false,
-      );
+    id: (j['id'] as String?) ?? '',
+    title: (j['title'] as String?) ?? '',
+    withWhom: (j['withWhom'] as String?) ?? '',
+    at: (j['at'] as String?) ?? nowIso(),
+    minutes: (j['minutes'] as num?)?.toInt() ?? 30,
+    managerId: j['managerId'] as String?,
+    managerName: j['managerName'] as String?,
+    notes: (j['notes'] as String?) ?? '',
+    done: (j['done'] as bool?) ?? false,
+  );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-        'id': id,
-        'title': title,
-        'withWhom': withWhom,
-        'at': at,
-        'minutes': minutes,
-        'managerId': managerId,
-        'managerName': managerName,
-        'notes': notes,
-        'done': done,
-      };
+    'id': id,
+    'title': title,
+    'withWhom': withWhom,
+    'at': at,
+    'minutes': minutes,
+    'managerId': managerId,
+    'managerName': managerName,
+    'notes': notes,
+    'done': done,
+  };
 
   Appointment copyWith({bool? done}) => Appointment(
-        id: id,
-        title: title,
-        withWhom: withWhom,
-        at: at,
-        minutes: minutes,
-        managerId: managerId,
-        managerName: managerName,
-        notes: notes,
-        done: done ?? this.done,
-      );
+    id: id,
+    title: title,
+    withWhom: withWhom,
+    at: at,
+    minutes: minutes,
+    managerId: managerId,
+    managerName: managerName,
+    notes: notes,
+    done: done ?? this.done,
+  );
 }
 
 /// One line in the log: a message, a bell call, an answer, a task, a visitor.
@@ -565,20 +565,20 @@ class LogEntry {
   final String text;
 
   factory LogEntry.fromJson(Map<String, dynamic> j) => LogEntry(
-        id: (j['id'] as String?) ?? '',
-        at: (j['at'] as String?) ?? nowIso(),
-        kind: (j['kind'] as String?) ?? '',
-        actor: (j['actor'] as String?) ?? '',
-        text: (j['text'] as String?) ?? '',
-      );
+    id: (j['id'] as String?) ?? '',
+    at: (j['at'] as String?) ?? nowIso(),
+    kind: (j['kind'] as String?) ?? '',
+    actor: (j['actor'] as String?) ?? '',
+    text: (j['text'] as String?) ?? '',
+  );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-        'id': id,
-        'at': at,
-        'kind': kind,
-        'actor': actor,
-        'text': text,
-      };
+    'id': id,
+    'at': at,
+    'kind': kind,
+    'actor': actor,
+    'text': text,
+  };
 }
 
 /// Everything the program that listens owns and shares with the devices.
@@ -596,15 +596,15 @@ class ServerState {
     List<Visitor>? visitors,
     List<Appointment>? appointments,
     List<LogEntry>? log,
-  })  : pairingCode = pairingCode ?? newPairingCode(),
-        statusAt = statusAt ?? nowIso(),
-        devices = devices ?? <Device>[],
-        messages = messages ?? <ChatMessage>[],
-        calls = calls ?? <CallRequest>[],
-        tasks = tasks ?? <WorkTask>[],
-        visitors = visitors ?? <Visitor>[],
-        appointments = appointments ?? <Appointment>[],
-        log = log ?? <LogEntry>[];
+  }) : pairingCode = pairingCode ?? newPairingCode(),
+       statusAt = statusAt ?? nowIso(),
+       devices = devices ?? <Device>[],
+       messages = messages ?? <ChatMessage>[],
+       calls = calls ?? <CallRequest>[],
+       tasks = tasks ?? <WorkTask>[],
+       visitors = visitors ?? <Visitor>[],
+       appointments = appointments ?? <Appointment>[],
+       log = log ?? <LogEntry>[];
 
   String serverId;
   String secretaryName;
@@ -623,42 +623,40 @@ class ServerState {
   List<Appointment> appointments;
   List<LogEntry> log;
 
-  factory ServerState.fresh() => ServerState(
-        serverId: newId('srv'),
-        secretaryName: 'سكرتاريا كيان',
-      );
+  factory ServerState.fresh() =>
+      ServerState(serverId: newId('srv'), secretaryName: 'سكرتاريا كيان');
 
   factory ServerState.fromJson(Map<String, dynamic> j) => ServerState(
-        serverId: (j['serverId'] as String?) ?? newId('srv'),
-        secretaryName: (j['secretaryName'] as String?) ?? 'سكرتاريا كيان',
-        pairingCode: (j['pairingCode'] as String?)?.trim().isEmpty ?? true
-            ? null
-            : j['pairingCode'] as String?,
-        status: secretaryStatusFromKey(j['status']),
-        statusAt: (j['statusAt'] as String?) ?? nowIso(),
-        devices: _list(j['devices'], Device.fromJson),
-        messages: _list(j['messages'], ChatMessage.fromJson),
-        calls: _list(j['calls'], CallRequest.fromJson),
-        tasks: _list(j['tasks'], WorkTask.fromJson),
-        visitors: _list(j['visitors'], Visitor.fromJson),
-        appointments: _list(j['appointments'], Appointment.fromJson),
-        log: _list(j['log'], LogEntry.fromJson),
-      );
+    serverId: (j['serverId'] as String?) ?? newId('srv'),
+    secretaryName: (j['secretaryName'] as String?) ?? 'سكرتاريا كيان',
+    pairingCode: (j['pairingCode'] as String?)?.trim().isEmpty ?? true
+        ? null
+        : j['pairingCode'] as String?,
+    status: secretaryStatusFromKey(j['status']),
+    statusAt: (j['statusAt'] as String?) ?? nowIso(),
+    devices: _list(j['devices'], Device.fromJson),
+    messages: _list(j['messages'], ChatMessage.fromJson),
+    calls: _list(j['calls'], CallRequest.fromJson),
+    tasks: _list(j['tasks'], WorkTask.fromJson),
+    visitors: _list(j['visitors'], Visitor.fromJson),
+    appointments: _list(j['appointments'], Appointment.fromJson),
+    log: _list(j['log'], LogEntry.fromJson),
+  );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-        'serverId': serverId,
-        'secretaryName': secretaryName,
-        'pairingCode': pairingCode,
-        'status': status.name,
-        'statusAt': statusAt,
-        'devices': devices.map((Device d) => d.toJson()).toList(),
-        'messages': messages.map((ChatMessage m) => m.toJson()).toList(),
-        'calls': calls.map((CallRequest c) => c.toJson()).toList(),
-        'tasks': tasks.map((WorkTask t) => t.toJson()).toList(),
-        'visitors': visitors.map((Visitor v) => v.toJson()).toList(),
-        'appointments': appointments.map((Appointment a) => a.toJson()).toList(),
-        'log': log.map((LogEntry e) => e.toJson()).toList(),
-      };
+    'serverId': serverId,
+    'secretaryName': secretaryName,
+    'pairingCode': pairingCode,
+    'status': status.name,
+    'statusAt': statusAt,
+    'devices': devices.map((Device d) => d.toJson()).toList(),
+    'messages': messages.map((ChatMessage m) => m.toJson()).toList(),
+    'calls': calls.map((CallRequest c) => c.toJson()).toList(),
+    'tasks': tasks.map((WorkTask t) => t.toJson()).toList(),
+    'visitors': visitors.map((Visitor v) => v.toJson()).toList(),
+    'appointments': appointments.map((Appointment a) => a.toJson()).toList(),
+    'log': log.map((LogEntry e) => e.toJson()).toList(),
+  };
 
   Device? deviceById(String id) {
     for (final Device d in devices) {
@@ -669,9 +667,8 @@ class ServerState {
 
   /// Every device another device may pick from: all of them except the one
   /// looking, and except the ones the owner has blocked.
-  List<Device> othersOf(String deviceId) => devices
-      .where((Device d) => d.id != deviceId && !d.blocked)
-      .toList();
+  List<Device> othersOf(String deviceId) =>
+      devices.where((Device d) => d.id != deviceId && !d.blocked).toList();
 
   /// The messages of one conversation, oldest first.
   List<ChatMessage> messagesIn(String conversationId) => messages
@@ -680,19 +677,23 @@ class ServerState {
 
   /// How many messages in one conversation this device has not seen yet.
   int unreadIn(String deviceId, String conversationId) => messages
-      .where((ChatMessage m) =>
-          m.conversationId == conversationId &&
-          m.fromId != deviceId &&
-          !m.readBy.contains(deviceId))
+      .where(
+        (ChatMessage m) =>
+            m.conversationId == conversationId &&
+            m.fromId != deviceId &&
+            !m.readBy.contains(deviceId),
+      )
       .length;
 
   /// Everything this device has not seen yet: its private conversations plus
   /// the general announcements.
   int unreadFor(String deviceId) => messages
-      .where((ChatMessage m) =>
-          conversationHas(m.conversationId, deviceId) &&
-          m.fromId != deviceId &&
-          !m.readBy.contains(deviceId))
+      .where(
+        (ChatMessage m) =>
+            conversationHas(m.conversationId, deviceId) &&
+            m.fromId != deviceId &&
+            !m.readBy.contains(deviceId),
+      )
       .length;
 
   /// Whether everybody who should see a message already has.
@@ -702,8 +703,9 @@ class ServerState {
   /// messages when it comes back.
   bool fullySeen(ChatMessage m) {
     if (m.conversationId == announcementsId) {
-      final int others =
-          devices.where((Device d) => d.id != m.fromId && !d.blocked).length;
+      final int others = devices
+          .where((Device d) => d.id != m.fromId && !d.blocked)
+          .length;
       return m.readBy.length >= others;
     }
     final String? other = otherSideOf(m.conversationId, m.fromId);

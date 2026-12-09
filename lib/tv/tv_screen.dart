@@ -95,10 +95,10 @@ class TvScreen {
 
   /// What a client sends on the discovery port to ask who is out there.
   static Map<String, dynamic> get discoverPacket => <String, dynamic>{
-        'kayan': 'tv',
-        'v': protocolVersion,
-        'type': 'discover',
-      };
+    'kayan': 'tv',
+    'v': protocolVersion,
+    'type': 'discover',
+  };
 
   /// Reads one announce packet, or null when the packet is something else.
   static TvScreen? fromAnnounce(Map<String, dynamic> j) {

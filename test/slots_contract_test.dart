@@ -17,25 +17,28 @@ void main() {
   }
 
   test('the parts go out with their own kind, play, fit and timing', () {
-    final Playlist list = withSlots(slots: <PlaylistSlot>[
-      PlaylistSlot(
-        id: 'slot-1',
-        intervalMs: 5000,
-        files: <String>['/tmp/a.jpg', '/tmp/b.jpg'],
-      ),
-      PlaylistSlot(
-        id: 'slot-2',
-        kind: SlotKind.video,
-        play: SlotPlay.repeat,
-        files: <String>['/tmp/v1.mp4'],
-      ),
-    ]);
+    final Playlist list = withSlots(
+      slots: <PlaylistSlot>[
+        PlaylistSlot(
+          id: 'slot-1',
+          intervalMs: 5000,
+          files: <String>['/tmp/a.jpg', '/tmp/b.jpg'],
+        ),
+        PlaylistSlot(
+          id: 'slot-2',
+          kind: SlotKind.video,
+          play: SlotPlay.repeat,
+          files: <String>['/tmp/v1.mp4'],
+        ),
+      ],
+    );
     final Map<String, dynamic> manifest = list.toManifest(
       playlistId: 'show-1',
       sentBy: 'أحمد',
     );
-    final Map<String, dynamic> layout =
-        Map<String, dynamic>.from(manifest['layout'] as Map);
+    final Map<String, dynamic> layout = Map<String, dynamic>.from(
+      manifest['layout'] as Map,
+    );
     expect(layout['arrangement'], 'columns');
     expect(layout['gap'], 12);
     final List<Map<String, dynamic>> slots = <Map<String, dynamic>>[
@@ -64,11 +67,9 @@ void main() {
         PlaylistSlot(id: 'slot-1', files: <String>['/tmp/a.jpg']),
       ],
     );
-    final Map<String, dynamic> layout =
-        Map<String, dynamic>.from(list.toManifest(
-      playlistId: 'show-2',
-      sentBy: 'أحمد',
-    )['layout'] as Map);
+    final Map<String, dynamic> layout = Map<String, dynamic>.from(
+      list.toManifest(playlistId: 'show-2', sentBy: 'أحمد')['layout'] as Map,
+    );
     expect(layout['arrangement'], 'single');
     final List<Object?> slots = layout['slots'] as List;
     expect(slots.length, 1);
@@ -87,38 +88,43 @@ void main() {
 
     // A repeated id is the program's own mistake, never his: it is made unique
     // on the way out instead of stopping the send with a line he cannot fix.
-    final Playlist repeated = withSlots(slots: <PlaylistSlot>[
-      PlaylistSlot(id: 'slot-1', files: <String>['/tmp/a.jpg']),
-      PlaylistSlot(id: 'slot-1', files: <String>['/tmp/b.jpg']),
-    ]);
+    final Playlist repeated = withSlots(
+      slots: <PlaylistSlot>[
+        PlaylistSlot(id: 'slot-1', files: <String>['/tmp/a.jpg']),
+        PlaylistSlot(id: 'slot-1', files: <String>['/tmp/b.jpg']),
+      ],
+    );
     expect(repeated.problems.where((String p) => p.contains('مكرر')), isEmpty);
     final List<String> ids = <String>[
       for (final Object? one
           in (repeated.toManifest(playlistId: 'p', sentBy: 'أحمد')['layout']
-              as Map<String, dynamic>)['slots'] as List<Object?>)
+                  as Map<String, dynamic>)['slots']
+              as List<Object?>)
         (one as Map<String, dynamic>)['id'] as String,
     ];
     expect(ids.toSet().length, ids.length);
 
-    final Playlist wrongKind = withSlots(slots: <PlaylistSlot>[
-      PlaylistSlot(id: 'slot-1', files: <String>['/tmp/v1.mp4']),
-    ]);
+    final Playlist wrongKind = withSlots(
+      slots: <PlaylistSlot>[
+        PlaylistSlot(id: 'slot-1', files: <String>['/tmp/v1.mp4']),
+      ],
+    );
     expect(wrongKind.problems.join(' '), contains('v1.mp4'));
 
-    final Playlist tooMany = withSlots(slots: <PlaylistSlot>[
-      for (int i = 1; i <= 7; i++)
-        PlaylistSlot(id: 'slot-$i', files: <String>['/tmp/a.jpg']),
-    ]);
+    final Playlist tooMany = withSlots(
+      slots: <PlaylistSlot>[
+        for (int i = 1; i <= 7; i++)
+          PlaylistSlot(id: 'slot-$i', files: <String>['/tmp/a.jpg']),
+      ],
+    );
     expect(tooMany.problems.join(' '), contains('١ لـ٦'));
   });
 
   test('a show with no parts still goes out the old way', () {
     final Playlist list = withSlots();
-    final Map<String, dynamic> layout =
-        Map<String, dynamic>.from(list.toManifest(
-      playlistId: 'show-3',
-      sentBy: 'أحمد',
-    )['layout'] as Map);
+    final Map<String, dynamic> layout = Map<String, dynamic>.from(
+      list.toManifest(playlistId: 'show-3', sentBy: 'أحمد')['layout'] as Map,
+    );
     expect(layout.containsKey('id'), isTrue);
     expect(layout.containsKey('slots'), isFalse);
   });

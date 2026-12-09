@@ -48,8 +48,9 @@ class ModelField extends StatefulWidget {
 }
 
 class _ModelFieldState extends State<ModelField> {
-  late final TextEditingController _text =
-      TextEditingController(text: widget.value);
+  late final TextEditingController _text = TextEditingController(
+    text: widget.value,
+  );
   final FocusNode _focus = FocusNode();
   Timer? _saveSoon;
 

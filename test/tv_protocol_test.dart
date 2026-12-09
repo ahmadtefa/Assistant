@@ -50,40 +50,57 @@ void main() {
     expect(s.canTalk, isTrue);
   });
 
-  test('an answer on the discovery port is counted, the question is not',
-      () async {
-    await discovery.start(target: InternetAddress.loopbackIPv4);
-    await _until(() => discovery.screens.isNotEmpty);
-    // The question this program sends to itself must not look like an answer:
-    // a silent network would then look like a screen that is there.
-    expect(discovery.received, 1);
-    expect(discovery.lastFrom, '127.0.0.1');
-    expect(discovery.lastAt, isNotNull);
-  });
+  test(
+    'an answer on the discovery port is counted, the question is not',
+    () async {
+      await discovery.start(target: InternetAddress.loopbackIPv4);
+      await _until(() => discovery.screens.isNotEmpty);
+      // The question this program sends to itself must not look like an answer:
+      // a silent network would then look like a screen that is there.
+      expect(discovery.received, 1);
+      expect(discovery.lastFrom, '127.0.0.1');
+      expect(discovery.lastAt, isNotNull);
+    },
+  );
 
   test('a wrong PIN is refused with a line that says what to do', () async {
     final TvClient client = TvClient(
       screen: TvScreen(
-          id: 'screen-1', name: 'شاشة', ip: '127.0.0.1', port: screen.port),
+        id: 'screen-1',
+        name: 'شاشة',
+        ip: '127.0.0.1',
+        port: screen.port,
+      ),
     );
     await expectLater(
       client.pair(pin: '000000', client: 'manager', name: 'أحمد'),
-      throwsA(isA<TvError>()
-          .having((TvError e) => e.statusCode, 'status', 403)
-          .having((TvError e) => e.message, 'message', contains('PIN'))),
+      throwsA(
+        isA<TvError>()
+            .having((TvError e) => e.statusCode, 'status', 403)
+            .having((TvError e) => e.message, 'message', contains('PIN')),
+      ),
     );
   });
 
   test('the PIN buys a token, and without it the screen refuses', () async {
     final TvScreen s = TvScreen(
-        id: 'screen-1', name: 'شاشة', ip: '127.0.0.1', port: screen.port);
+      id: 'screen-1',
+      name: 'شاشة',
+      ip: '127.0.0.1',
+      port: screen.port,
+    );
     final TvClient client = TvClient(screen: s);
     await expectLater(
       client.info(),
-      throwsA(isA<TvError>().having((TvError e) => e.statusCode, 'status', 401)),
+      throwsA(
+        isA<TvError>().having((TvError e) => e.statusCode, 'status', 401),
+      ),
     );
-    final String token =
-        await client.pair(pin: FakeScreen.pin, client: 'manager', name: 'أحمد');
+    final String token = await client.pair(
+      pin: FakeScreen.pin,
+      client: 'manager',
+      name: 'أحمد',
+    );
     expect(token, FakeScreen.token);
     final Map<String, dynamic> info = await client.info();
     expect((info['device'] as Map)['name'], 'شاشة السيرفر');
@@ -102,35 +119,39 @@ void main() {
 
   test('a screen announced from the internet is ignored', () {
     Map<String, dynamic> announce(String ip) => <String, dynamic>{
-          'kayan': 'tv',
-          'v': 1,
-          'type': 'announce',
-          'device': <String, dynamic>{
-            'id': 'x',
-            'name': 'شاشة',
-            'ip': ip,
-            'port': 47800,
-            'protocol': 1,
-          },
-        };
+      'kayan': 'tv',
+      'v': 1,
+      'type': 'announce',
+      'device': <String, dynamic>{
+        'id': 'x',
+        'name': 'شاشة',
+        'ip': ip,
+        'port': 47800,
+        'protocol': 1,
+      },
+    };
     expect(TvScreen.fromAnnounce(announce('192.168.1.20')), isNotNull);
     expect(TvScreen.fromAnnounce(announce('8.8.8.8')), isNull);
   });
 
-  test('talking to an address outside the network is refused locally',
-      () async {
-    final TvClient client = TvClient(
-      screen: TvScreen(id: 'x', name: 'شاشة', ip: '8.8.8.8', port: 47800),
-    );
-    await expectLater(
-      client.info(),
-      throwsA(isA<TvError>().having(
-        (TvError e) => e.message,
-        'message',
-        contains('الشبكة الداخلية'),
-      )),
-    );
-  });
+  test(
+    'talking to an address outside the network is refused locally',
+    () async {
+      final TvClient client = TvClient(
+        screen: TvScreen(id: 'x', name: 'شاشة', ip: '8.8.8.8', port: 47800),
+      );
+      await expectLater(
+        client.info(),
+        throwsA(
+          isA<TvError>().having(
+            (TvError e) => e.message,
+            'message',
+            contains('الشبكة الداخلية'),
+          ),
+        ),
+      );
+    },
+  );
 
   test('the manager pairs once, rings, and the answer comes back', () async {
     final TvController c = TvController(
@@ -181,43 +202,64 @@ void main() {
     c.dispose();
   });
 
-  test('the screen leaves kiosk on one command from the office program',
-      () async {
-    final TvScreen s = TvScreen(
-        id: 'screen-1', name: 'شاشة', ip: '127.0.0.1', port: screen.port);
-    final TvClient client = TvClient(screen: s);
-    await client.pair(pin: FakeScreen.pin, client: 'manager', name: 'أحمد');
+  test(
+    'the screen leaves kiosk on one command from the office program',
+    () async {
+      final TvScreen s = TvScreen(
+        id: 'screen-1',
+        name: 'شاشة',
+        ip: '127.0.0.1',
+        port: screen.port,
+      );
+      final TvClient client = TvClient(screen: s);
+      await client.pair(pin: FakeScreen.pin, client: 'manager', name: 'أحمد');
 
-    await client.exitKiosk();
-    expect(screen.inKiosk, isFalse);
-    expect(screen.kioskCommands, 1);
+      await client.exitKiosk();
+      expect(screen.inKiosk, isFalse);
+      expect(screen.kioskCommands, 1);
 
-    // The screen is already out, and the line says so instead of pretending.
-    await expectLater(
-      client.exitKiosk(),
-      throwsA(isA<TvError>()
-          .having((TvError e) => e.message, 'message', contains('الكشك'))),
-    );
-    expect(screen.kioskCommands, 2);
-  });
+      // The screen is already out, and the line says so instead of pretending.
+      await expectLater(
+        client.exitKiosk(),
+        throwsA(
+          isA<TvError>().having(
+            (TvError e) => e.message,
+            'message',
+            contains('الكشك'),
+          ),
+        ),
+      );
+      expect(screen.kioskCommands, 2);
+    },
+  );
 
   test('a screen that was never paired refuses the kiosk command', () async {
     final TvClient client = TvClient(
       screen: TvScreen(
-          id: 'screen-1', name: 'شاشة', ip: '127.0.0.1', port: screen.port),
+        id: 'screen-1',
+        name: 'شاشة',
+        ip: '127.0.0.1',
+        port: screen.port,
+      ),
     );
     await expectLater(
       client.exitKiosk(),
-      throwsA(isA<TvError>()
-          .having((TvError e) => e.statusCode, 'status', 401)
-          .having((TvError e) => e.message, 'message', contains('PIN'))),
+      throwsA(
+        isA<TvError>()
+            .having((TvError e) => e.statusCode, 'status', 401)
+            .having((TvError e) => e.message, 'message', contains('PIN')),
+      ),
     );
     expect(screen.inKiosk, isTrue);
   });
 
   test('a call rings on the screen and ends when someone answers', () async {
     final TvScreen s = TvScreen(
-        id: 'screen-1', name: 'شاشة', ip: '127.0.0.1', port: screen.port);
+      id: 'screen-1',
+      name: 'شاشة',
+      ip: '127.0.0.1',
+      port: screen.port,
+    );
     final TvClient client = TvClient(screen: s);
     await client.pair(pin: FakeScreen.pin, client: 'manager', name: 'أحمد');
 
@@ -225,8 +267,11 @@ void main() {
     final StreamSubscription<TvEvent> sub = client.events().listen(events.add);
     await Future<void>.delayed(const Duration(milliseconds: 200));
 
-    final TvCall call =
-        await client.call(from: 'أحمد', role: 'manager', timeoutSec: 45);
+    final TvCall call = await client.call(
+      from: 'أحمد',
+      role: 'manager',
+      timeoutSec: 45,
+    );
     expect(call.id, 'call-1');
     expect(call.timeoutSec, 45);
 
@@ -236,8 +281,9 @@ void main() {
 
     await client.answer(call.id, by: 'manager');
     await _until(() => events.any((TvEvent e) => e.type == 'call.ended'));
-    final TvEvent ended =
-        events.firstWhere((TvEvent e) => e.type == 'call.ended');
+    final TvEvent ended = events.firstWhere(
+      (TvEvent e) => e.type == 'call.ended',
+    );
     expect(ended.call?.id, 'call-1');
     expect(ended.call?.isAnswered, isTrue);
     await sub.cancel();

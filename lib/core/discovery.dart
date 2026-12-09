@@ -98,8 +98,10 @@ class DiscoveryScanner {
   }) async {
     await stop();
     try {
-      final RawDatagramSocket s =
-          await RawDatagramSocket.bind(InternetAddress.anyIPv4, 0);
+      final RawDatagramSocket s = await RawDatagramSocket.bind(
+        InternetAddress.anyIPv4,
+        0,
+      );
       s.broadcastEnabled = true;
       s.listen((RawSocketEvent event) {
         if (event != RawSocketEvent.read) return;
@@ -110,7 +112,10 @@ class DiscoveryScanner {
       _socket = s;
       _targetPort = port;
       _extraHosts = extraHosts;
-      _timer = Timer.periodic(Protocol.discoveryInterval, (_) => broadcastNow());
+      _timer = Timer.periodic(
+        Protocol.discoveryInterval,
+        (_) => broadcastNow(),
+      );
       await broadcastNow();
     } catch (_) {
       _socket = null;
@@ -122,13 +127,19 @@ class DiscoveryScanner {
 
   void _handleReply(Datagram dg) {
     try {
-      final Object? raw = jsonDecode(utf8.decode(dg.data, allowMalformed: true));
+      final Object? raw = jsonDecode(
+        utf8.decode(dg.data, allowMalformed: true),
+      );
       if (raw is! Map) return;
       final Map<String, dynamic> j = Map<String, dynamic>.from(raw);
       if (j['app'] != Protocol.appId) return;
-      final DiscoveredServer server =
-          DiscoveredServer.fromJson(j, dg.address.address);
-      final int index = found.indexWhere((DiscoveredServer s) => s.id == server.id);
+      final DiscoveredServer server = DiscoveredServer.fromJson(
+        j,
+        dg.address.address,
+      );
+      final int index = found.indexWhere(
+        (DiscoveredServer s) => s.id == server.id,
+      );
       if (index >= 0) {
         found[index] = server;
       } else {

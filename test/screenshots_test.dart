@@ -86,15 +86,15 @@ Future<void> _load(String family, List<String> files) async {
 void _mockDocuments(String path) {
   TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
       .setMockMethodCallHandler(
-    const MethodChannel('plugins.flutter.io/path_provider'),
-    (MethodCall call) async {
-      if (call.method == 'getApplicationDocumentsDirectory' ||
-          call.method == 'getApplicationSupportDirectory') {
-        return path;
-      }
-      return path;
-    },
-  );
+        const MethodChannel('plugins.flutter.io/path_provider'),
+        (MethodCall call) async {
+          if (call.method == 'getApplicationDocumentsDirectory' ||
+              call.method == 'getApplicationSupportDirectory') {
+            return path;
+          }
+          return path;
+        },
+      );
 }
 
 Widget _shell(Widget home) {
@@ -129,10 +129,7 @@ Future<void> _shot(WidgetTester tester, String name) async {
   final Finder target = keyed.evaluate().isEmpty
       ? find.byType(Scaffold).last
       : keyed;
-  await expectLater(
-    target,
-    matchesGoldenFile('goldens/$name.png'),
-  );
+  await expectLater(target, matchesGoldenFile('goldens/$name.png'));
 }
 
 /// The programs keep timers and sockets running, so the test never waits for
@@ -156,333 +153,329 @@ void main() {
     if (_enabled) await _loadFonts();
   });
 
-  testWidgets(
-    'the secretary program: messages, visitors, tasks, call',
-    (WidgetTester tester) async {
-      // The test binding answers every HTTP request with 400; the screen
-      // on this machine needs the real thing.
-      HttpOverrides.global = null;
-      final Directory dir = await Directory.systemTemp.createTemp('shots_sec');
-      _mockDocuments(dir.path);
-      final Directory data =
-          Directory('${dir.path}${Platform.pathSeparator}KayanAssistant');
-      await data.create(recursive: true);
-      final Store seed = await Store.open(
-        Directory('${data.path}${Platform.pathSeparator}secretary'),
-      );
-      seed.state.secretaryName = 'سكرتاريا كيان';
-      seed.state.visitors = <Visitor>[
-        Visitor(
-          id: 'v1',
-          name: 'م. خالد الشريف',
-          phone: '01001234567',
-          company: 'شركة النيل',
-          purpose: 'اجتماع الميزانية',
-          hostManagerName: 'أحمد',
-          at: '2026-12-05T10:15:00.000',
-          status: VisitorStatus.waiting,
+  testWidgets('the secretary program: messages, visitors, tasks, call', (
+    WidgetTester tester,
+  ) async {
+    // The test binding answers every HTTP request with 400; the screen
+    // on this machine needs the real thing.
+    HttpOverrides.global = null;
+    final Directory dir = await Directory.systemTemp.createTemp('shots_sec');
+    _mockDocuments(dir.path);
+    final Directory data = Directory(
+      '${dir.path}${Platform.pathSeparator}KayanAssistant',
+    );
+    await data.create(recursive: true);
+    final Store seed = await Store.open(
+      Directory('${data.path}${Platform.pathSeparator}secretary'),
+    );
+    seed.state.secretaryName = 'سكرتاريا كيان';
+    seed.state.visitors = <Visitor>[
+      Visitor(
+        id: 'v1',
+        name: 'م. خالد الشريف',
+        phone: '01001234567',
+        company: 'شركة النيل',
+        purpose: 'اجتماع الميزانية',
+        hostManagerName: 'أحمد',
+        at: '2026-12-05T10:15:00.000',
+        status: VisitorStatus.waiting,
+      ),
+      Visitor(
+        id: 'v2',
+        name: 'أ. سارة منصور',
+        phone: '01112345678',
+        company: 'مكتب المحامي',
+        purpose: 'تسليم أوراق',
+        hostManagerName: 'محمد',
+        at: '2026-12-05T10:40:00.000',
+        status: VisitorStatus.inside,
+      ),
+      Visitor(
+        id: 'v3',
+        name: 'كابتن حسن',
+        company: 'الشحن السريع',
+        purpose: 'تسليم طرد',
+        at: '2026-12-05T09:05:00.000',
+        status: VisitorStatus.left,
+      ),
+    ];
+    seed.state.appointments = <Appointment>[
+      Appointment(
+        id: 'a1',
+        title: 'اجتماع الميزانية',
+        withWhom: 'م. خالد الشريف',
+        at: '2026-12-05T11:00:00.000',
+        managerName: 'أحمد',
+      ),
+      Appointment(
+        id: 'a2',
+        title: 'مكالمة مع المورد',
+        withWhom: 'شركة الدلتا',
+        at: '2026-12-05T13:30:00.000',
+        minutes: 20,
+        managerName: 'محمد',
+      ),
+    ];
+    await seed.save();
+    final File settings = File(
+      '${data.path}${Platform.pathSeparator}settings.json',
+    );
+    await settings.writeAsString(
+      '{"deviceId":"dev-secretary","name":"سكرتاريا كيان","named":true}',
+    );
+
+    final FakeScreen tvScreen = FakeScreen();
+    await tvScreen.start();
+    final TvController tv = await _pairedScreen(tvScreen, 'secretary');
+
+    await _size(tester, 1114, 1032);
+    await tester.pumpWidget(
+      _shell(
+        RepaintBoundary(
+          key: const ValueKey<String>('shot'),
+          child: SecretaryApp(tvController: tv),
         ),
-        Visitor(
-          id: 'v2',
-          name: 'أ. سارة منصور',
-          phone: '01112345678',
-          company: 'مكتب المحامي',
-          purpose: 'تسليم أوراق',
-          hostManagerName: 'محمد',
-          at: '2026-12-05T10:40:00.000',
-          status: VisitorStatus.inside,
+      ),
+    );
+    await _settle(tester);
+
+    // A real manager joins the network, sends a message, replies to the
+    // bell and gives the secretariat a task.
+    final ManagerClient manager = ManagerClient(
+      deviceId: 'dev-ahmed',
+      name: 'أحمد',
+      device: 'Android',
+    );
+    // The code the secretary program shows on its own screen, read from the
+    // state it just wrote.
+    String? code;
+    try {
+      final File stateFile = File(
+        '${dir.path}${Platform.pathSeparator}KayanAssistant'
+        '${Platform.pathSeparator}secretary'
+        '${Platform.pathSeparator}state.json',
+      );
+      final Map<String, dynamic> j = Map<String, dynamic>.from(
+        jsonDecode(await stateFile.readAsString()) as Map,
+      );
+      code = j['pairingCode'] as String?;
+    } catch (_) {}
+    await manager.connectDirect('127.0.0.1', Protocol.tcpPort, code: code);
+    await _settle(tester);
+    manager.sendTo('dev-secretary', text: 'القهوة لما تفضى');
+    await _settle(tester);
+    // The secretariat answers from the phrase chips, as a person would.
+    await tester.tap(find.text('حاضر').last);
+    await _settle(tester, rounds: 4);
+    await tester.tap(find.byIcon(Icons.send).last);
+    await _settle(tester);
+    manager.createTask(title: 'جهّز ملف الاجتماع', details: 'الميزانية ٢٠٢٦');
+    await _settle(tester);
+    manager.announce(text: 'الاجتماع بكرة الساعة ١١ الصبح في قاعة الاجتماعات');
+    await _settle(tester);
+
+    await _shot(tester, 'secretary-messages');
+
+    await tester.tap(find.text('الزوار').last);
+    await _settle(tester);
+    await _shot(tester, 'secretary-visitors');
+
+    await tester.tap(find.text('المهام').last);
+    await _settle(tester);
+    await _shot(tester, 'secretary-tasks');
+
+    await tester.tap(find.text('الإعلانات').last);
+    await _settle(tester);
+    await _shot(tester, 'secretary-announcements');
+
+    await tester.tap(find.text('المديرون').last);
+    await _settle(tester);
+    await _shot(tester, 'secretary-devices');
+
+    manager.placeCall();
+    await _settle(tester);
+    await _shot(tester, 'secretary-call');
+
+    await manager.stop();
+    await tvScreen.stop();
+    await tester.pumpWidget(const SizedBox.shrink());
+    await _settle(tester);
+    tester.takeException();
+    try {
+      await dir.delete(recursive: true);
+    } catch (_) {}
+  }, skip: !_enabled);
+
+  testWidgets('the manager program: home, tasks, announcements, no connection', (
+    WidgetTester tester,
+  ) async {
+    // The test binding answers every HTTP request with 400; the screen
+    // on this machine needs the real thing.
+    HttpOverrides.global = null;
+    final Directory dir = await Directory.systemTemp.createTemp('shots_mgr');
+    _mockDocuments(dir.path);
+    final Directory data = Directory(
+      '${dir.path}${Platform.pathSeparator}KayanAssistant',
+    );
+    await data.create(recursive: true);
+    final Store store = await Store.open(
+      Directory('${data.path}${Platform.pathSeparator}server'),
+    );
+    store.state.secretaryName = 'سكرتاريا كيان';
+    store.state.status = SecretaryStatus.available;
+    await store.save();
+    final AssistantServer server = AssistantServer(
+      store,
+      selfId: 'dev-secretary',
+      selfName: 'سكرتاريا كيان',
+    );
+    await server.start();
+    // A device that already joined this office, so the picture is of a
+    // phone that belongs here and not of the pairing screen.
+    server.state.devices.add(
+      Device(id: 'dev-ahmed', name: 'أحمد', addedAt: nowIso()),
+    );
+    final File settings = File(
+      '${data.path}${Platform.pathSeparator}settings.json',
+    );
+    await settings.writeAsString(
+      '{"deviceId":"dev-ahmed","name":"أحمد","named":true,'
+      '"chosenServerId":"${server.state.serverId}",'
+      '"chosenServerName":"سكرتاريا كيان",'
+      '"kioskExitHash":"${kioskExitFingerprint('كيان-2026')}"}',
+    );
+
+    final FakeScreen tvScreen = FakeScreen();
+    await tvScreen.start();
+    final TvController tv = await _pairedScreen(tvScreen, 'manager');
+
+    // Two pictures on the disk, so the show has real thumbnails and a real
+    // file beside them; the list, the hours and the log are the ones a
+    // manager would have after one send.
+    final Directory media = Directory(
+      '${dir.path}${Platform.pathSeparator}media',
+    );
+    await media.create(recursive: true);
+    final List<int> png = base64Decode(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQ'
+      'DwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+    );
+    for (final String n in <String>['منتج-1.png', 'منتج-2.png']) {
+      await File('${media.path}${Platform.pathSeparator}$n').writeAsBytes(png);
+    }
+    await File(
+      '${data.path}${Platform.pathSeparator}presentation.json',
+    ).writeAsString(
+      '{"playlist":{"layout":"auto","items":['
+      '{"name":"منتج-1.png","path":"${media.path}${Platform.pathSeparator}منتج-1.png","kind":"image","seconds":8},'
+      '{"name":"منتج-2.png","path":"${media.path}${Platform.pathSeparator}منتج-2.png","kind":"image","seconds":12},'
+      '{"name":"فيلم-الشركة.mp4","path":"${media.path}${Platform.pathSeparator}فيلم-الشركة.mp4","kind":"video","seconds":8}'
+      ']},"windows":[{"start":"09:00","end":"17:00"}],'
+      '"log":[{"at":"2026-12-06 02:30","screen":"شاشة السيرفر","count":3,"layout":"grid"}]}',
+    );
+
+    await _size(tester, 390, 844);
+    await tester.pumpWidget(
+      _shell(
+        RepaintBoundary(
+          key: const ValueKey<String>('shot'),
+          child: ManagerApp(connectPort: server.port, tvController: tv),
         ),
-        Visitor(
-          id: 'v3',
-          name: 'كابتن حسن',
-          company: 'الشحن السريع',
-          purpose: 'تسليم طرد',
-          at: '2026-12-05T09:05:00.000',
-          status: VisitorStatus.left,
-        ),
-      ];
-      seed.state.appointments = <Appointment>[
-        Appointment(
-          id: 'a1',
-          title: 'اجتماع الميزانية',
-          withWhom: 'م. خالد الشريف',
-          at: '2026-12-05T11:00:00.000',
-          managerName: 'أحمد',
-        ),
-        Appointment(
-          id: 'a2',
-          title: 'مكالمة مع المورد',
-          withWhom: 'شركة الدلتا',
-          at: '2026-12-05T13:30:00.000',
-          minutes: 20,
-          managerName: 'محمد',
-        ),
-      ];
-      await seed.save();
-      final File settings =
-          File('${data.path}${Platform.pathSeparator}settings.json');
-      await settings.writeAsString(
-        '{"deviceId":"dev-secretary","name":"سكرتاريا كيان","named":true}',
-      );
+      ),
+    );
+    await _settle(tester);
 
-      final FakeScreen tvScreen = FakeScreen();
-      await tvScreen.start();
-      final TvController tv = await _pairedScreen(tvScreen, 'secretary');
+    server.createTask(
+      'dev-ahmed',
+      title: 'جهّز ملف الاجتماع',
+      details: 'الميزانية ٢٠٢٦',
+    );
+    await _settle(tester);
+    await _shot(tester, 'manager-home');
 
-      await _size(tester, 1114, 1032);
-      await tester.pumpWidget(
-        _shell(
-          RepaintBoundary(
-            key: const ValueKey<String>('shot'),
-            child: SecretaryApp(tvController: tv),
-          ),
-        ),
-      );
-      await _settle(tester);
+    await tester.tap(find.text('المهام').last);
+    await _settle(tester);
+    await _shot(tester, 'manager-tasks');
 
-      // A real manager joins the network, sends a message, replies to the
-      // bell and gives the secretariat a task.
-      final ManagerClient manager = ManagerClient(
-        deviceId: 'dev-ahmed',
-        name: 'أحمد',
-        device: 'Android',
-      );
-      // The code the secretary program shows on its own screen, read from the
-      // state it just wrote.
-      String? code;
-      try {
-        final File stateFile = File(
-          '${dir.path}${Platform.pathSeparator}KayanAssistant'
-          '${Platform.pathSeparator}secretary'
-          '${Platform.pathSeparator}state.json',
-        );
-        final Map<String, dynamic> j = Map<String, dynamic>.from(
-          jsonDecode(await stateFile.readAsString()) as Map,
-        );
-        code = j['pairingCode'] as String?;
-      } catch (_) {}
-      await manager.connectDirect(
-        '127.0.0.1',
-        Protocol.tcpPort,
-        code: code,
-      );
-      await _settle(tester);
-      manager.sendTo('dev-secretary', text: 'القهوة لما تفضى');
-      await _settle(tester);
-      // The secretariat answers from the phrase chips, as a person would.
-      await tester.tap(find.text('حاضر').last);
-      await _settle(tester, rounds: 4);
-      await tester.tap(find.byIcon(Icons.send).last);
-      await _settle(tester);
-      manager.createTask(title: 'جهّز ملف الاجتماع', details: 'الميزانية ٢٠٢٦');
-      await _settle(tester);
-      manager.announce(text: 'الاجتماع بكرة الساعة ١١ الصبح في قاعة الاجتماعات');
-      await _settle(tester);
+    await tester.tap(find.text('الإعلانات').last);
+    await _settle(tester);
+    await _shot(tester, 'manager-announcements');
 
-      await _shot(tester, 'secretary-messages');
+    // A picture of a screen that answered, with the same numbers every run:
+    // the search is stopped and the count is set to one real answer.
+    tv.discovery.stop();
+    tv.discovery.received = 3;
+    tv.discovery.lastFrom = '192.168.1.110';
+    tv.discovery.lastAt = DateTime(2026, 12, 6, 17, 34);
+    await tester.tap(find.text('الشاشة').last);
+    await _settle(tester);
+    await _shot(tester, 'manager-screen');
 
-      await tester.tap(find.text('الزوار').last);
-      await _settle(tester);
-      await _shot(tester, 'secretary-visitors');
+    // The bell on the screen, seen from the manager's phone.
+    await tv.ring(from: 'أحمد');
+    await _settle(tester);
+    await _shot(tester, 'manager-screen-ringing');
+    await tv.answer();
+    await _settle(tester);
 
-      await tester.tap(find.text('المهام').last);
-      await _settle(tester);
-      await _shot(tester, 'secretary-tasks');
+    await tester.tap(find.text('العرض').last);
+    await _settle(tester);
+    await _shot(tester, 'manager-presentation');
 
-      await tester.tap(find.text('الإعلانات').last);
-      await _settle(tester);
-      await _shot(tester, 'secretary-announcements');
+    // The bottom of the same tab: the live mirror and the send log.
+    await tester.drag(find.byType(ListView).first, const Offset(0, -620));
+    await _settle(tester);
+    await _shot(tester, 'manager-presentation-live');
 
-      await tester.tap(find.text('المديرون').last);
-      await _settle(tester);
-      await _shot(tester, 'secretary-devices');
+    // The scrolling strip: its picture, its colours, and where it sits.
+    await tester.drag(find.byType(ListView).first, const Offset(0, -620));
+    await _settle(tester);
+    await _shot(tester, 'manager-ticker');
 
-      manager.placeCall();
-      await _settle(tester);
-      await _shot(tester, 'secretary-call');
+    await tester.tap(find.text('الرسائل').last);
+    await _settle(tester);
+    server.setSecretaryStatus(SecretaryStatus.busy);
+    await _settle(tester);
+    await _shot(tester, 'manager-home-busy');
 
-      await manager.stop();
-      await tvScreen.stop();
-      await tester.pumpWidget(const SizedBox.shrink());
-      await _settle(tester);
-      tester.takeException();
-      try {
-        await dir.delete(recursive: true);
-      } catch (_) {}
-    },
-    skip: !_enabled,
-  );
+    // The conversation with the secretariat, with the composer and the marks.
+    await tester.tap(find.text('سكرتاريا كيان').last);
+    await _settle(tester);
+    await tester.enterText(
+      find.byType(TextField).last,
+      'جهّز لي ملف الاجتماع قبل الضهر، وابعتلي نسخة على الإيميل لو سمحت',
+    );
+    await _settle(tester, rounds: 6);
+    await _shot(tester, 'manager-conversation-typing');
+    await tester.tap(find.byIcon(Icons.send).last);
+    await _settle(tester);
+    await _shot(tester, 'manager-conversation');
 
-  testWidgets(
-    'the manager program: home, tasks, announcements, no connection',
-    (WidgetTester tester) async {
-      // The test binding answers every HTTP request with 400; the screen
-      // on this machine needs the real thing.
-      HttpOverrides.global = null;
-      final Directory dir = await Directory.systemTemp.createTemp('shots_mgr');
-      _mockDocuments(dir.path);
-      final Directory data =
-          Directory('${dir.path}${Platform.pathSeparator}KayanAssistant');
-      await data.create(recursive: true);
-      final Store store = await Store.open(
-        Directory('${data.path}${Platform.pathSeparator}server'),
-      );
-      store.state.secretaryName = 'سكرتاريا كيان';
-      store.state.status = SecretaryStatus.available;
-      await store.save();
-      final AssistantServer server = AssistantServer(
-        store,
-        selfId: 'dev-secretary',
-        selfName: 'سكرتاريا كيان',
-      );
-      await server.start();
-      // A device that already joined this office, so the picture is of a
-      // phone that belongs here and not of the pairing screen.
-      server.state.devices.add(Device(
-        id: 'dev-ahmed',
-        name: 'أحمد',
-        addedAt: nowIso(),
-      ));
-      final File settings =
-          File('${data.path}${Platform.pathSeparator}settings.json');
-      await settings.writeAsString(
-        '{"deviceId":"dev-ahmed","name":"أحمد","named":true,'
-        '"chosenServerId":"${server.state.serverId}",'
-        '"chosenServerName":"سكرتاريا كيان",'
-        '"kioskExitHash":"${kioskExitFingerprint('كيان-2026')}"}',
-      );
+    // The disconnected picture is taken by its own run; stopping the server
+    // here only makes this one wait.
 
-      final FakeScreen tvScreen = FakeScreen();
-      await tvScreen.start();
-      final TvController tv = await _pairedScreen(tvScreen, 'manager');
-
-      // Two pictures on the disk, so the show has real thumbnails and a real
-      // file beside them; the list, the hours and the log are the ones a
-      // manager would have after one send.
-      final Directory media = Directory('${dir.path}${Platform.pathSeparator}media');
-      await media.create(recursive: true);
-      final List<int> png = base64Decode(
-        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQ'
-        'DwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
-      );
-      for (final String n in <String>['منتج-1.png', 'منتج-2.png']) {
-        await File('${media.path}${Platform.pathSeparator}$n').writeAsBytes(png);
-      }
-      await File('${data.path}${Platform.pathSeparator}presentation.json')
-          .writeAsString(
-        '{"playlist":{"layout":"auto","items":['
-        '{"name":"منتج-1.png","path":"${media.path}${Platform.pathSeparator}منتج-1.png","kind":"image","seconds":8},'
-        '{"name":"منتج-2.png","path":"${media.path}${Platform.pathSeparator}منتج-2.png","kind":"image","seconds":12},'
-        '{"name":"فيلم-الشركة.mp4","path":"${media.path}${Platform.pathSeparator}فيلم-الشركة.mp4","kind":"video","seconds":8}'
-        ']},"windows":[{"start":"09:00","end":"17:00"}],'
-        '"log":[{"at":"2026-12-06 02:30","screen":"شاشة السيرفر","count":3,"layout":"grid"}]}',
-      );
-
-      await _size(tester, 390, 844);
-      await tester.pumpWidget(
-        _shell(
-          RepaintBoundary(
-            key: const ValueKey<String>('shot'),
-            child: ManagerApp(connectPort: server.port, tvController: tv),
-          ),
-        ),
-      );
-      await _settle(tester);
-
-      server.createTask(
-        'dev-ahmed',
-        title: 'جهّز ملف الاجتماع',
-        details: 'الميزانية ٢٠٢٦',
-      );
-      await _settle(tester);
-      await _shot(tester, 'manager-home');
-
-      await tester.tap(find.text('المهام').last);
-      await _settle(tester);
-      await _shot(tester, 'manager-tasks');
-
-      await tester.tap(find.text('الإعلانات').last);
-      await _settle(tester);
-      await _shot(tester, 'manager-announcements');
-
-      // A picture of a screen that answered, with the same numbers every run:
-      // the search is stopped and the count is set to one real answer.
-      tv.discovery.stop();
-      tv.discovery.received = 3;
-      tv.discovery.lastFrom = '192.168.1.110';
-      tv.discovery.lastAt = DateTime(2026, 12, 6, 17, 34);
-      await tester.tap(find.text('الشاشة').last);
-      await _settle(tester);
-      await _shot(tester, 'manager-screen');
-
-      // The bell on the screen, seen from the manager's phone.
-      await tv.ring(from: 'أحمد');
-      await _settle(tester);
-      await _shot(tester, 'manager-screen-ringing');
-      await tv.answer();
-      await _settle(tester);
-
-      await tester.tap(find.text('العرض').last);
-      await _settle(tester);
-      await _shot(tester, 'manager-presentation');
-
-      // The bottom of the same tab: the live mirror and the send log.
-      await tester.drag(find.byType(ListView).first, const Offset(0, -620));
-      await _settle(tester);
-      await _shot(tester, 'manager-presentation-live');
-
-      // The scrolling strip: its picture, its colours, and where it sits.
-      await tester.drag(find.byType(ListView).first, const Offset(0, -620));
-      await _settle(tester);
-      await _shot(tester, 'manager-ticker');
-
-      await tester.tap(find.text('الرسائل').last);
-      await _settle(tester);
-      server.setSecretaryStatus(SecretaryStatus.busy);
-      await _settle(tester);
-      await _shot(tester, 'manager-home-busy');
-
-      // The conversation with the secretariat, with the composer and the marks.
-      await tester.tap(find.text('سكرتاريا كيان').last);
-      await _settle(tester);
-      await tester.enterText(
-        find.byType(TextField).last,
-        'جهّز لي ملف الاجتماع قبل الضهر، وابعتلي نسخة على الإيميل لو سمحت',
-      );
-      await _settle(tester, rounds: 6);
-      await _shot(tester, 'manager-conversation-typing');
-      await tester.tap(find.byIcon(Icons.send).last);
-      await _settle(tester);
-      await _shot(tester, 'manager-conversation');
-
-      // The disconnected picture is taken by its own run; stopping the server
-      // here only makes this one wait.
-
-      await tvScreen.stop();
-      await tester.pumpWidget(const SizedBox.shrink());
-      await _settle(tester);
-      tester.takeException();
-      try {
-        await dir.delete(recursive: true);
-      } catch (_) {}
-    },
-    skip: !_enabled,
-  );
+    await tvScreen.stop();
+    await tester.pumpWidget(const SizedBox.shrink());
+    await _settle(tester);
+    tester.takeException();
+    try {
+      await dir.delete(recursive: true);
+    } catch (_) {}
+  }, skip: !_enabled);
   testWidgets('the first-run permission screen', (WidgetTester tester) async {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(
-      const MethodChannel('kayan/permissions'),
-      (MethodCall call) async {
-        if (call.method == 'status') {
-          return <String, bool>{
-            'notifications': false,
-            'fullScreen': true,
-            'battery': false,
-          };
-        }
-        return null;
-      },
-    );
+        .setMockMethodCallHandler(const MethodChannel('kayan/permissions'), (
+          MethodCall call,
+        ) async {
+          if (call.method == 'status') {
+            return <String, bool>{
+              'notifications': false,
+              'fullScreen': true,
+              'battery': false,
+            };
+          }
+          return null;
+        });
     await _size(tester, 390, 844);
     await tester.pumpWidget(_shell(PermissionsScreen(onDone: () {})));
     await _settle(tester, rounds: 8);
@@ -491,8 +484,9 @@ void main() {
   testWidgets('the backup and restore page', (WidgetTester tester) async {
     final Directory dir = await Directory.systemTemp.createTemp('shots_bk');
     _mockDocuments(dir.path);
-    final Directory data =
-        Directory('${dir.path}${Platform.pathSeparator}secretary');
+    final Directory data = Directory(
+      '${dir.path}${Platform.pathSeparator}secretary',
+    );
     await data.create(recursive: true);
     await File('${data.path}${Platform.pathSeparator}state.json')
         .writeAsString('{"serverId":"srv-1"}');
@@ -502,9 +496,10 @@ void main() {
       '2026-12-05-030000',
       '2026-12-06-030000',
     ]) {
-      await File('${folder.path}${Platform.pathSeparator}'
-              'kayan-backup-$stamp.zip')
-          .writeAsBytes(<int>[0]);
+      await File(
+        '${folder.path}${Platform.pathSeparator}'
+        'kayan-backup-$stamp.zip',
+      ).writeAsBytes(<int>[0]);
     }
     await _size(tester, 1000, 780);
     await tester.pumpWidget(
@@ -521,7 +516,9 @@ void main() {
     await _settle(tester, rounds: 8);
     await _shot(tester, 'secretary-backup');
   }, skip: !_enabled);
-  testWidgets('a message that went out late says so', (WidgetTester tester) async {
+  testWidgets('a message that went out late says so', (
+    WidgetTester tester,
+  ) async {
     await _size(tester, 420, 300);
     await tester.pumpWidget(
       _shell(
@@ -556,7 +553,9 @@ void main() {
     await _settle(tester, rounds: 6);
     await _shot(tester, 'manager-late-send');
   }, skip: !_enabled);
-  testWidgets('the pairing code screen on a new manager', (WidgetTester tester) async {
+  testWidgets('the pairing code screen on a new manager', (
+    WidgetTester tester,
+  ) async {
     await _size(tester, 390, 760);
     await tester.pumpWidget(
       _shell(
@@ -570,42 +569,42 @@ void main() {
     await _shot(tester, 'manager-pairing');
   }, skip: !_enabled);
 
-  testWidgets(
-    'the manager program: no secretary answered',
-    (WidgetTester tester) async {
-      HttpOverrides.global = null;
-      final Directory dir = await Directory.systemTemp.createTemp('shots_none');
-      _mockDocuments(dir.path);
-      final Directory data =
-          Directory('${dir.path}${Platform.pathSeparator}KayanAssistant');
-      await data.create(recursive: true);
-      final File settings =
-          File('${data.path}${Platform.pathSeparator}settings.json');
-      await settings.writeAsString(
-        '{"deviceId":"dev-ahmed","name":"أحمد","named":true,'
-        '"kioskExitHash":"${kioskExitFingerprint('كيان-2026')}"}',
-      );
+  testWidgets('the manager program: no secretary answered', (
+    WidgetTester tester,
+  ) async {
+    HttpOverrides.global = null;
+    final Directory dir = await Directory.systemTemp.createTemp('shots_none');
+    _mockDocuments(dir.path);
+    final Directory data = Directory(
+      '${dir.path}${Platform.pathSeparator}KayanAssistant',
+    );
+    await data.create(recursive: true);
+    final File settings = File(
+      '${data.path}${Platform.pathSeparator}settings.json',
+    );
+    await settings.writeAsString(
+      '{"deviceId":"dev-ahmed","name":"أحمد","named":true,'
+      '"kioskExitHash":"${kioskExitFingerprint('كيان-2026')}"}',
+    );
 
-      final FakeScreen tvScreen = FakeScreen();
-      await tvScreen.start();
-      final TvController tv = await _pairedScreen(tvScreen, 'manager');
+    final FakeScreen tvScreen = FakeScreen();
+    await tvScreen.start();
+    final TvController tv = await _pairedScreen(tvScreen, 'manager');
 
-      await _size(tester, 390, 844);
-      await tester.pumpWidget(
-        _shell(
-          RepaintBoundary(
-            key: const ValueKey<String>('shot'),
-            child: ManagerApp(tvController: tv),
-          ),
+    await _size(tester, 390, 844);
+    await tester.pumpWidget(
+      _shell(
+        RepaintBoundary(
+          key: const ValueKey<String>('shot'),
+          child: ManagerApp(tvController: tv),
         ),
-      );
-      await _settle(tester);
-      // «بيجهّز...» is what the first seconds say; the picture is of the
-      // screen after that, when nothing answered.
-      await tester.pump(const Duration(seconds: 9));
-      await _settle(tester);
-      await _shot(tester, 'manager-no-secretary');
-    },
-    skip: !_enabled,
-  );
+      ),
+    );
+    await _settle(tester);
+    // «بيجهّز...» is what the first seconds say; the picture is of the
+    // screen after that, when nothing answered.
+    await tester.pump(const Duration(seconds: 9));
+    await _settle(tester);
+    await _shot(tester, 'manager-no-secretary');
+  }, skip: !_enabled);
 }

@@ -24,15 +24,15 @@ Future<TvController> _paired(FakeScreen screen) async {
 }
 
 Playlist _show(File picture) => Playlist(
-      items: <MediaItem>[
-        MediaItem(
-          name: 'a.png',
-          path: picture.path,
-          kind: MediaKind.image,
-          seconds: 5,
-        ),
-      ],
-    );
+  items: <MediaItem>[
+    MediaItem(
+      name: 'a.png',
+      path: picture.path,
+      kind: MediaKind.image,
+      seconds: 5,
+    ),
+  ],
+);
 
 void main() {
   late Directory dir;
@@ -54,14 +54,12 @@ void main() {
     final TvController tv = await _paired(screen);
     Future<List<int>> read(MediaItem _) async => <int>[1, 2, 3, 4];
 
-    final bool first =
-        await tv.sendShow(_show(picture), read, revision: 1);
+    final bool first = await tv.sendShow(_show(picture), read, revision: 1);
     expect(first, isTrue, reason: tv.problem ?? '');
 
     // The screen takes the answer and keeps the show it already had.
     screen.ignoreApply = true;
-    final bool second =
-        await tv.sendShow(_show(picture), read, revision: 2);
+    final bool second = await tv.sendShow(_show(picture), read, revision: 2);
     expect(second, isFalse);
     expect(tv.problem ?? '', contains('عرض قديم'));
   });
@@ -72,8 +70,7 @@ void main() {
     final TvController tv = await _paired(screen);
     final File big = File('${dir.path}${Platform.pathSeparator}big.png');
     // Bigger than one slice, so the send is cut into more than one write.
-    await big.writeAsBytes(
-        List<int>.filled(1024 * 1024, 9)); // 1 MB
+    await big.writeAsBytes(List<int>.filled(1024 * 1024, 9)); // 1 MB
 
     double last = 0;
     tv.addListener(() {

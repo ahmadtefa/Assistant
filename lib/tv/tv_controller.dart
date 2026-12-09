@@ -23,8 +23,8 @@ class TvController extends ChangeNotifier {
     this.clientName = 'برنامج المكتب',
     this.role = 'manager',
     List<int>? reconnectSeconds,
-  })  : discovery = discovery ?? TvDiscovery(),
-        reconnectSeconds = reconnectSeconds ?? defaultReconnectSeconds;
+  }) : discovery = discovery ?? TvDiscovery(),
+       reconnectSeconds = reconnectSeconds ?? defaultReconnectSeconds;
 
   final TvDiscovery discovery;
   final String clientName;
@@ -149,12 +149,14 @@ class TvController extends ChangeNotifier {
   Future<TvScreen?> connectToAddress(String text) async {
     final ({String ip, int port})? address = parseAddress(text);
     if (address == null) {
-      _problem = 'العنوان مش مظبوط. اكتبه زي 192.168.1.20 أو 192.168.1.20:47800.';
+      _problem =
+          'العنوان مش مظبوط. اكتبه زي 192.168.1.20 أو 192.168.1.20:47800.';
       notifyListeners();
       return null;
     }
     if (!isLocalNetworkAddress(address.ip)) {
-      _problem = 'العنوان ${address.ip} مش على الشبكة الداخلية. البرنامج '
+      _problem =
+          'العنوان ${address.ip} مش على الشبكة الداخلية. البرنامج '
           'بيتكلم مع أجهزة الشبكة الداخلية بس.';
       notifyListeners();
       return null;
@@ -169,7 +171,8 @@ class TvController extends ChangeNotifier {
     try {
       await client.info();
     } catch (_) {
-      _problem = 'مفيش رد من العنوان ده — اتأكد إن الجهاز على نفس الشبكة، '
+      _problem =
+          'مفيش رد من العنوان ده — اتأكد إن الجهاز على نفس الشبكة، '
           'وإن برنامج الشاشة شغال على ${address.ip}:${address.port}.';
       notifyListeners();
       return null;
@@ -236,7 +239,7 @@ class TvController extends ChangeNotifier {
       _failedTries++;
       _problem = _failedTries >= 3
           ? 'مش قادر أوصل للشاشة بعد ثلاث محاولات. اتأكد إنها شغالة على نفس '
-              'الشبكة، وإن كابل الشبكة أو الواي فاي شغال.'
+                'الشبكة، وإن كابل الشبكة أو الواي فاي شغال.'
           : null;
       notifyListeners();
       return false;
@@ -292,7 +295,8 @@ class TvController extends ChangeNotifier {
       notifyListeners();
       return null;
     } catch (_) {
-      _problem = 'مش قادر أوصل للشاشة. التأكد إن برنامج الشاشة شغال على نفس '
+      _problem =
+          'مش قادر أوصل للشاشة. التأكد إن برنامج الشاشة شغال على نفس '
           'الشبكة الداخلية، وبعدها إعادة المحاولة.';
       notifyListeners();
       return null;
@@ -343,7 +347,8 @@ class TvController extends ChangeNotifier {
       notifyListeners();
       return null;
     } catch (_) {
-      _problem = 'مش قادر أوصل للشاشة. التأكد إن برنامج الشاشة شغال على نفس '
+      _problem =
+          'مش قادر أوصل للشاشة. التأكد إن برنامج الشاشة شغال على نفس '
           'الشبكة الداخلية، وبعدها إعادة المحاولة.';
       notifyListeners();
       return null;
@@ -414,7 +419,8 @@ class TvController extends ChangeNotifier {
       notifyListeners();
       return false;
     } catch (_) {
-      _problem = 'مش قادر أوصل للشاشة. التأكد إن برنامج الشاشة شغال على نفس '
+      _problem =
+          'مش قادر أوصل للشاشة. التأكد إن برنامج الشاشة شغال على نفس '
           'الشبكة الداخلية، وبعدها إعادة المحاولة.';
       notifyListeners();
       return false;
@@ -440,7 +446,8 @@ class TvController extends ChangeNotifier {
       notifyListeners();
       return false;
     } catch (_) {
-      _problem = 'مش قادر أوصل للشاشة. التأكد إن برنامج الشاشة شغال على نفس '
+      _problem =
+          'مش قادر أوصل للشاشة. التأكد إن برنامج الشاشة شغال على نفس '
           'الشبكة الداخلية، وبعدها إعادة المحاولة.';
       notifyListeners();
       return false;
@@ -476,7 +483,8 @@ class TvController extends ChangeNotifier {
       notifyListeners();
       return false;
     } catch (_) {
-      _problem = 'مش قادر أوصل للشاشة. التأكد إن برنامج الشاشة شغال على نفس '
+      _problem =
+          'مش قادر أوصل للشاشة. التأكد إن برنامج الشاشة شغال على نفس '
           'الشبكة الداخلية، وبعدها إعادة المحاولة.';
       notifyListeners();
       return false;
@@ -568,8 +576,9 @@ class TvController extends ChangeNotifier {
           item.name,
           bytes,
           onProgress: (double part) {
-            final double overall =
-                total == 0 ? 0 : (sentBefore + part * bytes.length) / total;
+            final double overall = total == 0
+                ? 0
+                : (sentBefore + part * bytes.length) / total;
             final double? shown = _uploadProgress;
             if (shown == null || (overall - shown).abs() >= 0.01) {
               _uploadProgress = overall;
@@ -587,16 +596,18 @@ class TvController extends ChangeNotifier {
       final String playlistId = 'show-${DateTime.now().millisecondsSinceEpoch}';
       int used = revision;
       try {
-        await client.applyManifest(show.toManifest(
-          playlistId: playlistId,
-          sentBy: clientName,
-          revision: used,
-          windows: windows,
-          ticker: ticker,
-          power: power,
-          brand: brand,
-          hideHeader: hideHeader,
-        ));
+        await client.applyManifest(
+          show.toManifest(
+            playlistId: playlistId,
+            sentBy: clientName,
+            revision: used,
+            windows: windows,
+            ticker: ticker,
+            power: power,
+            brand: brand,
+            hideHeader: hideHeader,
+          ),
+        );
       } on TvError catch (e) {
         // The screen is further ahead than this program knew. It says which
         // number it has, so the same show goes out once more with a newer one.
@@ -604,16 +615,18 @@ class TvController extends ChangeNotifier {
         final int? screenHas = revisionFromErrorBody(e.body);
         used = (screenHas ?? used) + 1;
         if (screenHas != null && screenHas < used - 1) used = screenHas + 1;
-        await client.applyManifest(show.toManifest(
-          playlistId: playlistId,
-          sentBy: clientName,
-          revision: used,
-          windows: windows,
-          ticker: ticker,
-          power: power,
-          brand: brand,
-          hideHeader: hideHeader,
-        ));
+        await client.applyManifest(
+          show.toManifest(
+            playlistId: playlistId,
+            sentBy: clientName,
+            revision: used,
+            windows: windows,
+            ticker: ticker,
+            power: power,
+            brand: brand,
+            hideHeader: hideHeader,
+          ),
+        );
       }
       onRevisionUsed?.call(used);
       _status = await client.screenStatus();
@@ -624,7 +637,8 @@ class TvController extends ChangeNotifier {
       // the reason instead of a screen that never changed.
       final Object? kept = _savedShow?['playlistId'];
       if (kept is String && kept.isNotEmpty && kept != playlistId) {
-        _problem = 'الشاشة لسه محفوظة عندها عرض قديم. الملفات وصلت والعرض '
+        _problem =
+            'الشاشة لسه محفوظة عندها عرض قديم. الملفات وصلت والعرض '
             'الجديد ماتسجلش. اقرأ من الشاشة وشوف اللي عليها، وبعدها ابعت تاني.';
         _uploadProgress = null;
         _uploadingFile = null;
@@ -647,7 +661,8 @@ class TvController extends ChangeNotifier {
       notifyListeners();
       return false;
     } catch (_) {
-      _problem = 'مش قادر أوصل للشاشة. التأكد إن برنامج الشاشة شغال على نفس '
+      _problem =
+          'مش قادر أوصل للشاشة. التأكد إن برنامج الشاشة شغال على نفس '
           'الشبكة الداخلية، وبعدها إعادة المحاولة.';
       notifyListeners();
       return false;
@@ -672,6 +687,59 @@ class TvController extends ChangeNotifier {
     }
   }
 
+  /// What the screen last said about itself, and why a diagnostics call
+  /// failed. These stay apart from [problem] so a refused diagnostics call
+  /// does not turn the connection red.
+  Map<String, dynamic>? diagnostics;
+  String? diagnosticsError;
+  String? diagnosticsNote;
+
+  Future<void> readDiagnostics() async {
+    final TvClient? client = _client;
+    diagnosticsError = null;
+    diagnosticsNote = null;
+    if (client == null) {
+      diagnosticsError = 'الشاشة مش مقترنة. الاقتران بكود الـPIN مرة واحدة.';
+      notifyListeners();
+      return;
+    }
+    try {
+      diagnostics = await client.diagnostics();
+      diagnosticsNote =
+          'اتقرا ${DateTime.now().toIso8601String().substring(11, 19)}';
+    } on TvError catch (e) {
+      diagnosticsError = e.message;
+    } catch (_) {
+      diagnosticsError =
+          'مش قادر أوصل للشاشة. التأكد إن برنامج الشاشة شغال '
+          'على نفس الشبكة الداخلية، وبعدها إعادة المحاولة.';
+    }
+    notifyListeners();
+  }
+
+  Future<void> showDiagnosticsOnScreen({int seconds = 60}) async {
+    final TvClient? client = _client;
+    diagnosticsError = null;
+    diagnosticsNote = null;
+    if (client == null) {
+      diagnosticsError = 'الشاشة مش مقترنة. الاقتران بكود الـPIN مرة واحدة.';
+      notifyListeners();
+      return;
+    }
+    try {
+      await client.showDiagnostics(seconds);
+      diagnosticsNote =
+          'الأرقام ظهرت على التلفزيون وهتقفل لوحدها بعد $seconds ثانية.';
+    } on TvError catch (e) {
+      diagnosticsError = e.message;
+    } catch (_) {
+      diagnosticsError =
+          'مش قادر أوصل للشاشة. التأكد إن برنامج الشاشة شغال '
+          'على نفس الشبكة الداخلية، وبعدها إعادة المحاولة.';
+    }
+    notifyListeners();
+  }
+
   /// Lets the screen out of kiosk mode. The password was checked by the
   /// caller, here in the office program; the screen runs it without asking.
   Future<bool> exitKiosk() async {
@@ -692,7 +760,8 @@ class TvController extends ChangeNotifier {
       notifyListeners();
       return false;
     } catch (_) {
-      _problem = 'مش قادر أوصل للشاشة. التأكد إن برنامج الشاشة شغال على نفس '
+      _problem =
+          'مش قادر أوصل للشاشة. التأكد إن برنامج الشاشة شغال على نفس '
           'الشبكة الداخلية، وبعدها إعادة المحاولة.';
       notifyListeners();
       return false;
@@ -751,8 +820,12 @@ class TvController extends ChangeNotifier {
 
   /// Pairs with one screen once: the PIN is on the screen, and the token it
   /// returns is kept by the caller (never printed, never logged).
-  Future<void> pair(TvScreen target, String pin,
-      {String? token, String clientRole = ''}) async {
+  Future<void> pair(
+    TvScreen target,
+    String pin, {
+    String? token,
+    String clientRole = '',
+  }) async {
     _problem = null;
     _lastOkAt = DateTime.now();
     final TvClient client = TvClient(screen: target, token: token);
@@ -771,7 +844,8 @@ class TvController extends ChangeNotifier {
       notifyListeners();
       rethrow;
     } catch (e) {
-      _problem = 'مش قادر أوصل للشاشة. التأكد إن برنامج الشاشة شغال على نفس '
+      _problem =
+          'مش قادر أوصل للشاشة. التأكد إن برنامج الشاشة شغال على نفس '
           'الشبكة الداخلية، وبعدها إعادة المحاولة.';
       notifyListeners();
       rethrow;
@@ -845,58 +919,62 @@ class TvController extends ChangeNotifier {
     final TvClient? client = _client;
     if (client == null) return;
     await _events?.cancel();
-    _events = client.events(
-      onOpen: () {
-        // Only a socket that is really open counts: the line is back, the wait
-        // starts from the beginning, and nothing red is left on the page.
-        _linkUp = true;
-        _reconnectStep = 0;
-        _failedTries = 0;
-        _reconnecting = false;
-        _problem = null;
-        _lastOkAt = DateTime.now();
-        notifyListeners();
-      },
-    ).listen(
-      (TvEvent e) {
-        switch (e.type) {
-          case 'call.ringing':
-            final TvCall? c = e.call;
-            if (c != null) {
-              _call = c;
-              _state = TvCallState.ringing;
-              notifyListeners();
-            }
-            break;
-          case 'upload.progress':
-            final double? total = (e.raw['total'] as num?)?.toDouble();
-            final double? got = (e.raw['received'] as num?)?.toDouble();
-            _uploadingFile = e.raw['file'] as String?;
-            if (total != null && total > 0 && got != null) {
-              _uploadProgress = (got / total).clamp(0.0, 1.0);
-              if (e.raw['done'] == true) _uploadProgress = 1;
-            }
+    _events = client
+        .events(
+          onOpen: () {
+            // Only a socket that is really open counts: the line is back, the wait
+            // starts from the beginning, and nothing red is left on the page.
+            _linkUp = true;
+            _reconnectStep = 0;
+            _failedTries = 0;
+            _reconnecting = false;
+            _problem = null;
+            _lastOkAt = DateTime.now();
             notifyListeners();
-            break;
-          case 'playlist.applied':
-            unawaited(refreshStatus());
-            break;
-          case 'call.ended':
-            final TvCall? c = e.call;
-            if (c != null) {
-              _call = c;
-              _state = c.isAnswered ? TvCallState.answered : TvCallState.missed;
-              notifyListeners();
+          },
+        )
+        .listen(
+          (TvEvent e) {
+            switch (e.type) {
+              case 'call.ringing':
+                final TvCall? c = e.call;
+                if (c != null) {
+                  _call = c;
+                  _state = TvCallState.ringing;
+                  notifyListeners();
+                }
+                break;
+              case 'upload.progress':
+                final double? total = (e.raw['total'] as num?)?.toDouble();
+                final double? got = (e.raw['received'] as num?)?.toDouble();
+                _uploadingFile = e.raw['file'] as String?;
+                if (total != null && total > 0 && got != null) {
+                  _uploadProgress = (got / total).clamp(0.0, 1.0);
+                  if (e.raw['done'] == true) _uploadProgress = 1;
+                }
+                notifyListeners();
+                break;
+              case 'playlist.applied':
+                unawaited(refreshStatus());
+                break;
+              case 'call.ended':
+                final TvCall? c = e.call;
+                if (c != null) {
+                  _call = c;
+                  _state = c.isAnswered
+                      ? TvCallState.answered
+                      : TvCallState.missed;
+                  notifyListeners();
+                }
+                break;
+              default:
+                break;
             }
-            break;
-          default:
-            break;
-        }
-      },
-      onError: (Object _) => _onLinkLost(),
-      onDone: () => _onLinkLost(),
-      cancelOnError: true,
-    );
+          },
+          onError: (Object _) => _onLinkLost(),
+          onDone: () => _onLinkLost(),
+          cancelOnError: true,
+        );
   }
 
   /// The line to the screen was cut. On an office network that happens on its
@@ -918,8 +996,8 @@ class TvController extends ChangeNotifier {
 
   void _scheduleReconnect() {
     _reconnect?.cancel();
-    final int wait = reconnectSeconds[
-        _reconnectStep.clamp(0, reconnectSeconds.length - 1)];
+    final int wait =
+        reconnectSeconds[_reconnectStep.clamp(0, reconnectSeconds.length - 1)];
     if (_reconnectStep < reconnectSeconds.length - 1) _reconnectStep++;
     _reconnect = Timer(Duration(seconds: wait), () async {
       if (_disposed) return;
@@ -933,8 +1011,8 @@ class TvController extends ChangeNotifier {
         _failedTries++;
         _problem = _failedTries >= 3
             ? 'مش قادر أوصل للشاشة بعد ثلاث محاولات. اتأكد إنها شغالة على نفس '
-                'الشبكة، وإن كابل الشبكة أو الواي فاي شغال، وبعدها البرنامج '
-                'هيجرّب لوحده تاني.'
+                  'الشبكة، وإن كابل الشبكة أو الواي فاي شغال، وبعدها البرنامج '
+                  'هيجرّب لوحده تاني.'
             : null;
         notifyListeners();
         _scheduleReconnect();
@@ -960,7 +1038,7 @@ class TvController extends ChangeNotifier {
         _problem = e is TvError
             ? e.message
             : 'الشاشة مش بتستجيب. اتأكد إنها شغالة على نفس الشبكة، '
-                'وبعدها جرب تاني.';
+                  'وبعدها جرب تاني.';
         notifyListeners();
         return false;
       }

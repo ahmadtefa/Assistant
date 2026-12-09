@@ -6,25 +6,27 @@ import 'package:kayan_assistant/presentation/playlist.dart';
 
 /// The name as it is drawn over the logo in the picture of the top strip.
 Finder preview(String words) => find.byWidgetPredicate(
-      (Widget w) =>
-          w is Text && w.data == words && w.style?.fontSize == 20,
-    );
+  (Widget w) => w is Text && w.data == words && w.style?.fontSize == 20,
+);
 
 void main() {
-  testWidgets('the picture follows the name as it is typed',
-      (WidgetTester tester) async {
+  testWidgets('the picture follows the name as it is typed', (
+    WidgetTester tester,
+  ) async {
     final CompanyBrand brand = CompanyBrand(name: 'كيان');
     int saves = 0;
-    await tester.pumpWidget(MaterialApp(
-      home: Scaffold(
-        body: BrandNameBlock(
-          brand: brand,
-          hideHeader: false,
-          onChanged: (String v) => brand.name = v,
-          onSave: () => saves++,
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: BrandNameBlock(
+            brand: brand,
+            hideHeader: false,
+            onChanged: (String v) => brand.name = v,
+            onSave: () => saves++,
+          ),
         ),
       ),
-    ));
+    );
     // The name sits in the picture over the logo.
     expect(preview('كيان'), findsOneWidget);
 
@@ -41,36 +43,42 @@ void main() {
     expect(saves, 1);
   });
 
-  testWidgets('an empty name falls back to the words «اسم الشركة»',
-      (WidgetTester tester) async {
+  testWidgets('an empty name falls back to the words «اسم الشركة»', (
+    WidgetTester tester,
+  ) async {
     final CompanyBrand brand = CompanyBrand(name: 'كيان');
-    await tester.pumpWidget(MaterialApp(
-      home: Scaffold(
-        body: BrandNameBlock(
-          brand: brand,
-          hideHeader: false,
-          onChanged: (String v) => brand.name = v,
-          onSave: () {},
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: BrandNameBlock(
+            brand: brand,
+            hideHeader: false,
+            onChanged: (String v) => brand.name = v,
+            onSave: () {},
+          ),
         ),
       ),
-    ));
+    );
     await tester.enterText(find.byType(TextField), '   ');
     await tester.pump();
     expect(preview('اسم الشركة'), findsOneWidget);
   });
 
-  testWidgets('the hidden strip says so instead of showing the name',
-      (WidgetTester tester) async {
-    await tester.pumpWidget(MaterialApp(
-      home: Scaffold(
-        body: BrandNameBlock(
-          brand: CompanyBrand(name: 'كيان'),
-          hideHeader: true,
-          onChanged: (String v) {},
-          onSave: () {},
+  testWidgets('the hidden strip says so instead of showing the name', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: BrandNameBlock(
+            brand: CompanyBrand(name: 'كيان'),
+            hideHeader: true,
+            onChanged: (String v) {},
+            onSave: () {},
+          ),
         ),
       ),
-    ));
+    );
     expect(find.textContaining('الشريط العلوي مخفي'), findsOneWidget);
   });
 }

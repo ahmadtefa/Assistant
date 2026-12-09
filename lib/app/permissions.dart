@@ -40,8 +40,8 @@ class PermissionsBridge {
 
   static Future<DevicePermissions> status() async {
     try {
-      final Map<Object?, Object?>? r =
-          await _channel.invokeMapMethod<Object?, Object?>('status');
+      final Map<Object?, Object?>? r = await _channel
+          .invokeMapMethod<Object?, Object?>('status');
       if (r == null) return DevicePermissions.fine;
       return DevicePermissions(
         notifications: r['notifications'] == true,
@@ -87,8 +87,11 @@ class PermissionsWarning extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
           child: Row(
             children: <Widget>[
-              const Icon(Icons.notifications_off_outlined,
-                  size: 20, color: Brand.danger),
+              const Icon(
+                Icons.notifications_off_outlined,
+                size: 20,
+                color: Brand.danger,
+              ),
               const SizedBox(width: 8),
               const Expanded(
                 child: Text(
@@ -97,10 +100,7 @@ class PermissionsWarning extends StatelessWidget {
                   style: TextStyle(fontSize: 13, color: Brand.danger),
                 ),
               ),
-              TextButton(
-                onPressed: onOpen,
-                child: const Text('افتح'),
-              ),
+              TextButton(onPressed: onOpen, child: const Text('افتح')),
             ],
           ),
         ),
@@ -194,17 +194,17 @@ class _PermissionsScreenState extends State<PermissionsScreen> {
             _PermissionRow(
               icon: Icons.battery_saver_outlined,
               title: 'البطارية',
-              subtitle: 'التطبيق من غير تقييد، عشان الاتصال ما يتقطعش '
+              subtitle:
+                  'التطبيق من غير تقييد، عشان الاتصال ما يتقطعش '
                   'والجهاز ساكن.',
               allowed: p.battery,
               actionLabel: p.battery ? 'مفتوح' : 'غير التقييد',
-              onTap: p.battery ? null : () => _act(PermissionsBridge.askBattery),
+              onTap: p.battery
+                  ? null
+                  : () => _act(PermissionsBridge.askBattery),
             ),
             const SizedBox(height: 22),
-            FilledButton(
-              onPressed: widget.onDone,
-              child: const Text('تمام'),
-            ),
+            FilledButton(onPressed: widget.onDone, child: const Text('تمام')),
             const SizedBox(height: 10),
             const Text(
               'تقدر ترجع للشاشة دي من الإعدادات في أي وقت.',
@@ -280,10 +280,7 @@ class _PermissionRow extends StatelessWidget {
             const SizedBox(height: 10),
             Row(
               children: <Widget>[
-                FilledButton(
-                  onPressed: onTap,
-                  child: Text(actionLabel),
-                ),
+                FilledButton(onPressed: onTap, child: Text(actionLabel)),
                 if (onOpenSettings != null) ...<Widget>[
                   const SizedBox(width: 8),
                   TextButton(

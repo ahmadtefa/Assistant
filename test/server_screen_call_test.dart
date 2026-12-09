@@ -55,13 +55,12 @@ void main() {
     server.attachScreen(tv);
     await waitFor(() => tv.connected);
 
-    client = ManagerClient(
-      deviceId: 'dev-test',
-      name: 'أحمد',
-      device: 'test',
+    client = ManagerClient(deviceId: 'dev-test', name: 'أحمد', device: 'test');
+    await client.connectDirect(
+      '127.0.0.1',
+      server.port,
+      code: server.state.pairingCode,
     );
-    await client.connectDirect('127.0.0.1', server.port,
-        code: server.state.pairingCode);
     await waitFor(() => client.online);
   });
 
@@ -83,8 +82,7 @@ void main() {
     expect(server.screenJson()['reachable'], isTrue);
   });
 
-  test('a call placed while the screen is away shows when it comes back',
-      () async {
+  test('a call placed while the screen is away shows when it comes back', () async {
     fake.refuseCalls = true;
     await fake.cutEvents();
     await waitFor(() => !tv.connected);
@@ -92,50 +90,66 @@ void main() {
 
     client.placeCall();
     await Future<void>.delayed(const Duration(milliseconds: 800));
-    expect(fake.lastCallFrom, isNull,
-        reason: 'the screen is away, so nothing can be shown on it yet');
+    expect(
+      fake.lastCallFrom,
+      isNull,
+      reason: 'the screen is away, so nothing can be shown on it yet',
+    );
 
     // The screen comes back on its own, and the waiting call goes out with it.
     fake.refuseCalls = false;
     await waitFor(() => tv.connected, timeout: const Duration(seconds: 12));
-    await waitFor(() => fake.lastCallFrom == 'أحمد',
-        timeout: const Duration(seconds: 15));
-  });
-
-  test('the secretary answers through the server and the screen hears it',
-      () async {
-    client.placeCall();
-    await waitFor(() => fake.lastCallFrom == 'أحمد');
-
-    final ManagerClient secretary = ManagerClient(
-      deviceId: 'dev-secretary',
-      name: 'منى',
-      device: 'test',
+    await waitFor(
+      () => fake.lastCallFrom == 'أحمد',
+      timeout: const Duration(seconds: 15),
     );
-    await secretary.connectDirect('127.0.0.1', server.port,
-        code: server.state.pairingCode);
-    await waitFor(() => secretary.online);
-
-    final String callId = server.state.calls.last.id;
-    secretary.ackCall(callId, CallAck.coming);
-    await waitFor(() => fake.lastAnsweredBy != null);
-    expect(server.state.calls.last.ack, CallAck.coming);
-    await secretary.stop();
   });
+
+  test(
+    'the secretary answers through the server and the screen hears it',
+    () async {
+      client.placeCall();
+      await waitFor(() => fake.lastCallFrom == 'أحمد');
+
+      final ManagerClient secretary = ManagerClient(
+        deviceId: 'dev-secretary',
+        name: 'منى',
+        device: 'test',
+      );
+      await secretary.connectDirect(
+        '127.0.0.1',
+        server.port,
+        code: server.state.pairingCode,
+      );
+      await waitFor(() => secretary.online);
+
+      final String callId = server.state.calls.last.id;
+      secretary.ackCall(callId, CallAck.coming);
+      await waitFor(() => fake.lastAnsweredBy != null);
+      expect(server.state.calls.last.ack, CallAck.coming);
+      await secretary.stop();
+    },
+  );
 
   test('a manager cannot do the desk actions, the secretary can', () async {
     client.addVisitor(name: 'زائر من المدير');
     await Future<void>.delayed(const Duration(milliseconds: 400));
-    expect(server.state.visitors, isEmpty,
-        reason: 'the desk alone may add a visitor');
+    expect(
+      server.state.visitors,
+      isEmpty,
+      reason: 'the desk alone may add a visitor',
+    );
 
     final ManagerClient secretary = ManagerClient(
       deviceId: 'dev-secretary',
       name: 'منى',
       device: 'test',
     );
-    await secretary.connectDirect('127.0.0.1', server.port,
-        code: server.state.pairingCode);
+    await secretary.connectDirect(
+      '127.0.0.1',
+      server.port,
+      code: server.state.pairingCode,
+    );
     await waitFor(() => secretary.online);
     secretary.addVisitor(name: 'زائر من السكرتارية');
     await waitFor(() => server.state.visitors.isNotEmpty);

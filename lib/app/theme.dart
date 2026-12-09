@@ -24,12 +24,12 @@ abstract final class Brand {
 ThemeData buildAssistantTheme() {
   final ColorScheme scheme = ColorScheme.fromSeed(seedColor: Brand.primary)
       .copyWith(
-    primary: Brand.primary,
-    onPrimary: Colors.white,
-    secondary: Brand.accent,
-    surface: Colors.white,
-    error: Brand.danger,
-  );
+        primary: Brand.primary,
+        onPrimary: Colors.white,
+        secondary: Brand.accent,
+        surface: Colors.white,
+        error: Brand.danger,
+      );
   return ThemeData(
     useMaterial3: true,
     colorScheme: scheme,

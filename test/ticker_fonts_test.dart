@@ -39,8 +39,11 @@ void main() {
 
   test('every item in the picker is a font the screen has', () {
     for (final String family in tickerFonts.keys) {
-      expect(Ticker.screenFonts, contains(family),
-          reason: '$family is offered but the screen is never told it');
+      expect(
+        Ticker.screenFonts,
+        contains(family),
+        reason: '$family is offered but the screen is never told it',
+      );
     }
   });
 
@@ -48,17 +51,22 @@ void main() {
     final String pubspec = File('pubspec.yaml').readAsStringSync();
     for (final String family in tickerFonts.keys) {
       if (family == 'system') continue;
-      expect(pubspec, contains('family: $family'),
-          reason: '$family is offered but no font is declared for it');
+      expect(
+        pubspec,
+        contains('family: $family'),
+        reason: '$family is offered but no font is declared for it',
+      );
     }
   });
 
-  test('a bundled font is sent as itself, an unknown one as the system font',
-      () {
-    expect(Ticker(fontFamily: 'Cairo').wireFont, 'Cairo');
-    expect(Ticker(fontFamily: 'NotoNaskhArabic').wireFont, 'NotoNaskhArabic');
-    expect(Ticker(fontFamily: 'Some Font Nobody Has').wireFont, 'system');
-  });
+  test(
+    'a bundled font is sent as itself, an unknown one as the system font',
+    () {
+      expect(Ticker(fontFamily: 'Cairo').wireFont, 'Cairo');
+      expect(Ticker(fontFamily: 'NotoNaskhArabic').wireFont, 'NotoNaskhArabic');
+      expect(Ticker(fontFamily: 'Some Font Nobody Has').wireFont, 'system');
+    },
+  );
 
   test('the strip the program keeps carries its weight', () {
     final Ticker t = Ticker(fontFamily: 'Cairo', bold: true);

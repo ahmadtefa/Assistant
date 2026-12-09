@@ -17,8 +17,9 @@ void main() {
       sentBy: 'المدير',
       ticker: t,
     );
-    final Map<String, dynamic> wire =
-        Map<String, dynamic>.from(manifest['ticker'] as Map);
+    final Map<String, dynamic> wire = Map<String, dynamic>.from(
+      manifest['ticker'] as Map,
+    );
     expect(wire['bold'], isTrue);
   });
 }

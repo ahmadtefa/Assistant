@@ -53,7 +53,10 @@ class EmptyHint extends StatelessWidget {
               Text(
                 hint!,
                 textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 14, color: Brand.textSecondary),
+                style: const TextStyle(
+                  fontSize: 14,
+                  color: Brand.textSecondary,
+                ),
               ),
             ],
           ],
@@ -99,11 +102,7 @@ class QuickChips extends StatelessWidget {
 }
 
 class AttachmentRow extends StatelessWidget {
-  const AttachmentRow({
-    super.key,
-    required this.message,
-    this.onOpen,
-  });
+  const AttachmentRow({super.key, required this.message, this.onOpen});
 
   final ChatMessage message;
   final VoidCallback? onOpen;
@@ -138,12 +137,18 @@ class AttachmentRow extends StatelessWidget {
                   Text(
                     message.fileName ?? 'ملف',
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w600,
+                      fontSize: 13,
+                    ),
                   ),
                   if (fmtSize(message.fileSize).isNotEmpty)
                     Text(
                       fmtSize(message.fileSize),
-                      style: const TextStyle(fontSize: 11, color: Brand.textSecondary),
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: Brand.textSecondary,
+                      ),
                     ),
                 ],
               ),

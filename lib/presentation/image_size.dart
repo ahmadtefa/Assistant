@@ -123,7 +123,9 @@ PictureSize? _jpeg(List<int> b) {
     }
     i += 2;
     // Standalone markers carry no length.
-    if (marker == 0xD8 || marker == 0x01 || (marker >= 0xD0 && marker <= 0xD7)) {
+    if (marker == 0xD8 ||
+        marker == 0x01 ||
+        (marker >= 0xD0 && marker <= 0xD7)) {
       continue;
     }
     if (i + 1 >= b.length) return null;
@@ -152,7 +154,8 @@ PictureSize? _bmp(List<int> b) {
 }
 
 PictureSize? _webp(List<int> b) {
-  if (b.length < 30 || !_text(b, 0, 'RIFF') || !_text(b, 8, 'WEBP')) return null;
+  if (b.length < 30 || !_text(b, 0, 'RIFF') || !_text(b, 8, 'WEBP'))
+    return null;
   if (_text(b, 12, 'VP8X')) {
     final int w = _u24(b, 24) + 1;
     final int h = _u24(b, 27) + 1;

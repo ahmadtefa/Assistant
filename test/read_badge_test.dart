@@ -35,9 +35,10 @@ void main() {
   String? label(int tab) {
     final Finder dests = find.byType(NavigationDestination);
     if (dests.evaluate().length <= tab) return null;
-    for (final Element e in find
-        .descendant(of: dests.at(tab), matching: find.byType(Badge))
-        .evaluate()) {
+    for (final Element e
+        in find
+            .descendant(of: dests.at(tab), matching: find.byType(Badge))
+            .evaluate()) {
       final Badge b = e.widget as Badge;
       if (!b.isLabelVisible) continue;
       final Widget? l = b.label;
@@ -52,8 +53,9 @@ void main() {
       // The test binding answers every HTTP request with 400; the office on
       // this machine needs the real thing.
       HttpOverrides.global = null;
-      final Directory dir =
-          await Directory.systemTemp.createTemp('assistant_badge');
+      final Directory dir = await Directory.systemTemp.createTemp(
+        'assistant_badge',
+      );
       addTearDown(() {
         try {
           dir.deleteSync(recursive: true);
@@ -61,11 +63,12 @@ void main() {
       });
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(
-        const MethodChannel('plugins.flutter.io/path_provider'),
-        (MethodCall call) async => dir.path,
+            const MethodChannel('plugins.flutter.io/path_provider'),
+            (MethodCall call) async => dir.path,
+          );
+      final Directory data = Directory(
+        '${dir.path}${Platform.pathSeparator}KayanAssistant',
       );
-      final Directory data =
-          Directory('${dir.path}${Platform.pathSeparator}KayanAssistant');
       await data.create(recursive: true);
 
       final Store store = await Store.open(
@@ -82,18 +85,16 @@ void main() {
       await server.start(preferredPort: 0);
       // A phone that already belongs to this office, so the program opens on
       // the office and not on the pairing screen.
-      server.state.devices.add(Device(
-        id: 'dev-ahmed',
-        name: 'أحمد',
-        addedAt: nowIso(),
-      ));
+      server.state.devices.add(
+        Device(id: 'dev-ahmed', name: 'أحمد', addedAt: nowIso()),
+      );
       await File('${data.path}${Platform.pathSeparator}settings.json')
           .writeAsString(
-        '{"deviceId":"dev-ahmed","name":"أحمد","named":true,'
-        '"chosenServerId":"${server.state.serverId}",'
-        '"chosenServerName":"سكرتاريا كيان",'
-        '"kioskExitHash":"${kioskExitFingerprint('كيان-2026')}"}',
-      );
+            '{"deviceId":"dev-ahmed","name":"أحمد","named":true,'
+            '"chosenServerId":"${server.state.serverId}",'
+            '"chosenServerName":"سكرتاريا كيان",'
+            '"kioskExitHash":"${kioskExitFingerprint('كيان-2026')}"}',
+          );
 
       final FakeScreen screen = FakeScreen();
       await screen.start();
@@ -146,20 +147,29 @@ void main() {
       await tester.tap(find.text('الإعلانات').last);
       await settle(tester);
       for (final ChatMessage m in server.state.messagesIn(announcementsId)) {
-        expect(m.readBy, contains('dev-ahmed'),
-            reason: 'the office has it read, not only this screen');
+        expect(
+          m.readBy,
+          contains('dev-ahmed'),
+          reason: 'the office has it read, not only this screen',
+        );
       }
 
       // Over the messages icon the count is his own messages only: one, not
       // three. The same announcement counted twice is what he kept seeing.
-      expect(label(0), '1',
-          reason: 'an announcement does not count over the messages icon');
+      expect(
+        label(0),
+        '1',
+        reason: 'an announcement does not count over the messages icon',
+      );
 
       // He goes back: the announcements badge does not come back.
       await tester.tap(find.text('الرسائل').last);
       await settle(tester);
-      expect(label(1), isNull,
-          reason: 'he read them, so the badge stays away after he leaves');
+      expect(
+        label(1),
+        isNull,
+        reason: 'he read them, so the badge stays away after he leaves',
+      );
 
       // A new announcement counts again, on its own icon only.
       await server.announceFromSecretary(text: 'إعلان تالت');

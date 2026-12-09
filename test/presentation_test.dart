@@ -13,10 +13,12 @@ void main() {
     expect(layoutForCount(5), PlaylistLayout.grid);
     expect(layoutForCount(9), PlaylistLayout.wall);
 
-    final Playlist p = Playlist(items: <MediaItem>[
-      MediaItem(name: 'a.jpg', path: '/x/a.jpg', kind: MediaKind.image),
-      MediaItem(name: 'b.jpg', path: '/x/b.jpg', kind: MediaKind.image),
-    ]);
+    final Playlist p = Playlist(
+      items: <MediaItem>[
+        MediaItem(name: 'a.jpg', path: '/x/a.jpg', kind: MediaKind.image),
+        MediaItem(name: 'b.jpg', path: '/x/b.jpg', kind: MediaKind.image),
+      ],
+    );
     expect(p.shape, PlaylistLayout.pair);
     p.layout = PlaylistLayout.single;
     expect(p.shape, PlaylistLayout.single);
@@ -33,10 +35,16 @@ void main() {
     final Playlist empty = Playlist();
     expect(empty.problems.single, contains('مفيش ملفات'));
 
-    final Playlist bad = Playlist(items: <MediaItem>[
-      MediaItem(
-          name: 'a.jpg', path: '/nope/a.jpg', kind: MediaKind.image, seconds: 1),
-    ]);
+    final Playlist bad = Playlist(
+      items: <MediaItem>[
+        MediaItem(
+          name: 'a.jpg',
+          path: '/nope/a.jpg',
+          kind: MediaKind.image,
+          seconds: 1,
+        ),
+      ],
+    );
     final List<String> lines = bad.problems;
     expect(lines.any((String l) => l.contains('مدة')), isTrue);
     expect(lines.any((String l) => l.contains('مش موجود')), isTrue);
@@ -47,17 +55,25 @@ void main() {
       playlist: Playlist(
         items: <MediaItem>[
           MediaItem(
-              name: 'a.jpg',
-              path: '/x/a.jpg',
-              kind: MediaKind.image,
-              seconds: 12),
+            name: 'a.jpg',
+            path: '/x/a.jpg',
+            kind: MediaKind.image,
+            seconds: 12,
+          ),
           MediaItem(name: 'v.mp4', path: '/x/v.mp4', kind: MediaKind.video),
         ],
         layout: PlaylistLayout.grid,
       ),
       windows: <ShowWindow>[ShowWindow(start: '09:00', end: '17:30')],
     );
-    p.record(SendEntry(at: '2026-12-06T06:00:00', screen: 'شاشة', count: 2, layout: 'grid'));
+    p.record(
+      SendEntry(
+        at: '2026-12-06T06:00:00',
+        screen: 'شاشة',
+        count: 2,
+        layout: 'grid',
+      ),
+    );
 
     final Presentation back = Presentation.fromJson(p.toJson());
     expect(back.playlist.items.length, 2);
@@ -71,7 +87,14 @@ void main() {
   test('the log keeps the newest lines and stops at its limit', () {
     final Presentation p = Presentation();
     for (int i = 0; i < Presentation.logLimit + 5; i++) {
-      p.record(SendEntry(at: '2026-12-06T06:00:0$i', screen: 'شاشة', count: i, layout: 'grid'));
+      p.record(
+        SendEntry(
+          at: '2026-12-06T06:00:0$i',
+          screen: 'شاشة',
+          count: i,
+          layout: 'grid',
+        ),
+      );
     }
     expect(p.log.length, Presentation.logLimit);
     expect(p.log.first.count, Presentation.logLimit + 4);
@@ -88,7 +111,11 @@ void main() {
     await screen.start();
     final TvClient client = TvClient(
       screen: TvScreen(
-          id: 'screen-1', name: 'شاشة', ip: '127.0.0.1', port: screen.port),
+        id: 'screen-1',
+        name: 'شاشة',
+        ip: '127.0.0.1',
+        port: screen.port,
+      ),
     );
     await client.pair(pin: FakeScreen.pin, client: 'manager', name: 'أحمد');
 
@@ -98,15 +125,24 @@ void main() {
 
     expect(screen.uploadedBytes, 6);
 
-    final Playlist show = Playlist(items: <MediaItem>[
-      MediaItem(name: 'a.jpg', path: '/x/a.jpg', kind: MediaKind.image, seconds: 8),
-      MediaItem(name: 'v.mp4', path: '/x/v.mp4', kind: MediaKind.video),
-    ]);
-    await client.applyManifest(show.toManifest(
-      playlistId: 'show-1',
-      sentBy: 'أحمد',
-      windows: <ShowWindow>[ShowWindow(start: '09:00', end: '17:00')],
-    ));
+    final Playlist show = Playlist(
+      items: <MediaItem>[
+        MediaItem(
+          name: 'a.jpg',
+          path: '/x/a.jpg',
+          kind: MediaKind.image,
+          seconds: 8,
+        ),
+        MediaItem(name: 'v.mp4', path: '/x/v.mp4', kind: MediaKind.video),
+      ],
+    );
+    await client.applyManifest(
+      show.toManifest(
+        playlistId: 'show-1',
+        sentBy: 'أحمد',
+        windows: <ShowWindow>[ShowWindow(start: '09:00', end: '17:00')],
+      ),
+    );
     expect(screen.playlist?['playlistId'], 'show-1');
     expect(screen.playlist?['mode'], 'both');
     expect((screen.playlist?['images'] as List).length, 1);
@@ -139,33 +175,39 @@ void main() {
     await screen.stop();
   });
 
-  test('the live stream goes out with an offer and comes back with an answer',
-      () async {
-    final FakeScreen screen = FakeScreen();
-    await screen.start();
-    final TvClient client = TvClient(
-      screen: TvScreen(
-          id: 'screen-1', name: 'شاشة', ip: '127.0.0.1', port: screen.port),
-    );
-    await client.pair(pin: FakeScreen.pin, client: 'manager', name: 'أحمد');
+  test(
+    'the live stream goes out with an offer and comes back with an answer',
+    () async {
+      final FakeScreen screen = FakeScreen();
+      await screen.start();
+      final TvClient client = TvClient(
+        screen: TvScreen(
+          id: 'screen-1',
+          name: 'شاشة',
+          ip: '127.0.0.1',
+          port: screen.port,
+        ),
+      );
+      await client.pair(pin: FakeScreen.pin, client: 'manager', name: 'أحمد');
 
-    final Map<String, dynamic> answer = await client.liveStart(
-      sessionId: 'live-1',
-      title: 'شاشة أحمد',
-      from: 'أحمد',
-      offer: <String, dynamic>{
-        'type': 'offer',
-        'sdp': 'v=0\r\no=- 1 1 IN IP4 0.0.0.0\r\ns=-\r\n',
-      },
-    );
-    expect(answer['sdp'], contains('v=0'));
-    expect(screen.liveSession, 'live-1');
-    expect(screen.liveKind, 'webrtc');
+      final Map<String, dynamic> answer = await client.liveStart(
+        sessionId: 'live-1',
+        title: 'شاشة أحمد',
+        from: 'أحمد',
+        offer: <String, dynamic>{
+          'type': 'offer',
+          'sdp': 'v=0\r\no=- 1 1 IN IP4 0.0.0.0\r\ns=-\r\n',
+        },
+      );
+      expect(answer['sdp'], contains('v=0'));
+      expect(screen.liveSession, 'live-1');
+      expect(screen.liveKind, 'webrtc');
 
-    await client.liveStop();
-    expect(screen.liveSession, isNull);
-    await screen.stop();
-  });
+      await client.liveStop();
+      expect(screen.liveSession, isNull);
+      await screen.stop();
+    },
+  );
 
   test('the stick line says what to do when it is not in the screen', () {
     final TvScreenStatus out = TvScreenStatus(usbMounted: false);

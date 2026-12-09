@@ -26,15 +26,15 @@ Future<TvController> _paired(FakeScreen screen) async {
 }
 
 Playlist _show(File picture) => Playlist(
-      items: <MediaItem>[
-        MediaItem(
-          name: 'a.png',
-          path: picture.path,
-          kind: MediaKind.image,
-          seconds: 5,
-        ),
-      ],
-    );
+  items: <MediaItem>[
+    MediaItem(
+      name: 'a.png',
+      path: picture.path,
+      kind: MediaKind.image,
+      seconds: 5,
+    ),
+  ],
+);
 
 void main() {
   late Directory dir;
@@ -60,13 +60,21 @@ void main() {
     int first = 0;
     int second = 0;
     expect(
-      await tv.sendShow(show, read,
-          revision: 1, onRevisionUsed: (int used) => first = used),
+      await tv.sendShow(
+        show,
+        read,
+        revision: 1,
+        onRevisionUsed: (int used) => first = used,
+      ),
       isTrue,
     );
     expect(
-      await tv.sendShow(show, read,
-          revision: first + 1, onRevisionUsed: (int used) => second = used),
+      await tv.sendShow(
+        show,
+        read,
+        revision: first + 1,
+        onRevisionUsed: (int used) => second = used,
+      ),
       isTrue,
     );
     expect(first, 1);
@@ -85,8 +93,12 @@ void main() {
     Future<List<int>> read(MediaItem _) async => <int>[1, 2, 3, 4];
 
     int used = 0;
-    final bool done = await tv.sendShow(show, read,
-        revision: 1, onRevisionUsed: (int value) => used = value);
+    final bool done = await tv.sendShow(
+      show,
+      read,
+      revision: 1,
+      onRevisionUsed: (int value) => used = value,
+    );
     expect(done, isTrue, reason: tv.problem ?? '');
     expect(used, 6);
     expect(screen.applied, 6);

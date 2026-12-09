@@ -71,86 +71,88 @@ void main() {
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.reset);
 
-      await tester.pumpWidget(MaterialApp(
-        home: Directionality(
-          textDirection: TextDirection.rtl,
-          child: Scaffold(
-            backgroundColor: const Color(0xFF101820),
-            body: Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: <Widget>[
-                  Text(
-                    family,
-                    style: const TextStyle(
-                      fontFamily: 'IBMPlexSansArabic',
-                      fontSize: 18,
-                      color: Colors.white70,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'عروض الأسبوع على كيان ١٢٣٤٥',
-                    style: TextStyle(
-                      fontFamily: family,
-                      fontSize: 30,
-                      color: Colors.white,
-                    ),
-                  ),
-                  Text(
-                    'عروض الأسبوع على كيان ١٢٣٤٥',
-                    style: TextStyle(
-                      fontFamily: family,
-                      fontSize: 30,
-                      fontWeight: FontWeight.w700,
-                      color: Colors.white,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  SizedBox(
-                    width: 700,
-                    child: TickerPreview(
-                      height: 300,
-                      ticker: Ticker(
-                        enabled: true,
-                        text: 'عروض الأسبوع على كيان ١٢٣٤٥',
-                        fontFamily: family,
-                        fontSize: 34,
-                        speed: 100,
-                        x: 0.5,
-                        y: 0.5,
-                        width: 1.0,
-                        noBackground: true,
-                        textColor: 0xFFFFFFFF,
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Directionality(
+            textDirection: TextDirection.rtl,
+            child: Scaffold(
+              backgroundColor: const Color(0xFF101820),
+              body: Center(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: <Widget>[
+                    Text(
+                      family,
+                      style: const TextStyle(
+                        fontFamily: 'IBMPlexSansArabic',
+                        fontSize: 18,
+                        color: Colors.white70,
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 12),
-                  SizedBox(
-                    width: 700,
-                    child: TickerPreview(
-                      height: 150,
-                      ticker: Ticker(
-                        enabled: true,
-                        text: 'نفس الخط عريض ١٢٣٤٥',
+                    const SizedBox(height: 8),
+                    Text(
+                      'عروض الأسبوع على كيان ١٢٣٤٥',
+                      style: TextStyle(
                         fontFamily: family,
-                        bold: true,
                         fontSize: 30,
-                        speed: 100,
-                        x: 0.5,
-                        y: 0.5,
-                        width: 1.0,
-                        noBackground: true,
-                        textColor: 0xFFFFFFFF,
+                        color: Colors.white,
                       ),
                     ),
-                  ),
-                ],
+                    Text(
+                      'عروض الأسبوع على كيان ١٢٣٤٥',
+                      style: TextStyle(
+                        fontFamily: family,
+                        fontSize: 30,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    SizedBox(
+                      width: 700,
+                      child: TickerPreview(
+                        height: 300,
+                        ticker: Ticker(
+                          enabled: true,
+                          text: 'عروض الأسبوع على كيان ١٢٣٤٥',
+                          fontFamily: family,
+                          fontSize: 34,
+                          speed: 100,
+                          x: 0.5,
+                          y: 0.5,
+                          width: 1.0,
+                          noBackground: true,
+                          textColor: 0xFFFFFFFF,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    SizedBox(
+                      width: 700,
+                      child: TickerPreview(
+                        height: 150,
+                        ticker: Ticker(
+                          enabled: true,
+                          text: 'نفس الخط عريض ١٢٣٤٥',
+                          fontFamily: family,
+                          bold: true,
+                          fontSize: 30,
+                          speed: 100,
+                          x: 0.5,
+                          y: 0.5,
+                          width: 1.0,
+                          noBackground: true,
+                          textColor: 0xFFFFFFFF,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
         ),
-      ));
+      );
       // Three seconds in, the words are on the strip instead of just outside
       // its right edge, so the face can be looked at.
       await tester.pump(const Duration(seconds: 3));

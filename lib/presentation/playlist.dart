@@ -10,7 +10,13 @@ import '../app/settings.dart';
 
 enum MediaKind { image, video }
 
-const List<String> imageExtensions = <String>['jpg', 'jpeg', 'png', 'webp', 'bmp'];
+const List<String> imageExtensions = <String>[
+  'jpg',
+  'jpeg',
+  'png',
+  'webp',
+  'bmp',
+];
 // The containers the screen takes, as its protocol lists them.
 const List<String> videoExtensions = <String>[
   'mp4',
@@ -56,12 +62,12 @@ class MediaItem {
   double aspect;
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-        'name': name,
-        'path': path,
-        'kind': kind.name,
-        'seconds': seconds,
-        'aspect': aspect,
-      };
+    'name': name,
+    'path': path,
+    'kind': kind.name,
+    'seconds': seconds,
+    'aspect': aspect,
+  };
 
   static MediaItem? fromJson(Object? raw) {
     if (raw is! Map) return null;
@@ -190,23 +196,23 @@ class PlaylistSlot {
   }
 
   Map<String, dynamic> toWire({SlotFit? fit}) => <String, dynamic>{
-        'id': id,
-        'kind': slotKindWire(kind),
-        'fit': slotFitWire(fit ?? this.fit),
-        'play': slotPlayWire(play),
-        if (kind == SlotKind.images) 'intervalMs': intervalMs,
-        'files': <String>[for (final String f in files) baseName(f)],
-      };
+    'id': id,
+    'kind': slotKindWire(kind),
+    'fit': slotFitWire(fit ?? this.fit),
+    'play': slotPlayWire(play),
+    if (kind == SlotKind.images) 'intervalMs': intervalMs,
+    'files': <String>[for (final String f in files) baseName(f)],
+  };
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-        'id': id,
-        'kind': kind.name,
-        'fit': fit.name,
-        'fitAuto': fitAuto,
-        'play': play.name,
-        'intervalMs': intervalMs,
-        'files': files,
-      };
+    'id': id,
+    'kind': kind.name,
+    'fit': fit.name,
+    'fitAuto': fitAuto,
+    'play': play.name,
+    'intervalMs': intervalMs,
+    'files': files,
+  };
 
   static PlaylistSlot? fromJson(Object? raw) {
     if (raw is! Map) return null;
@@ -221,13 +227,19 @@ class PlaylistSlot {
     }
     return PlaylistSlot(
       id: id,
-      kind: SlotKind.values.firstWhere((SlotKind x) => x.name == raw['kind'],
-          orElse: () => SlotKind.images),
-      fit: SlotFit.values.firstWhere((SlotFit x) => x.name == raw['fit'],
-          orElse: () => SlotFit.cover),
+      kind: SlotKind.values.firstWhere(
+        (SlotKind x) => x.name == raw['kind'],
+        orElse: () => SlotKind.images,
+      ),
+      fit: SlotFit.values.firstWhere(
+        (SlotFit x) => x.name == raw['fit'],
+        orElse: () => SlotFit.cover,
+      ),
       fitAuto: raw['fitAuto'] == null || raw['fitAuto'] == true,
-      play: SlotPlay.values.firstWhere((SlotPlay x) => x.name == raw['play'],
-          orElse: () => SlotPlay.next),
+      play: SlotPlay.values.firstWhere(
+        (SlotPlay x) => x.name == raw['play'],
+        orElse: () => SlotPlay.next,
+      ),
       intervalMs: (raw['intervalMs'] as num?)?.toInt() ?? 5000,
       files: files,
     );
@@ -264,8 +276,8 @@ class Playlist {
     this.ringEnabled = true,
     this.ringVolume = 100,
     this.ringSeconds = 45,
-  })  : items = items ?? <MediaItem>[],
-        slots = slots ?? <PlaylistSlot>[];
+  }) : items = items ?? <MediaItem>[],
+       slots = slots ?? <PlaylistSlot>[];
 
   final List<MediaItem> items;
   PlaylistLayout layout;
@@ -382,7 +394,9 @@ class Playlist {
   /// to six and one part for the videos, and every part carries its fit.
   void ensureParts() {
     if (slots.isNotEmpty || items.isEmpty) return;
-    final int pictures = items.where((MediaItem i) => i.kind == MediaKind.image).length;
+    final int pictures = items
+        .where((MediaItem i) => i.kind == MediaKind.image)
+        .length;
     chooseArrangement(
       layout == PlaylistLayout.auto ? layoutForCount(pictures) : layout,
     );
@@ -398,25 +412,31 @@ class Playlist {
   void chooseArrangement(PlaylistLayout want) {
     layout = want;
     if (slots.isNotEmpty || items.isEmpty) return;
-    final List<MediaItem> images =
-        items.where((MediaItem i) => i.kind == MediaKind.image).toList();
-    final List<MediaItem> videos =
-        items.where((MediaItem i) => i.kind == MediaKind.video).toList();
+    final List<MediaItem> images = items
+        .where((MediaItem i) => i.kind == MediaKind.image)
+        .toList();
+    final List<MediaItem> videos = items
+        .where((MediaItem i) => i.kind == MediaKind.video)
+        .toList();
     singleImage = false;
     final bool videoPart = videos.isNotEmpty;
     if (images.isEmpty) {
-      slots.add(PlaylistSlot(
-        id: nextSlotId(),
-        kind: SlotKind.video,
-        files: <String>[for (final MediaItem v in videos) v.path],
-      ));
+      slots.add(
+        PlaylistSlot(
+          id: nextSlotId(),
+          kind: SlotKind.video,
+          files: <String>[for (final MediaItem v in videos) v.path],
+        ),
+      );
       return;
     }
     if (want == PlaylistLayout.single) {
-      slots.add(PlaylistSlot(
-        id: nextSlotId(),
-        files: <String>[for (final MediaItem i in images) i.path],
-      ));
+      slots.add(
+        PlaylistSlot(
+          id: nextSlotId(),
+          files: <String>[for (final MediaItem i in images) i.path],
+        ),
+      );
     } else {
       // One picture per part, up to the six the screen takes; the pictures
       // over that join the last part instead of being dropped.
@@ -429,11 +449,13 @@ class Playlist {
       }
     }
     if (videoPart) {
-      slots.add(PlaylistSlot(
-        id: nextSlotId(),
-        kind: SlotKind.video,
-        files: <String>[for (final MediaItem v in videos) v.path],
-      ));
+      slots.add(
+        PlaylistSlot(
+          id: nextSlotId(),
+          kind: SlotKind.video,
+          files: <String>[for (final MediaItem v in videos) v.path],
+        ),
+      );
     }
   }
 
@@ -474,8 +496,9 @@ class Playlist {
   /// null when there was no room for another one.
   PlaylistSlot? attachToSlot(MediaItem item) {
     if (!usesSlots) return null;
-    final SlotKind want =
-        item.kind == MediaKind.video ? SlotKind.video : SlotKind.images;
+    final SlotKind want = item.kind == MediaKind.video
+        ? SlotKind.video
+        : SlotKind.images;
     for (final PlaylistSlot slot in slots) {
       if (slot.kind == want) {
         if (!slot.files.contains(item.path)) slot.files.add(item.path);
@@ -512,9 +535,12 @@ class Playlist {
   /// before the screen plays it, so it counts as its own length on the screen
   /// and not here.
   int get roundSeconds => items.fold<int>(
-      0, (int sum, MediaItem i) => sum + (i.kind == MediaKind.image ? i.seconds : 0));
+    0,
+    (int sum, MediaItem i) => sum + (i.kind == MediaKind.image ? i.seconds : 0),
+  );
 
-  int get videoCount => items.where((MediaItem i) => i.kind == MediaKind.video).length;
+  int get videoCount =>
+      items.where((MediaItem i) => i.kind == MediaKind.video).length;
 
   /// The lines that stop a send, each saying what is wrong and what to do.
   List<String> get problems {
@@ -543,7 +569,9 @@ class Playlist {
       out.add('الأجزاء من ١ لـ٦ بس. عندك ${slots.length}.');
     }
     if (layout == PlaylistLayout.single && slots.length > 1) {
-      out.add('«عنصر واحد كبير» بياخد جزء واحد. اختار تقسيمة تانية أو شيل الأجزاء الزيادة.');
+      out.add(
+        '«عنصر واحد كبير» بياخد جزء واحد. اختار تقسيمة تانية أو شيل الأجزاء الزيادة.',
+      );
     }
     // A part with no id or a repeated one is the program's own mistake, not
     // his: the ids are made unique before the show is sent, so nothing here
@@ -552,9 +580,13 @@ class Playlist {
       for (final String path in slot.files) {
         final SlotKind? kind = slotKindOfFile(path);
         if (kind == null) {
-          out.add('«${baseName(path)}» نوعه مش من الأنواع اللي الشاشة بتقراها.');
+          out.add(
+            '«${baseName(path)}» نوعه مش من الأنواع اللي الشاشة بتقراها.',
+          );
         } else if (kind != slot.kind) {
-          out.add('«${baseName(path)}» مش من نوع الجزء (${slot.kind == SlotKind.video ? 'فيديو' : 'صور'}).');
+          out.add(
+            '«${baseName(path)}» مش من نوع الجزء (${slot.kind == SlotKind.video ? 'فيديو' : 'صور'}).',
+          );
         }
       }
     }
@@ -608,15 +640,17 @@ class Playlist {
         id = 'slot-$n';
       }
       used.add(id);
-      out.add(PlaylistSlot(
-        id: id,
-        kind: slot.kind,
-        fit: slot.fit,
-        fitAuto: slot.fitAuto,
-        play: slot.play,
-        intervalMs: slot.intervalMs,
-        files: <String>[...slot.files],
-      ));
+      out.add(
+        PlaylistSlot(
+          id: id,
+          kind: slot.kind,
+          fit: slot.fit,
+          fitAuto: slot.fitAuto,
+          play: slot.play,
+          intervalMs: slot.intervalMs,
+          files: <String>[...slot.files],
+        ),
+      );
     }
     return out;
   }
@@ -634,12 +668,12 @@ class Playlist {
     bool hideHeader = false,
   }) {
     Map<String, dynamic> item(MediaItem i) => <String, dynamic>{
-          'file': i.name,
-          'kind': i.kind == MediaKind.video ? 'video' : 'image',
-          'title': i.name,
-          'durationMs': i.kind == MediaKind.image ? i.seconds * 1000 : 0,
-          'bytes': 0,
-        };
+      'file': i.name,
+      'kind': i.kind == MediaKind.video ? 'video' : 'image',
+      'title': i.name,
+      'durationMs': i.kind == MediaKind.image ? i.seconds * 1000 : 0,
+      'bytes': 0,
+    };
     return <String, dynamic>{
       'playlistId': playlistId,
       'revision': revision,
@@ -688,7 +722,7 @@ class Playlist {
             'start': windows[i].start,
             'end': windows[i].end,
             'days': <String>['daily'],
-          }
+          },
       ],
       'power': (power ?? Power()).toJson(),
       'ring': <String, dynamic>{
@@ -702,17 +736,17 @@ class Playlist {
   }
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-        'layout': layout.name,
-        'items': items.map((MediaItem i) => i.toJson()).toList(),
-        'gap': gap,
-        'slots': slots.map((PlaylistSlot s) => s.toJson()).toList(),
-        'singleImage': singleImage,
-        'background': Ticker.argbHex(background),
-        'slotShadow': slotShadow,
-        'ringEnabled': ringEnabled,
-        'ringVolume': ringVolume,
-        'ringSeconds': ringSeconds,
-      };
+    'layout': layout.name,
+    'items': items.map((MediaItem i) => i.toJson()).toList(),
+    'gap': gap,
+    'slots': slots.map((PlaylistSlot s) => s.toJson()).toList(),
+    'singleImage': singleImage,
+    'background': Ticker.argbHex(background),
+    'slotShadow': slotShadow,
+    'ringEnabled': ringEnabled,
+    'ringVolume': ringVolume,
+    'ringSeconds': ringSeconds,
+  };
 
   /// The show as the screen last applied it, read back into the editor.
   ///
@@ -721,7 +755,10 @@ class Playlist {
   /// wipe the office's show. Files come back by name; one that is already in
   /// this program's own list comes back with its path, so it can be sent
   /// again without picking it a second time.
-  static Playlist? fromManifest(Object? raw, {List<MediaItem> local = const <MediaItem>[]}) {
+  static Playlist? fromManifest(
+    Object? raw, {
+    List<MediaItem> local = const <MediaItem>[],
+  }) {
     if (raw is! Map) return null;
     final Playlist show = Playlist();
     final Object? ring = raw['ring'];
@@ -741,7 +778,10 @@ class Playlist {
         _ => PlaylistLayout.auto,
       };
       show.gap = (layout['gap'] as num?)?.toInt() ?? 12;
-      show.background = Ticker.parseArgb(layout['background'], defaultBackground);
+      show.background = Ticker.parseArgb(
+        layout['background'],
+        defaultBackground,
+      );
       show.slotShadow = (layout['shadow'] as bool?) ?? true;
       final Object? rawSlots = layout['slots'];
       if (rawSlots is List) {
@@ -761,14 +801,16 @@ class Playlist {
               files.add(known?.path ?? name);
             }
           }
-          show.slots.add(PlaylistSlot(
-            id: id,
-            kind: slotKindFromWire(one['kind']),
-            fit: slotFitFromWire(one['fit']),
-            play: slotPlayFromWire(one['play']),
-            intervalMs: (one['intervalMs'] as num?)?.toInt() ?? 5000,
-            files: files,
-          ));
+          show.slots.add(
+            PlaylistSlot(
+              id: id,
+              kind: slotKindFromWire(one['kind']),
+              fit: slotFitFromWire(one['fit']),
+              play: slotPlayFromWire(one['play']),
+              intervalMs: (one['intervalMs'] as num?)?.toInt() ?? 5000,
+              files: files,
+            ),
+          );
         }
       }
     }
@@ -854,6 +896,7 @@ class Ticker {
   /// screen already shows.
   static const int defaultBackground = 0xFF333333;
   static const int defaultTextColor = 0xFFFFFFFF;
+
   /// The fonts the screen has. Anything else is asked for as `system`.
   ///
   /// The screen carries the ten Arabic families the program now bundles, plus
@@ -907,6 +950,7 @@ class Ticker {
       recentColors.removeLast();
     }
   }
+
   int fontSize;
 
   /// Where the middle of the strip sits, as a fraction of the screen: 0 is the
@@ -924,7 +968,8 @@ class Ticker {
 
   /// The colour behind the words, as the screen reads it: `#RRGGBB`, or
   /// `transparent` when the words sit straight on the picture.
-  String get wireBackground => noBackground ? 'transparent' : rgbHex(background);
+  String get wireBackground =>
+      noBackground ? 'transparent' : rgbHex(background);
 
   /// The colour of the words, as `#RRGGBB`.
   String get wireColor => rgbHex(textColor);
@@ -939,57 +984,59 @@ class Ticker {
       '#${(value & 0xFFFFFF).toRadixString(16).padLeft(6, '0').toUpperCase()}';
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-        'enabled': enabled,
-        'text': text,
-        'speed': speed,
-        'direction': isRightToLeft ? 'rightToLeft' : 'leftToRight',
-        'background': argbHex(background),
-        'noBackground': noBackground,
-        'textColor': argbHex(textColor),
-        'font': fontFamily,
-        'bold': bold,
-        'recentColors': <String>[
-          for (final int c in recentColors) argbHex(c),
-        ],
-        'fontSize': fontSize,
-        'x': x,
-        'y': y,
-        'width': width,
-      };
+    'enabled': enabled,
+    'text': text,
+    'speed': speed,
+    'direction': isRightToLeft ? 'rightToLeft' : 'leftToRight',
+    'background': argbHex(background),
+    'noBackground': noBackground,
+    'textColor': argbHex(textColor),
+    'font': fontFamily,
+    'bold': bold,
+    'recentColors': <String>[for (final int c in recentColors) argbHex(c)],
+    'fontSize': fontSize,
+    'x': x,
+    'y': y,
+    'width': width,
+  };
 
   /// The strip as the screen reads it: the saved fields plus `fontFamily`,
   /// which is the name the screen's own ticker endpoint uses. The show keeps
   /// `font` for the strip the program saves, so a show saved before this
   /// change still opens with the font it was saved with.
   Map<String, dynamic> toWire() => <String, dynamic>{
-        ...toJson(),
-        'fontFamily': wireFont,
-      };
+    ...toJson(),
+    'fontFamily': wireFont,
+  };
 
   static Ticker fromJson(Object? raw) {
     if (raw is! Map) return Ticker();
     return Ticker(
-      enabled: (raw['enabled'] as bool?) ?? false,
-      text: (raw['text'] as String?) ?? '',
-      speed: (raw['speed'] as num?)?.toInt() ?? 60,
-      direction: <String>{'leftToRight', 'ltr'}.contains(raw['direction'])
-          ? TickerDirection.leftToRight
-          : TickerDirection.rightToLeft,
-      background: parseArgb(raw['background'], defaultBackground),
-      noBackground: (raw['noBackground'] as bool?) ?? false,
-      textColor: parseArgb(raw['textColor'], defaultTextColor),
-      fontFamily: (raw['fontFamily'] as String?) ??
-          (raw['font'] as String?) ??
-          defaultFont,
-      bold: (raw['bold'] as bool?) ?? false,
-      fontSize: (raw['fontSize'] as num?)?.toInt() ?? 30,
-      x: ((raw['x'] as num?)?.toDouble() ?? 0.5).clamp(0.0, 1.0),
-      y: ((raw['y'] as num?)?.toDouble() ?? 0.9).clamp(0.0, 1.0),
-      width: ((raw['width'] as num?)?.toDouble() ?? 1.0).clamp(0.2, 1.0),
-    )..recentColors.addAll(<int>[
-        for (final Object? c in (raw['recentColors'] as List?) ?? <Object?>[])
-          parseArgb(c, 0),
-      ].where((int c) => c != 0));
+        enabled: (raw['enabled'] as bool?) ?? false,
+        text: (raw['text'] as String?) ?? '',
+        speed: (raw['speed'] as num?)?.toInt() ?? 60,
+        direction: <String>{'leftToRight', 'ltr'}.contains(raw['direction'])
+            ? TickerDirection.leftToRight
+            : TickerDirection.rightToLeft,
+        background: parseArgb(raw['background'], defaultBackground),
+        noBackground: (raw['noBackground'] as bool?) ?? false,
+        textColor: parseArgb(raw['textColor'], defaultTextColor),
+        fontFamily:
+            (raw['fontFamily'] as String?) ??
+            (raw['font'] as String?) ??
+            defaultFont,
+        bold: (raw['bold'] as bool?) ?? false,
+        fontSize: (raw['fontSize'] as num?)?.toInt() ?? 30,
+        x: ((raw['x'] as num?)?.toDouble() ?? 0.5).clamp(0.0, 1.0),
+        y: ((raw['y'] as num?)?.toDouble() ?? 0.9).clamp(0.0, 1.0),
+        width: ((raw['width'] as num?)?.toDouble() ?? 1.0).clamp(0.2, 1.0),
+      )
+      ..recentColors.addAll(
+        <int>[
+          for (final Object? c in (raw['recentColors'] as List?) ?? <Object?>[])
+            parseArgb(c, 0),
+        ].where((int c) => c != 0),
+      );
   }
 
   /// A colour as `#AARRGGBB`, which is readable in the saved show and in the
@@ -1017,15 +1064,14 @@ class Power {
   String onTime;
   String offTime;
 
-  bool get valid =>
-      !enabled || ShowWindow(start: onTime, end: offTime).valid;
+  bool get valid => !enabled || ShowWindow(start: onTime, end: offTime).valid;
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-        'enabled': enabled,
-        'onTime': onTime,
-        'offTime': offTime,
-        'days': <String>['daily'],
-      };
+    'enabled': enabled,
+    'onTime': onTime,
+    'offTime': offTime,
+    'days': <String>['daily'],
+  };
 
   static Power fromJson(Object? raw) {
     if (raw is! Map) return Power();
@@ -1061,8 +1107,10 @@ class ShowWindow {
     return h * 60 + m;
   }
 
-  Map<String, dynamic> toJson() =>
-      <String, dynamic>{'start': start, 'end': end};
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    'start': start,
+    'end': end,
+  };
 
   static ShowWindow? fromJson(Object? raw) {
     if (raw is! Map) return null;
@@ -1088,11 +1136,11 @@ class SendEntry {
   final String layout;
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-        'at': at,
-        'screen': screen,
-        'count': count,
-        'layout': layout,
-      };
+    'at': at,
+    'screen': screen,
+    'count': count,
+    'layout': layout,
+  };
 
   static SendEntry? fromJson(Object? raw) {
     if (raw is! Map) return null;
@@ -1135,9 +1183,9 @@ class CompanyBrand {
   }
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-        'name': name,
-        'logoPath': logoPath,
-      };
+    'name': name,
+    'logoPath': logoPath,
+  };
 
   static CompanyBrand fromJson(Object? raw) {
     if (raw is! Map) return CompanyBrand();
@@ -1159,13 +1207,13 @@ class Presentation {
     Power? power,
     CompanyBrand? brand,
     bool hideHeader = false,
-  })  : playlist = playlist ?? Playlist(),
-        windows = windows ?? <ShowWindow>[],
-        log = log ?? <SendEntry>[],
-        ticker = ticker ?? Ticker(),
-        power = power ?? Power(),
-        brand = brand ?? CompanyBrand(),
-        hideHeader = hideHeader;
+  }) : playlist = playlist ?? Playlist(),
+       windows = windows ?? <ShowWindow>[],
+       log = log ?? <SendEntry>[],
+       ticker = ticker ?? Ticker(),
+       power = power ?? Power(),
+       brand = brand ?? CompanyBrand(),
+       hideHeader = hideHeader;
 
   Playlist playlist;
   final List<ShowWindow> windows;
@@ -1186,14 +1234,14 @@ class Presentation {
   }
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-        'playlist': playlist.toJson(),
-        'windows': windows.map((ShowWindow w) => w.toJson()).toList(),
-        'log': log.map((SendEntry e) => e.toJson()).toList(),
-        'ticker': ticker.toJson(),
-        'power': power.toJson(),
-        'brand': brand.toJson(),
-        'hideHeader': hideHeader,
-      };
+    'playlist': playlist.toJson(),
+    'windows': windows.map((ShowWindow w) => w.toJson()).toList(),
+    'log': log.map((SendEntry e) => e.toJson()).toList(),
+    'ticker': ticker.toJson(),
+    'power': power.toJson(),
+    'brand': brand.toJson(),
+    'hideHeader': hideHeader,
+  };
 
   static Presentation fromJson(Object? raw) {
     if (raw is! Map) return Presentation();
@@ -1234,7 +1282,9 @@ class PresentationStore {
 
   static Future<PresentationStore> load() async {
     final Directory dir = await AppSettings.dataDir();
-    final File f = File('${dir.path}${Platform.pathSeparator}presentation.json');
+    final File f = File(
+      '${dir.path}${Platform.pathSeparator}presentation.json',
+    );
     Presentation p = Presentation();
     if (await f.exists()) {
       try {

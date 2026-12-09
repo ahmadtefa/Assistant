@@ -35,15 +35,17 @@ void main() {
     await tester.pump();
     expect(ticker.text, 'اجتماع الساعة عشر');
 
-    final TextEditingController first =
-        tester.widget<TextField>(find.byType(TextField).first).controller!;
+    final TextEditingController first = tester
+        .widget<TextField>(find.byType(TextField).first)
+        .controller!;
 
     // The program rebuilds this card whenever a device on the network says
     // something. The field has to keep the same controller, or the keyboard
     // loses the letters it is still joining and Arabic comes out scrambled.
     await tester.pumpWidget(host(ticker, onChanged: () => saves++));
-    final TextField after =
-        tester.widget<TextField>(find.byType(TextField).first);
+    final TextField after = tester.widget<TextField>(
+      find.byType(TextField).first,
+    );
     expect(identical(after.controller, first), isTrue);
     expect(after.controller!.text, 'اجتماع الساعة عشر');
 
@@ -73,14 +75,16 @@ void main() {
   ) async {
     final Ticker ticker = Ticker(enabled: true);
     Ticker? sent;
-    await tester.pumpWidget(host(
-      ticker,
-      onChanged: () {},
-      onSend: (Ticker t) async {
-        sent = t;
-        return true;
-      },
-    ));
+    await tester.pumpWidget(
+      host(
+        ticker,
+        onChanged: () {},
+        onSend: (Ticker t) async {
+          sent = t;
+          return true;
+        },
+      ),
+    );
     await tester.enterText(find.byType(TextField).first, 'برجاء التوجه للقاعة');
     await tester.pump();
     await tester.tap(find.text('ابعت الشريط للشاشة'));

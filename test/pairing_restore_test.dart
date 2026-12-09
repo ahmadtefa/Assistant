@@ -30,32 +30,34 @@ void main() {
     });
   });
 
-  test('a pairing made by typing the address comes back after a restart',
-      () async {
-    final FakeScreen screen = FakeScreen();
-    await screen.start();
-    final TvController tv = TvController(
-      discovery: TvDiscovery(
-        port: screen.udpPort,
-        listenPort: 0,
-        interval: const Duration(seconds: 30),
-      ),
-    );
-    // The address is what the program kept, because the pairing was made by
-    // typing it: the search never named this screen.
-    final String savedId = '127.0.0.1:${screen.port}';
-    final bool restored = await tv.restorePairing(
-      savedId: savedId,
-      token: FakeScreen.token,
-      savedName: 'شاشة الريسبشن',
-    );
-    expect(restored, isTrue);
-    expect(tv.isPaired, isTrue);
-    expect(tv.screen?.ip, '127.0.0.1');
-    expect(tv.screen?.port, screen.port);
-    tv.dispose();
-    await screen.stop();
-  });
+  test(
+    'a pairing made by typing the address comes back after a restart',
+    () async {
+      final FakeScreen screen = FakeScreen();
+      await screen.start();
+      final TvController tv = TvController(
+        discovery: TvDiscovery(
+          port: screen.udpPort,
+          listenPort: 0,
+          interval: const Duration(seconds: 30),
+        ),
+      );
+      // The address is what the program kept, because the pairing was made by
+      // typing it: the search never named this screen.
+      final String savedId = '127.0.0.1:${screen.port}';
+      final bool restored = await tv.restorePairing(
+        savedId: savedId,
+        token: FakeScreen.token,
+        savedName: 'شاشة الريسبشن',
+      );
+      expect(restored, isTrue);
+      expect(tv.isPaired, isTrue);
+      expect(tv.screen?.ip, '127.0.0.1');
+      expect(tv.screen?.port, screen.port);
+      tv.dispose();
+      await screen.stop();
+    },
+  );
 
   test('a screen that is not there is tried once and does not throw', () async {
     final TvController tv = TvController(

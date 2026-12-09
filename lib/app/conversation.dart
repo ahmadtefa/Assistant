@@ -117,7 +117,8 @@ class _ConversationScreenState extends State<ConversationScreen> {
               if (!widget.online)
                 const DisconnectedBanner(
                   title: 'الاتصال مقطوع',
-                  subtitle: 'الرسائل بتتحفظ وهتتبعت لوحدها أول ما الاتصال يرجع.',
+                  subtitle:
+                      'الرسائل بتتحفظ وهتتبعت لوحدها أول ما الاتصال يرجع.',
                 ),
               Expanded(
                 child: messages.isEmpty
@@ -133,7 +134,8 @@ class _ConversationScreenState extends State<ConversationScreen> {
                         itemBuilder: (BuildContext c, int i) {
                           final ChatMessage m =
                               messages[messages.length - 1 - i];
-                          final bool showDay = i == messages.length - 1 ||
+                          final bool showDay =
+                              i == messages.length - 1 ||
                               fmtDate(messages[messages.length - i - 1].at) !=
                                   fmtDate(m.at);
                           return Column(

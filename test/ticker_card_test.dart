@@ -103,4 +103,26 @@ void main() {
     expect(ticker.y, closeTo(0.10, 0.001));
     expect(saves, 1);
   });
+
+  testWidgets('the size slider runs 24 to 120 and starts at 48', (
+    WidgetTester tester,
+  ) async {
+    final Ticker ticker = Ticker(enabled: true);
+    expect(ticker.fontSize, 48);
+    await tester.pumpWidget(host(ticker, onChanged: () {}));
+    await tester.tap(find.text('الشكل والخط'));
+    await tester.pump(const Duration(milliseconds: 400));
+    final Slider size = tester
+        .widgetList<Slider>(find.byType(Slider))
+        .firstWhere((Slider s) => s.max == 120);
+    expect(size.min, 24);
+    expect(size.max, 120);
+    expect(size.value, 48);
+  });
+
+  test('a saved size outside the screen range is brought inside it', () {
+    expect(Ticker.fromJson(<String, dynamic>{'fontSize': 18}).fontSize, 24);
+    expect(Ticker.fromJson(<String, dynamic>{'fontSize': 200}).fontSize, 120);
+    expect(Ticker.fromJson(<String, dynamic>{}).fontSize, 48);
+  });
 }

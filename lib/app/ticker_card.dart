@@ -389,10 +389,13 @@ class _TickerCardState extends State<TickerCard> {
                 ],
               ),
               Slider(
-                value: t.fontSize.toDouble().clamp(18, 60),
-                min: 18,
-                max: 60,
-                divisions: 21,
+                value: t.fontSize
+                    .toDouble()
+                    .clamp(Ticker.minFontSize, Ticker.maxFontSize)
+                    .toDouble(),
+                min: Ticker.minFontSize.toDouble(),
+                max: Ticker.maxFontSize.toDouble(),
+                divisions: Ticker.maxFontSize - Ticker.minFontSize,
                 label: '${t.fontSize}',
                 onChanged: (double v) => _change(() => t.fontSize = v.round()),
               ),

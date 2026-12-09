@@ -885,7 +885,7 @@ class Ticker {
     this.textColor = defaultTextColor,
     this.fontFamily = defaultFont,
     this.bold = false,
-    this.fontSize = 30,
+    this.fontSize = defaultFontSize,
     this.x = 0.5,
     this.y = 0.9,
     this.width = 1.0,
@@ -896,6 +896,12 @@ class Ticker {
   /// screen already shows.
   static const int defaultBackground = 0xFF333333;
   static const int defaultTextColor = 0xFFFFFFFF;
+
+  /// The size of the words, in the range the screen keeps: it clamps anything
+  /// outside 24 to 120, so the slider stops at the same two numbers.
+  static const int minFontSize = 24;
+  static const int maxFontSize = 120;
+  static const int defaultFontSize = 48;
 
   /// The fonts the screen has. Anything else is asked for as `system`.
   ///
@@ -1032,7 +1038,10 @@ class Ticker {
             (raw['font'] as String?) ??
             defaultFont,
         bold: (raw['bold'] as bool?) ?? false,
-        fontSize: (raw['fontSize'] as num?)?.toInt() ?? 30,
+        fontSize: ((raw['fontSize'] as num?)?.toInt() ?? defaultFontSize).clamp(
+          minFontSize,
+          maxFontSize,
+        ),
         x: ((raw['x'] as num?)?.toDouble() ?? 0.5).clamp(0.0, 1.0),
         y: ((raw['y'] as num?)?.toDouble() ?? 0.9).clamp(0.0, 1.0),
         width: ((raw['width'] as num?)?.toDouble() ?? 1.0).clamp(0.2, 1.0),

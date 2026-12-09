@@ -1321,6 +1321,7 @@ class TvScreenCard extends StatelessWidget {
     this.onPair,
     this.onRing,
     this.onAnswer,
+    this.onUnpair,
     this.showCall = true,
   });
 
@@ -1332,6 +1333,10 @@ class TvScreenCard extends StatelessWidget {
   final VoidCallback? onPair;
   final VoidCallback? onRing;
   final VoidCallback? onAnswer;
+
+  /// Lets the screen go so a new code can be typed: the token this program
+  /// kept is dropped from the device.
+  final VoidCallback? onUnpair;
 
   /// False when the bell belongs to the office call: the call and the reply are
   /// then shown in the messages page like every other call, and this card is
@@ -1434,6 +1439,16 @@ class TvScreenCard extends StatelessWidget {
                     child: const Text('الجرس'),
                   ),
                 ),
+              if (paired && onUnpair != null) ...<Widget>[
+                const SizedBox(width: 6),
+                TextButton(
+                  onPressed: onUnpair,
+                  child: const Text(
+                    'إلغاء الربط',
+                    style: TextStyle(fontSize: 12, color: Brand.danger),
+                  ),
+                ),
+              ],
             ],
           ),
         ],

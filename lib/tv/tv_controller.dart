@@ -709,6 +709,22 @@ class TvController extends ChangeNotifier {
     }
   }
 
+  /// Lets go of the screen: the token it gave is dropped and the link is
+  /// closed. The next six digits typed are a new pairing, not the old one the
+  /// screen has forgotten.
+  Future<void> unpair() async {
+    await _events?.cancel();
+    _events = null;
+    _client = null;
+    _call = null;
+    _state = TvCallState.idle;
+    _problem = null;
+    _linkUp = false;
+    _reconnectStep = 0;
+    _savedShow = null;
+    notifyListeners();
+  }
+
   /// Rings the bell on the screen. The screen shows the red circle and stops
   /// the show until somebody answers or the timeout runs out.
   Future<void> ring({required String from, int timeoutSec = 45}) async {

@@ -588,6 +588,24 @@ class _ManagerAppState extends State<ManagerApp>
     );
   }
 
+  /// Lets the screen go: the token this program kept is dropped from the
+  /// device, so the next six digits typed are a new pairing. Everything else
+  /// the program remembers (the name, the company, the kiosk password) stays.
+  Future<void> _unpairScreen() async {
+    await _tv?.unpair();
+    final AppSettings? settings = _settings;
+    if (settings != null) {
+      settings.tvScreenId = null;
+      settings.tvScreenName = null;
+      settings.tvToken = null;
+      await settings.save();
+    }
+    if (!mounted) return;
+    setState(() {});
+    _toast('اتفك الربط بالشاشة. اضغط «اقتران بالكود» واكتب الستة أرقام اللي '
+        'عليها.');
+  }
+
   /// The one pairing step: the six digits on the screen are traded for a
   /// token that is kept on this device from then on.
   Future<void> _pairScreen(TvScreen screen) async {
@@ -1169,6 +1187,7 @@ class _ManagerAppState extends State<ManagerApp>
               _toast('السكرتاريا مش متصلة. الشاشة رنت بس، ومحدش هيرد.');
             },
             onAnswer: () => tv.answer(),
+            onUnpair: _unpairScreen,
             // With the secretary on the network the bell is an office call, and
             // its reply is shown in the messages page with every other call.
             showCall: !client.online,
@@ -1516,6 +1535,12 @@ class _ManagerAppState extends State<ManagerApp>
     }
     _toast('الشاشة ردت على ${found.ip}:${found.port}. اقترن بكود الستة أرقام.');
     setState(() {});
+    // A screen that answered at this address with another name is another
+    // screen, and the code it shows is a new one: ask for it instead of
+    // leaving a pairing that will never work.
+    if ((_settings?.tvScreenId ?? '') != found.id) {
+      await _pairScreen(found);
+    }
   }
 
   /// The kiosk exit: one command from here, checked with a password that

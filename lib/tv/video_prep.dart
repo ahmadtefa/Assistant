@@ -133,6 +133,32 @@ class VideoPrep {
     return true;
   }
 
+  /// Whether a file the converter just wrote has what the screen plays:
+  /// H.264 Main, 8 bit, 1920x1080, 30 fps. Anything else is a conversion that
+  /// did not do its job, and it is never uploaded.
+  static bool outputOk(String info) {
+    final RegExpMatch? video = RegExp(r'Video: h264 \(Main\)[^\n]*')
+        .firstMatch(info);
+    if (video == null) return false;
+    final String v = video.group(0)!;
+    return v.contains('yuv420p') &&
+        RegExp(r'[ ,]1920x1080[ ,\[]').hasMatch(v) &&
+        RegExp(r'[ ,]30(\.0+)? fps').hasMatch(v);
+  }
+
+  /// The codec, profile and size of a file, for the line after a send.
+  static String describe(String info) {
+    final RegExpMatch? m = RegExp(
+      r'Video: (\w+)(?: \(([^)]*)\))?[^\n]*?[ ,](\d{2,5}x\d{2,5})',
+    ).firstMatch(info);
+    if (m == null) return 'مش معروف';
+    final String profile = m.group(2) == null ? '' : ' ${m.group(2)}';
+    return '${m.group(1)}$profile ${m.group(3)}';
+  }
+
+  /// What `ffmpeg -i` says about a file.
+  Future<String> infoOf(String path) => _info(path);
+
   static Duration? durationOf(String info) {
     final RegExpMatch? m = RegExp(r'Duration: (\d+):(\d+):(\d+)\.(\d+)')
         .firstMatch(info);
@@ -176,8 +202,11 @@ class VideoPrep {
     await cache.create(recursive: true);
     final File done = File('${cache.path}/$key.mp4');
     if (await done.exists() && await done.length() > 0) {
-      onProgress?.call(1);
-      return done.path;
+      if (outputOk(await _info(done.path))) {
+        onProgress?.call(1);
+        return done.path;
+      }
+      await done.delete();
     }
     final File part = File('${cache.path}/$key.part.mp4');
     if (await part.exists()) await part.delete();
@@ -204,6 +233,16 @@ class VideoPrep {
       throw VideoPrepError(
         'مش قادر أحوّل الفيديو "${source.uri.pathSegments.last}" لشكل تقدر '
         'الشاشة تشغله. جرّب فيديو تاني أو صوّره بجودة أقل. ($tail)',
+      );
+    }
+    // The result is read back before anything is uploaded: a file that is not
+    // the shape the screen plays is a failed conversion, not a send.
+    if (!outputOk(await _info(part.path))) {
+      await part.delete();
+      throw VideoPrepError(
+        'مش قادر أحوّل الفيديو "${source.uri.pathSegments.last}" لشكل تقدر '
+        'الشاشة تشغله. جرّب فيديو تاني أو صوّره بجودة أقل. (الملف الناتج '
+        'مش H.264 Main بمقاس 1920x1080)',
       );
     }
     await part.rename(done.path);

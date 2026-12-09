@@ -88,7 +88,10 @@ void main() {
       videoPrep: p,
     );
     expect(done, isTrue, reason: tv.problem ?? '');
-    expect(tv.sendSummary, 'الفيديو: اتحوّل 1، واتبعت زي ما هو 0.');
+    expect(
+      tv.sendSummary,
+      'الفيديو: اتحوّل 1 (h264 Main 1920x1080)، واتبعت زي ما هو 0.',
+    );
     tv.dispose();
     await screen.stop();
     await dir.delete(recursive: true);

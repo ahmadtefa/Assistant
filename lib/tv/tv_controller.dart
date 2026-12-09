@@ -543,6 +543,7 @@ class TvController extends ChangeNotifier {
       final Map<String, String> ready = <String, String>{};
       int converted = 0;
       int asIs = 0;
+      final List<String> made = <String>[];
       if (videoPrep != null) {
         final List<MediaItem> videos = show.items
             .where((MediaItem i) => i.kind == MediaKind.video)
@@ -575,6 +576,7 @@ class TvController extends ChangeNotifier {
         final String? r = ready[i.path];
         if (r != null && r != i.path) {
           converted++;
+          made.add(VideoPrep.describe(await videoPrep!.infoOf(r)));
         } else {
           asIs++;
         }
@@ -679,7 +681,8 @@ class TvController extends ChangeNotifier {
       _uploadingFile = null;
       sendSummary = converted + asIs == 0
           ? null
-          : 'الفيديو: اتحوّل $converted، واتبعت زي ما هو $asIs.';
+          : 'الفيديو: اتحوّل $converted${made.isEmpty ? '' : ' (${made.join('، ')})'}، '
+                'واتبعت زي ما هو $asIs.';
       notifyListeners();
       return true;
     } on VideoPrepError catch (e) {

@@ -39,6 +39,17 @@ void main() {
     );
   });
 
+  test('an output that is not the screen shape is refused', () {
+    expect(VideoPrep.outputOk(_fits), isTrue);
+    expect(VideoPrep.outputOk(_phone), isFalse);
+    expect(VideoPrep.outputOk(_fits.replaceAll('(Main)', '(High)')), isFalse);
+    expect(
+      VideoPrep.outputOk(_fits.replaceAll('1920x1080', '1280x720')),
+      isFalse,
+    );
+    expect(VideoPrep.describe(_fits), 'h264 Main 1920x1080');
+  });
+
   test('the length is read from the file text', () {
     expect(
       VideoPrep.durationOf(_phone),

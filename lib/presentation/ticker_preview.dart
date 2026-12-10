@@ -20,14 +20,21 @@ double tickerOffset({
 
 /// How far along its journey the strip is, from 0 to 1, after a number of
 /// seconds at a speed measured in pixels per second.
+///
+/// [start] is where the journey begins. The strip's own preview starts at the
+/// moment the words are wholly inside it, so the first letter is complete
+/// from the first frame instead of arriving from outside the edge; a strip
+/// that starts at 0 would show its middle first, which is what makes a long
+/// line look like it begins halfway through.
 double tickerPhase({
   required double elapsedSeconds,
   required double speed,
   required double distance,
+  double start = 0,
 }) {
   if (distance <= 0) return 0;
   final double travelled = elapsedSeconds * speed;
-  return (travelled / distance) % 1.0;
+  return (start + travelled / distance) % 1.0;
 }
 
 /// The screen as it will look: a sample picture with the strip on it, the
@@ -83,6 +90,22 @@ class _TickerPreviewState extends State<TickerPreview>
     if (mounted) setState(() {});
   }
 
+  /// New words start their journey from the beginning.
+  ///
+  /// The clock keeps running while somebody types, so without this the new
+  /// line appears at whatever point of the journey the old one had reached:
+  /// a long line would show its middle and never its first word.
+  @override
+  void didUpdateWidget(TickerPreview old) {
+    super.didUpdateWidget(old);
+    if (old.ticker.text != widget.ticker.text) {
+      _clock
+        ..stop()
+        ..value = 0
+        ..repeat();
+    }
+  }
+
   @override
   void dispose() {
     _clock.removeListener(_tick);
@@ -111,7 +134,13 @@ class _TickerPreviewState extends State<TickerPreview>
               height: 1.2,
             );
             final bool placeholder = t.text.trim().isEmpty;
-            final String words = placeholder ? 'نص الشريط' : t.text;
+            // A pipe or a line break is a separator between what the strip
+            // says, and the screen shows the parts one after another. The
+            // preview shows them all in the one line it draws, so nothing
+            // the person typed is missing from the picture.
+            final String words = placeholder
+                ? 'نص الشريط'
+                : tickerSegments(t.text).join('  •  ');
             final TextPainter painter = TextPainter(
               text: TextSpan(text: words, style: style),
               textDirection: TextDirection.rtl,
@@ -120,10 +149,17 @@ class _TickerPreviewState extends State<TickerPreview>
             final double textW = painter.width;
             final double distance = stripW + textW;
             final double seconds = _clock.value * _clock.duration!.inSeconds;
+            // The journey starts with the words wholly inside the strip, so
+            // the first letter is complete on the first frame. From there the
+            // strip scrolls the way it always has.
+            final double startPhase = distance <= 0 || textW <= 0
+                ? 0
+                : (textW / distance).clamp(0.0, 0.999);
             final double phase = tickerPhase(
               elapsedSeconds: seconds,
               speed: t.speed.toDouble(),
               distance: distance,
+              start: startPhase,
             );
             final double offset = tickerOffset(
               rightToLeft: t.isRightToLeft,
@@ -348,4 +384,18 @@ class _SamplePicture extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The parts of a strip, split where the screen splits it.
+///
+/// The screen treats a pipe or a line break as a separator and shows the
+/// parts one after another, so the preview has to see the same parts; the
+/// blank ones are dropped the way the screen drops them.
+List<String> tickerSegments(String text) {
+  final List<String> parts = text
+      .split(RegExp(r'[|\n\r]+'))
+      .map((String p) => p.trim())
+      .where((String p) => p.isNotEmpty)
+      .toList();
+  return parts.isEmpty ? <String>[text.trim()] : parts;
 }

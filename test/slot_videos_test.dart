@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kayan_assistant/presentation/playlist.dart';
@@ -67,6 +66,29 @@ void main() {
     );
     expect(show.slots.length, lessThanOrEqualTo(6));
     expect(show.videoCount, 2);
+  });
+
+  test('turning a part into video takes its pictures out of the show', () {
+    final Playlist show = Playlist();
+    show.items.addAll(<MediaItem>[
+      _item('a.jpg', MediaKind.image),
+      _item('b.jpg', MediaKind.image),
+      _item('c.mp4', MediaKind.video),
+    ]);
+    show.chooseArrangement(PlaylistLayout.pair);
+    final PlaylistSlot pictures = show.slots.firstWhere(
+      (PlaylistSlot s) => s.kind == SlotKind.images,
+    );
+    final int held = pictures.files.length;
+    final int left = show.setSlotKind(pictures, SlotKind.video);
+    expect(left, held, reason: 'the pictures in that part left the show');
+    expect(pictures.files, isEmpty, reason: 'no picture stays in a video part');
+    expect(
+      show.items.where((MediaItem i) => i.kind == MediaKind.image).length,
+      2 - held,
+      reason: 'pictures in other parts stay in the show',
+    );
+    expect(show.slotProblems, isEmpty, reason: 'the send is not blocked');
   });
 
   test('the seven-part cap keeps every video in the show', () {

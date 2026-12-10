@@ -514,6 +514,43 @@ class Playlist {
   /// Puts a file into the part that takes its kind, making one when the show
   /// has parts and none of them takes it. Returns the part it went into, or
   /// null when there was no room for another one.
+  /// Turns a part into pictures or into video and takes out what no longer
+  /// fits.
+  ///
+  /// A part shows one kind only, so a picture left in a part turned into video
+  /// stopped the send with a message he could do nothing about. The files that
+  /// leave the part leave the show too, unless another part still shows them,
+  /// so nothing stays behind that the screen never plays. Returns how many
+  /// files left the show.
+  int setSlotKind(PlaylistSlot slot, SlotKind kind) {
+    if (slot.kind == kind) return 0;
+    slot.kind = kind;
+    final List<String> gone = <String>[
+      for (final String f in slot.files)
+        if (!_fitsKind(f, kind)) f,
+    ];
+    if (gone.isEmpty) return 0;
+    slot.files.removeWhere((String f) => gone.contains(f));
+    final Set<String> stillShown = <String>{
+      for (final PlaylistSlot s in slots) ...s.files,
+    };
+    int left = 0;
+    items.removeWhere((MediaItem i) {
+      final bool out = gone.contains(i.path) && !stillShown.contains(i.path);
+      if (out) left++;
+      return out;
+    });
+    return left;
+  }
+
+  /// Whether a file can sit in a part of this kind. A name the program does
+  /// not know stays where it is, so nothing leaves without a reason.
+  bool _fitsKind(String path, SlotKind kind) {
+    final MediaKind? k = kindOf(path);
+    if (k == null) return true;
+    return (k == MediaKind.video) == (kind == SlotKind.video);
+  }
+
   PlaylistSlot? attachToSlot(MediaItem item) {
     if (!usesSlots) return null;
     final SlotKind want = item.kind == MediaKind.video

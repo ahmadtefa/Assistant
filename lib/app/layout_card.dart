@@ -20,6 +20,7 @@ class LayoutCard extends StatelessWidget {
     required this.onAddFiles,
     required this.onSplit,
     required this.onSingleImage,
+    this.onNote,
   });
 
   final Playlist playlist;
@@ -35,6 +36,9 @@ class LayoutCard extends StatelessWidget {
 
   /// One picture on the whole screen, and nothing else.
   final VoidCallback onSingleImage;
+
+  /// Says out loud what left a part when its kind changed.
+  final void Function(String)? onNote;
 
   @override
   Widget build(BuildContext context) {
@@ -304,18 +308,12 @@ class LayoutCard extends StatelessWidget {
               _chip(
                 label: 'صور',
                 on: images,
-                onTap: () {
-                  slot.kind = SlotKind.images;
-                  onChanged();
-                },
+                onTap: () => _turn(slot, SlotKind.images, 'صور'),
               ),
               _chip(
                 label: 'فيديو',
                 on: !images,
-                onTap: () {
-                  slot.kind = SlotKind.video;
-                  onChanged();
-                },
+                onTap: () => _turn(slot, SlotKind.video, 'فيديو'),
               ),
               _chip(
                 label: 'يعرض اللي بعده',
@@ -462,6 +460,20 @@ class LayoutCard extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+
+  /// Turns one part into pictures or video and says what left it, so the
+  /// person is never left with a send that stops for a reason he cannot see.
+  void _turn(PlaylistSlot slot, SlotKind kind, String name) {
+    final int left = playlist.setSlotKind(slot, kind);
+    onChanged();
+    if (left == 0) return;
+    final String what = kind == SlotKind.video ? 'الصور' : 'الفيديوهات';
+    final String from = kind == SlotKind.video ? 'صور' : 'فيديو';
+    onNote?.call(
+      '$what اللي كانت في الجزء ده اتشالت لما حوّلته ل$name، '
+      'لأن الجزء بيعرض $name بس مش $from.',
     );
   }
 

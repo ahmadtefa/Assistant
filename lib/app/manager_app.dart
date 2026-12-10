@@ -2059,6 +2059,7 @@ class _ManagerAppState extends State<ManagerApp> with WidgetsBindingObserver {
           onAddFiles: (PlaylistSlot slot) => _addMediaToSlot(store, slot),
           onSplit: () => _splitIntoSlots(store),
           onSingleImage: () => _oneImage(store),
+          onNote: _toast,
         ),
         const SizedBox(height: 8),
         Padding(

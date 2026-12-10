@@ -107,6 +107,55 @@ void main() {
     expect(tv.problem, contains('جزء مش معروف'));
   });
 
+  test('اسم فيه مسافة بيتعاد رفعه باسم نضيف والعرض يشاور عليه', () async {
+    final FakeScreen screen = FakeScreen();
+    await screen.start();
+    // This screen keeps a name with a space under another name, so the file
+    // it has is not the file the show names.
+    screen.storeName = (String n) => n.replaceAll(' ', '_');
+    final TvController tv = await _paired(screen);
+    final Playlist show = Playlist(
+      items: <MediaItem>[
+        MediaItem(
+          name: 'WhatsApp Image 2026-12-10 at 6.10.01 PM (3).jpeg',
+          path: picture.path,
+          kind: MediaKind.image,
+          seconds: 8,
+        ),
+      ],
+    );
+
+    final bool ok = await tv.sendShow(show, _read, revision: 1);
+    expect(ok, isTrue, reason: tv.problem ?? '');
+    expect(
+      screen.playlist?['images'] is List
+          ? ((screen.playlist!['images'] as List).first as Map)['file']
+          : null,
+      'kayan-1.jpeg',
+      reason: 'the show points at the name the screen kept',
+    );
+    expect(screen.files.containsKey('kayan-1.jpeg'), isTrue);
+  });
+
+  test('ملف مش اترفع بيقول اسمه ومبيتبعتش العرض', () async {
+    final FakeScreen screen = FakeScreen();
+    await screen.start();
+    // A screen that keeps every name differently: no name the program sends
+    // will ever be on its list.
+    screen.storeName = (String n) => 'x-$n';
+    final TvController tv = await _paired(screen);
+
+    final bool ok = await tv.sendShow(
+      _show(picture),
+      _read,
+      revision: 1,
+    );
+    expect(ok, isFalse);
+    expect(tv.problem, contains('مش اترفع للشاشة'));
+    expect(tv.problem, contains('a.png'));
+    expect(screen.applied, 0, reason: 'no manifest for a missing file');
+  });
+
   test('الشريط لوحده بيروح على /api/v1/ticker', () async {
     final FakeScreen screen = FakeScreen();
     await screen.start();

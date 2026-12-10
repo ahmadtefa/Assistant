@@ -35,6 +35,11 @@ class FakeScreen {
 
   void forgetToken() => screenToken = 'tok-new-after-reinstall';
 
+  /// How this screen keeps an uploaded name when it keeps it differently than
+  /// it arrived: one screen version turned a space into a plus, and the show
+  /// then pointed at a file it never had.
+  String Function(String name)? storeName;
+
   /// A refusal the screen writes itself, the way a real one explains a
   /// manifest it could not take.
   String? applyError;
@@ -171,7 +176,8 @@ class FakeScreen {
         await r.response.close();
         return;
       }
-      final String name = r.uri.queryParameters['file'] ?? '';
+      final String asked = r.uri.queryParameters['file'] ?? '';
+      final String name = storeName?.call(asked) ?? asked;
       final List<int> bytes = await r.fold<List<int>>(
         <int>[],
         (List<int> a, List<int> b) => a..addAll(b),

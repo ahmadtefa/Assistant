@@ -622,6 +622,41 @@ class TvController extends ChangeNotifier {
         );
         sentBefore += bytes.length;
       }
+      // What the screen says it kept is the only proof the file is there. A
+      // name with a space or a bracket can arrive on the screen differently
+      // than it left, so the list is read back: a file that is not on it goes
+      // again under a plain name, and the show points at the name it kept.
+      final Map<String, String> fileNames = <String, String>{};
+      try {
+        TvMediaList kept = await client.mediaList();
+        for (int i = 0; i < show.items.length; i++) {
+          final MediaItem item = show.items[i];
+          if (kept.files.contains(item.name)) continue;
+          final String plain = _plainName(item.name, i);
+          await client.uploadMedia(
+            plain,
+            await File(ready[item.path] ?? item.path).readAsBytes(),
+          );
+          fileNames[item.name] = plain;
+        }
+        if (fileNames.isNotEmpty) {
+          kept = await client.mediaList();
+          for (final MapEntry<String, String> e in fileNames.entries) {
+            if (kept.files.contains(e.value)) continue;
+            _problem =
+                'الملف «${e.key}» مش اترفع للشاشة، والعرض مش هيتبعت بملف مش '
+                'عليها. غيّر اسم الملف لاسم من غير مسافات أو أقواس (زي a1.jpg) '
+                'وضيفه تاني.';
+            _uploadProgress = null;
+            _uploadingFile = null;
+            notifyListeners();
+            return false;
+          }
+        }
+      } catch (_) {
+        // A screen that will not say what it has still gets the show; the
+        // upload above is the same one every other send makes.
+      }
       // The company's own picture goes with the show, under its own name, so
       // the screen has it the moment it applies the manifest.
       if (brand != null && !brand.usesShippedLogo && readLogo != null) {
@@ -654,6 +689,7 @@ class TvController extends ChangeNotifier {
             brand: brand,
             hideHeader: hideHeader,
             muteVideo: muteVideo,
+            fileNames: fileNames,
           ),
         );
       } on TvError catch (e) {
@@ -674,6 +710,7 @@ class TvController extends ChangeNotifier {
             brand: brand,
             hideHeader: hideHeader,
             muteVideo: muteVideo,
+            fileNames: fileNames,
           ),
         );
       }
@@ -740,6 +777,15 @@ class TvController extends ChangeNotifier {
       notifyListeners();
       return false;
     }
+  }
+
+  /// A plain name for a file the screen would not keep under its own: letters,
+  /// a number, and the same extension, so the screen still knows what it is.
+  String _plainName(String name, int index) {
+    final int dot = name.lastIndexOf('.');
+    final String ext = dot > 0 ? name.substring(dot + 1).toLowerCase() : '';
+    final String safe = ext.isEmpty ? '' : '.$ext';
+    return 'kayan-${index + 1}$safe';
   }
 
   /// One file, tried twice. A long upload can be cut by a Wi-Fi drop halfway

@@ -375,8 +375,13 @@ class TvClient {
       ..idleTimeout = uploadTimeout;
     try {
       final HttpClientRequest r = await c.postUrl(
-        Uri.parse('${screen.baseUrl}/api/v1/upload')
-            .replace(queryParameters: <String, String>{'file': name}),
+        // The name goes in the query percent-encoded by hand. A name with a
+        // space becomes %20 and not a plus sign, which a screen that does not
+        // read a plus as a space would keep as part of the file's name, and
+        // then the show would point at a file the screen never got.
+        Uri.parse(
+          '${screen.baseUrl}/api/v1/upload?file=${Uri.encodeComponent(name)}',
+        ),
       );
       r.headers.contentType = ContentType.binary;
       r.headers.contentLength = bytes.length;

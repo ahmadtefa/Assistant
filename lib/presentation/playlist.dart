@@ -199,14 +199,17 @@ class PlaylistSlot {
     return '$seconds ثانية';
   }
 
-  Map<String, dynamic> toWire({SlotFit? fit}) => <String, dynamic>{
-    'id': id,
-    'kind': slotKindWire(kind),
-    'fit': slotFitWire(fit ?? this.fit),
-    'play': slotPlayWire(play),
-    if (kind == SlotKind.images) 'intervalMs': intervalMs,
-    'files': <String>[for (final String f in files) baseName(f)],
-  };
+  Map<String, dynamic> toWire({SlotFit? fit, Map<String, String>? names}) =>
+      <String, dynamic>{
+        'id': id,
+        'kind': slotKindWire(kind),
+        'fit': slotFitWire(fit ?? this.fit),
+        'play': slotPlayWire(play),
+        if (kind == SlotKind.images) 'intervalMs': intervalMs,
+        'files': <String>[
+          for (final String f in files) names?[baseName(f)] ?? baseName(f),
+        ],
+      };
 
   Map<String, dynamic> toJson() => <String, dynamic>{
     'id': id,
@@ -735,9 +738,12 @@ class Playlist {
     CompanyBrand? brand,
     bool hideHeader = false,
     bool muteVideo = false,
+    Map<String, String>? fileNames,
   }) {
+    // A file the screen could not keep under its own name is sent under a name
+    // it did keep, so the show never points at something that is not there.
     Map<String, dynamic> item(MediaItem i) => <String, dynamic>{
-      'file': i.name,
+      'file': fileNames?[i.name] ?? i.name,
       'kind': i.kind == MediaKind.video ? 'video' : 'image',
       'title': i.name,
       'durationMs': i.kind == MediaKind.image ? i.seconds * 1000 : 0,
@@ -755,7 +761,10 @@ class Playlist {
               'shadow': slotShadow,
               'slots': <Map<String, dynamic>>[
                 for (int i = 0; i < wireSlots().length; i++)
-                  wireSlots()[i].toWire(fit: fitFor(i)),
+                  wireSlots()[i].toWire(
+                    fit: fitFor(i),
+                    names: fileNames,
+                  ),
               ],
             }
           : <String, dynamic>{

@@ -92,6 +92,31 @@ void main() {
     expect(sent?.text, 'برجاء التوجه للقاعة');
   });
 
+  testWidgets('a switched-off strip says where its switch is', (
+    WidgetTester tester,
+  ) async {
+    final Ticker ticker = Ticker(enabled: false);
+    await tester.pumpWidget(
+      host(ticker, onChanged: () {}, onSend: (Ticker t) async => true),
+    );
+    await tester.tap(find.text('ابعت الشريط للشاشة'));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(
+      find.text(
+        'الشريط مقفول: افتح تاب «العرض» وشغّل «شريط النص المتحرك» وبعدها ابعت.',
+      ),
+      findsOneWidget,
+    );
+  });
+
+  test('a show saved before the strip had a switch opens with it showing', () {
+    expect(Ticker.fromJson(<String, dynamic>{}).enabled, isTrue);
+    expect(
+      Ticker.fromJson(<String, dynamic>{'enabled': false}).enabled,
+      isFalse,
+    );
+  });
+
   testWidgets('a position button moves the strip and keeps it', (
     WidgetTester tester,
   ) async {

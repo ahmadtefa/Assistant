@@ -41,13 +41,16 @@ void main() {
         .where((Map<String, dynamic> s) => s['kind'] == 'video')
         .toList();
     expect(wireVideos.length, 2, reason: 'the screen gets two video parts');
-    expect(wireVideos[0]['files'], <String>['a.mp4']);
-    expect(wireVideos[1]['files'], <String>['c.mp4']);
+    expect(wireVideos[0]['files'], <String>[wireNameFor(show.items[0])]);
+    expect(wireVideos[1]['files'], <String>[wireNameFor(show.items[2])]);
     final List<dynamic> flat = wire['videos'] as List<dynamic>;
     expect(flat.length, 2);
     expect(
       flat.cast<Map<String, dynamic>>().map((Map<String, dynamic> v) => v['file']),
-      containsAll(<String>['a.mp4', 'c.mp4']),
+      containsAll(<String>[
+        wireNameFor(show.items[0]),
+        wireNameFor(show.items[2]),
+      ]),
     );
   });
 

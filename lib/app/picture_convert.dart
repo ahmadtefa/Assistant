@@ -19,6 +19,23 @@ class PictureConvert {
     return lower.endsWith('.heic') || lower.endsWith('.heif');
   }
 
+  /// The picture formats every screen draws as they are.
+  static const List<String> plain = <String>['jpg', 'jpeg', 'png'];
+
+  /// Whether this picture has to be turned into a JPEG copy before it goes to
+  /// the screen.
+  ///
+  /// The office takes every picture a person has: an iPhone's HEIC, a shop's
+  /// WebP, a scan as TIFF or BMP, a GIF. The ones the screen draws as they are
+  /// go as they are; everything else becomes one JPEG copy beside it, so
+  /// nobody is asked to convert anything by hand.
+  static bool needsCopy(String path) {
+    final int dot = path.lastIndexOf('.');
+    if (dot < 0) return false;
+    final String ext = path.substring(dot + 1).toLowerCase();
+    return !plain.contains(ext);
+  }
+
   /// Asks the phone for a JPEG copy of [path] at [out].
   ///
   /// Android 9 and later can do it; older phones answer false, and then the

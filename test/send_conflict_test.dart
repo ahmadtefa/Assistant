@@ -107,7 +107,7 @@ void main() {
     expect(tv.problem, contains('جزء مش معروف'));
   });
 
-  test('اسم فيه مسافة بيتعاد رفعه باسم نضيف والعرض يشاور عليه', () async {
+  test('اسم فيه مسافة بيتبعت باسم نضيف والعرض يشاور عليه', () async {
     final FakeScreen screen = FakeScreen();
     await screen.start();
     // This screen keeps a name with a space under another name, so the file
@@ -127,14 +127,16 @@ void main() {
 
     final bool ok = await tv.sendShow(show, _read, revision: 1);
     expect(ok, isTrue, reason: tv.problem ?? '');
+    final String sent = wireNameFor(show.items.first);
     expect(
       screen.playlist?['images'] is List
           ? ((screen.playlist!['images'] as List).first as Map)['file']
           : null,
-      'kayan-1.jpeg',
-      reason: 'the show points at the name the screen kept',
+      sent,
+      reason: 'the show points at the name the file went up under',
     );
-    expect(screen.files.containsKey('kayan-1.jpeg'), isTrue);
+    expect(screen.files.containsKey(sent), isTrue);
+    expect(sent, isNot(contains(' ')));
   });
 
   test('ملف مش اترفع بيقول اسمه ومبيتبعتش العرض', () async {

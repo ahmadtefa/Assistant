@@ -36,7 +36,7 @@ void main() {
     expect(slot['id'], 'slot-1');
     expect(slot['kind'], 'images');
     expect(slot['fit'], 'contain');
-    expect(slot['files'], <String>['portrait.jpg']);
+    expect(slot['files'], <String>[wireNameFor(list.items.first)]);
   });
 
   test('a picture of the part own shape fills it', () {

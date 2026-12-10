@@ -40,6 +40,14 @@ class FakeScreen {
   /// then pointed at a file it never had.
   String Function(String name)? storeName;
 
+  /// What this screen says about storage. A screen that plays from its own
+  /// memory answers `usbPresent: false` and still has room; a newer one also
+  /// names its mode.
+  bool usbPresent = true;
+  int freeBytes = 3435973836;
+  int totalBytes = 8589934592;
+  String? storageMode;
+
   /// A refusal the screen writes itself, the way a real one explains a
   /// manifest it could not take.
   String? applyError;
@@ -293,7 +301,7 @@ class FakeScreen {
       r.response.write(jsonEncode(<String, dynamic>{'ok': true}));
     } else if (path == '/api/v1/space/check') {
       final int bytes = (j['bytes'] as num?)?.toInt() ?? 0;
-      final bool room = bytes < 8589934592;
+      final bool room = bytes < freeBytes;
       r.response.statusCode = room ? 200 : 409;
       r.response.headers.contentType = ContentType.json;
       r.response.write(
@@ -310,9 +318,10 @@ class FakeScreen {
       r.response.headers.contentType = ContentType.json;
       r.response.write(
         jsonEncode(<String, dynamic>{
-          'usbPresent': true,
-          'freeBytes': 3435973836,
-          'totalBytes': 8589934592,
+          'usbPresent': usbPresent,
+          'freeBytes': freeBytes,
+          'totalBytes': totalBytes,
+          if (storageMode != null) 'storageMode': storageMode,
           'media': uploaded
               .map(
                 (String n) => <String, dynamic>{
@@ -358,9 +367,10 @@ class FakeScreen {
           'mode': 'both',
           'playing': true,
           'nowTitle': 'منتج-1.png',
-          'usbPresent': true,
-          'usbFreeBytes': 3435973836,
-          'usbTotalBytes': 8589934592,
+          'usbPresent': usbPresent,
+          'usbFreeBytes': freeBytes,
+          'usbTotalBytes': totalBytes,
+          if (storageMode != null) 'storageMode': storageMode,
           'brightness': brightness,
           'callId': ringingId,
         }),

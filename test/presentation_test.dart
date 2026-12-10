@@ -209,13 +209,53 @@ void main() {
     },
   );
 
-  test('the stick line says what to do when it is not in the screen', () {
-    final TvScreenStatus out = TvScreenStatus(usbMounted: false);
-    expect(out.line, contains('مش راكبة'));
+  test('the storage line follows what the screen says, not the stick', () {
+    // A screen that plays from its own memory answers usbPresent false and
+    // still has room: that is storage, not a missing stick.
+    final TvScreenStatus inside = TvScreenStatus.fromJson(<String, dynamic>{
+      'usbPresent': false,
+      'freeBytes': 5368709120,
+    });
+    expect(inside.storageMode, 'internal');
+    expect(inside.hasStorage, isTrue);
+    expect(inside.line, contains('الذاكرة الداخلية'));
+
+    // The same screen on a stick.
+    final TvScreenStatus stick = TvScreenStatus.fromJson(<String, dynamic>{
+      'usbPresent': true,
+      'usbFreeBytes': 3435973836,
+      'usbTotalBytes': 8589934592,
+    });
+    expect(stick.storageMode, 'flash');
+    expect(stick.line, contains('الفلاشة راكبة'));
+
+    // A screen that names its mode is believed over the flag.
+    final TvScreenStatus named = TvScreenStatus.fromJson(<String, dynamic>{
+      'usbPresent': false,
+      'storageMode': 'flash',
+      'freeBytes': 1000,
+    });
+    expect(named.storageMode, 'flash');
+
+    // Only a screen that says there is nowhere to write stops the send.
+    final TvScreenStatus none = TvScreenStatus.fromJson(<String, dynamic>{
+      'usbPresent': false,
+      'storageMode': 'none',
+    });
+    expect(none.hasStorage, isFalse);
+    expect(none.line, contains('مش لاقية مكان'));
+
+    // A screen that says nothing about storage is not called empty.
+    final TvScreenStatus quiet = TvScreenStatus(usbMounted: false);
+    expect(quiet.storageMode, '');
+    expect(quiet.hasStorage, isTrue);
+    expect(quiet.line, isNot(contains('مش راكبة')));
+
     final TvScreenStatus low = TvScreenStatus(
       usbMounted: true,
       freeBytes: 10,
       totalBytes: 1000,
+      storageMode: 'flash',
     );
     expect(low.lowSpace, isTrue);
   });

@@ -585,7 +585,20 @@ class TvController extends ChangeNotifier {
       }
       int total = 0;
       for (final MediaItem item in show.items) {
-        total += await File(ready[item.path] ?? item.path).length();
+        try {
+          total += await File(ready[item.path] ?? item.path).length();
+        } catch (_) {
+          // A file that cannot be read from this machine is not a network
+          // problem with the screen, and saying so sends him looking in the
+          // wrong place.
+          _problem =
+              'الملف «${item.name}» مش مقروء من الجهاز. اتأكد إنه لسه موجود '
+              'وإن البرنامج مسموح له يقراه، وبعدها ابعت تاني.';
+          _uploadProgress = null;
+          _uploadingFile = null;
+          notifyListeners();
+          return false;
+        }
       }
       final TvSpace room = await client.checkSpace(total);
       if (!room.ok) {
@@ -599,15 +612,26 @@ class TvController extends ChangeNotifier {
       int sentBefore = 0;
       for (final MediaItem item in show.items) {
         final String? converted = ready[item.path];
-        final List<int> bytes = converted != null && converted != item.path
-            ? await File(converted).readAsBytes()
-            : await read(item);
+        final List<int> bytes;
+        try {
+          bytes = converted != null && converted != item.path
+              ? await File(converted).readAsBytes()
+              : await read(item);
+        } catch (_) {
+          _problem =
+              'الملف «${item.name}» مش مقروء من الجهاز. اتأكد إنه لسه موجود '
+              'وإن البرنامج مسموح له يقراه، وبعدها ابعت تاني.';
+          _uploadProgress = null;
+          _uploadingFile = null;
+          notifyListeners();
+          return false;
+        }
         _uploadingFile = item.name;
         _uploadProgress = total == 0 ? 0 : sentBefore / total;
         notifyListeners();
         await _uploadWithRetry(
           client,
-          item.name,
+          wireNameFor(item),
           bytes,
           onProgress: (double part) {
             final double overall = total == 0
@@ -631,7 +655,7 @@ class TvController extends ChangeNotifier {
         TvMediaList kept = await client.mediaList();
         for (int i = 0; i < show.items.length; i++) {
           final MediaItem item = show.items[i];
-          if (kept.files.contains(item.name)) continue;
+          if (kept.files.contains(wireNameFor(item))) continue;
           final String plain = _plainName(item.name, i);
           await client.uploadMedia(
             plain,

@@ -58,7 +58,14 @@ void main() {
     );
     expect(done, isTrue, reason: tv.problem ?? '');
 
-    expect(screen.uploaded, contains('big.png'));
+    expect(
+      screen.uploaded,
+      contains(wireNameFor(MediaItem(
+        name: 'big.png',
+        path: picture.path,
+        kind: MediaKind.image,
+      ))),
+    );
     expect(screen.uploadedBytes, greaterThanOrEqualTo(bytes));
     final Map<String, dynamic> layout = Map<String, dynamic>.from(
       screen.playlist!['layout'] as Map,

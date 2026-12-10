@@ -108,11 +108,19 @@ int? revisionFromErrorBody(String body) {
 
 /// The answer to a room check before a send.
 class TvSpace {
-  TvSpace({required this.ok, this.freeBytes = 0, this.error = ''});
+  TvSpace({
+    required this.ok,
+    this.freeBytes = 0,
+    this.error = '',
+    this.storageMode = '',
+  });
 
   final bool ok;
   final int freeBytes;
   final String error;
+
+  /// Where the screen checked for room: `flash`, `internal`, `none`.
+  final String storageMode;
 }
 
 /// What is on the screen's stick right now.
@@ -122,12 +130,26 @@ class TvMediaList {
     this.freeBytes = 0,
     this.totalBytes = 0,
     this.files = const <String>[],
+    this.storageMode = '',
+    this.storageReason = '',
   });
 
   final bool usbPresent;
   final int freeBytes;
   final int totalBytes;
   final List<String> files;
+
+  /// Where the screen keeps its files: `flash`, `internal`, `none`, or empty
+  /// when the screen did not say. A screen that plays from its own memory
+  /// still answers `usbPresent: false`, so that flag alone is not «no storage».
+  final String storageMode;
+
+  /// The screen's own Arabic words for why it has nowhere to keep files, when
+  /// it says so. Shown only when [storageMode] is `none`.
+  final String storageReason;
+
+  String get line =>
+      storageLine(storageMode, freeBytes, totalBytes, reason: storageReason);
 
   static TvMediaList fromJson(Object? raw) {
     if (raw is! Map) return TvMediaList();
@@ -139,12 +161,66 @@ class TvMediaList {
           names.add(one['file'] as String);
       }
     }
+    final bool usb = (raw['usbPresent'] as bool?) ?? false;
+    final int free =
+        (raw['freeBytes'] as num?)?.toInt() ??
+        (raw['usbFreeBytes'] as num?)?.toInt() ??
+        0;
+    final int total =
+        (raw['totalBytes'] as num?)?.toInt() ??
+        (raw['usbTotalBytes'] as num?)?.toInt() ??
+        0;
     return TvMediaList(
-      usbPresent: (raw['usbPresent'] as bool?) ?? false,
-      freeBytes: (raw['freeBytes'] as num?)?.toInt() ?? 0,
-      totalBytes: (raw['totalBytes'] as num?)?.toInt() ?? 0,
+      usbPresent: usb,
+      freeBytes: free,
+      totalBytes: total,
       files: names,
+      storageMode: storageModeFrom(raw, usb: usb, free: free, total: total),
+      storageReason: (raw['storageReason'] as String?) ?? '',
     );
+  }
+}
+
+/// Where a screen keeps its files, in the screen's own words when it says so,
+/// and worked out from what it does say when it does not.
+///
+/// A screen that plays from its own memory answers `usbPresent: false` and
+/// still has room, and reading that as «no storage» stopped the office from
+/// sending at all.
+String storageModeFrom(
+  Object? raw, {
+  required bool usb,
+  required int free,
+  required int total,
+}) {
+  if (raw is Map) {
+    final String said =
+        ((raw['storageMode'] as String?) ?? '').trim().toLowerCase();
+    if (said == 'flash' || said == 'internal' || said == 'none') return said;
+  }
+  if (usb) return 'flash';
+  if (free > 0 || total > 0) return 'internal';
+  return '';
+}
+
+/// The one line about storage, in every place that shows it.
+String storageLine(String mode, int free, int total, {String reason = ''}) {
+  final String room = free > 0
+      ? '، فاضي ${(free / (1024 * 1024 * 1024)).toStringAsFixed(1)} جيجا'
+      : '';
+  switch (mode) {
+    case 'flash':
+      return total <= 0 ? 'الفلاشة راكبة.' : 'الفلاشة راكبة$room.';
+    case 'internal':
+      return 'الشاشة بتحفظ على الذاكرة الداخلية (مفيش فلاشة)$room.';
+    case 'none':
+      // The screen's own words when it gave a reason, so the line says what it
+      // actually found instead of a guess.
+      return reason.isNotEmpty
+          ? reason
+          : 'الشاشة مش لاقية مكان تحفظ فيه. ركّب فلاشة في الشاشة وبعدها ابعت.';
+    default:
+      return 'الشاشة مش قالت بتحفظ فين$room. جرّب تبعت؛ لو رفضت هيقول السبب.';
   }
 }
 
@@ -157,6 +233,8 @@ class TvScreenStatus {
     this.freeBytes = 0,
     this.totalBytes = 0,
     this.brightness = 0,
+    this.storageMode = '',
+    this.storageReason = '',
   });
 
   final String playing;
@@ -164,23 +242,29 @@ class TvScreenStatus {
   final int freeBytes;
   final int totalBytes;
 
+  /// Where the screen keeps its files: `flash`, `internal`, `none`, or empty
+  /// when the screen did not say.
+  final String storageMode;
+
+  /// The screen's own Arabic words for why it has nowhere to keep files, when
+  /// it says so. Shown only when [storageMode] is `none`.
+  final String storageReason;
+
   /// The screen's own brightness, 10..100, or 0 when it does not say.
   final int brightness;
 
   bool get lowSpace =>
       totalBytes > 0 && freeBytes > 0 && freeBytes < totalBytes * 0.1;
 
-  /// The line under the send button: the stick and the room left on it.
-  String get line {
-    if (!usbMounted) {
-      return 'الفلاشة مش راكبة في الشاشة. ركبها وبعدها ابعت.';
-    }
-    if (totalBytes <= 0) return 'الفلاشة راكبة.';
-    return 'الفلاشة راكبة، فاضي ${_gb(freeBytes)} من ${_gb(totalBytes)}.';
-  }
+  /// The line under the send button: where the screen keeps its files and how
+  /// much room is left there.
+  String get line =>
+      storageLine(storageMode, freeBytes, totalBytes, reason: storageReason);
 
-  static String _gb(int bytes) =>
-      '${(bytes / (1024 * 1024 * 1024)).toStringAsFixed(1)} جيجا';
+  /// Whether the screen says it has nowhere to keep a show. Only the screen
+  /// saying so counts: a missing stick on a screen that uses its own memory is
+  /// still storage.
+  bool get hasStorage => storageMode != 'none';
 
   static TvScreenStatus fromJson(Object? raw) {
     if (raw is! Map) return TvScreenStatus();
@@ -188,12 +272,23 @@ class TvScreenStatus {
     // what it plays now.
     final String playing =
         (raw['nowTitle'] as String?) ?? (raw['status'] as String?) ?? '';
+    final bool usb = (raw['usbPresent'] as bool?) ?? false;
+    final int free =
+        (raw['usbFreeBytes'] as num?)?.toInt() ??
+        (raw['freeBytes'] as num?)?.toInt() ??
+        0;
+    final int total =
+        (raw['usbTotalBytes'] as num?)?.toInt() ??
+        (raw['totalBytes'] as num?)?.toInt() ??
+        0;
     return TvScreenStatus(
       playing: playing,
-      usbMounted: (raw['usbPresent'] as bool?) ?? false,
-      freeBytes: (raw['usbFreeBytes'] as num?)?.toInt() ?? 0,
-      totalBytes: (raw['usbTotalBytes'] as num?)?.toInt() ?? 0,
+      usbMounted: usb,
+      freeBytes: free,
+      totalBytes: total,
       brightness: (raw['brightness'] as num?)?.toInt() ?? 0,
+      storageMode: storageModeFrom(raw, usb: usb, free: free, total: total),
+      storageReason: (raw['storageReason'] as String?) ?? '',
     );
   }
 }
@@ -443,6 +538,7 @@ class TvClient {
         ok: (j['ok'] as bool?) ?? true,
         freeBytes: (j['freeBytes'] as num?)?.toInt() ?? 0,
         error: (j['error'] as String?) ?? '',
+        storageMode: ((j['storageMode'] as String?) ?? '').trim().toLowerCase(),
       );
     } on TvError catch (e) {
       if (e.statusCode != 409) rethrow;

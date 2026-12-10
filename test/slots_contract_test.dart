@@ -53,7 +53,10 @@ void main() {
     expect(slots[0]['fit'], 'contain');
     expect(slots[0]['intervalMs'], 5000);
     // Names only: the screen knows the files by the name it was given.
-    expect(slots[0]['files'], <String>['a.jpg', 'b.jpg']);
+    expect(slots[0]['files'], <String>[
+      wireNameFor(list.items[0]),
+      wireNameFor(list.items[1]),
+    ]);
     expect(slots[1]['kind'], 'video');
     expect(slots[1]['play'], 'repeat');
     // A video plays for its own length; an interval there is not sent at all.
@@ -73,7 +76,9 @@ void main() {
     expect(layout['arrangement'], 'single');
     final List<Object?> slots = layout['slots'] as List;
     expect(slots.length, 1);
-    expect((slots.first as Map)['files'], <String>['a.jpg']);
+    expect((slots.first as Map)['files'], <String>[
+      wireNameFor(list.items.first),
+    ]);
   });
 
   test('the parts the screen would refuse are refused here first', () {

@@ -30,6 +30,7 @@ import 'model_field.dart';
 import 'settings.dart';
 import 'ticker_card.dart';
 import 'theme.dart';
+import 'version.dart';
 import 'views.dart';
 import 'widgets.dart';
 
@@ -1354,7 +1355,24 @@ class _ManagerAppState extends State<ManagerApp> with WidgetsBindingObserver {
         line('الذاكرة (ميجا)', d['memoryMb']),
         line('التخزين', storage),
         line('مكان الملفات', d['contentPath']),
-        line('الفلاشة راكبة', d['usbPresent'] == true ? 'أيوه' : 'لأ'),
+        line(
+          'مكان التخزين',
+          switch (storageModeFrom(
+            d,
+            usb: d['usbPresent'] == true,
+            free: (d['usbFreeBytes'] as num?)?.toInt() ??
+                (d['freeBytes'] as num?)?.toInt() ??
+                0,
+            total: (d['usbTotalBytes'] as num?)?.toInt() ??
+                (d['totalBytes'] as num?)?.toInt() ??
+                0,
+          )) {
+            'flash' => 'فلاشة',
+            'internal' => 'ذاكرة الشاشة',
+            'none' => 'مفيش',
+            _ => 'الشاشة مقالتش',
+          },
+        ),
         line('المساحة الفاضية (بايت)', d['freeBytes']),
         line('المساحة الكلية (بايت)', d['totalBytes']),
         line('شغال دلوقتي', d['nowTitle']),
@@ -1378,6 +1396,12 @@ class _ManagerAppState extends State<ManagerApp> with WidgetsBindingObserver {
               fontWeight: FontWeight.w700,
               color: Brand.navy,
             ),
+          ),
+          // The number of the build, so which copy is running is never a
+          // question nobody can answer from the program itself.
+          Text(
+            'نسخة البرنامج $kayanVersion',
+            style: const TextStyle(fontSize: 12, color: Brand.mute),
           ),
           const SizedBox(height: 8),
           Wrap(
@@ -1985,7 +2009,7 @@ class _ManagerAppState extends State<ManagerApp> with WidgetsBindingObserver {
           Text(
             status?.line ??
                 (paired
-                    ? 'الشاشة مقترنة. اضغط «تحديث» علشان تشوف الفلاشة والمساحة.'
+                    ? 'الشاشة مقترنة. اضغط «تحديث» علشان تشوف التخزين والمساحة.'
                     : 'الشاشة مش مقترنة. اقترن بيها من تاب «الشاشة» الأول.'),
             style: const TextStyle(fontSize: 12, color: Brand.textSecondary),
           ),
@@ -2539,8 +2563,6 @@ class _ManagerAppState extends State<ManagerApp> with WidgetsBindingObserver {
   Widget _onScreenCard() {
     final TvMediaList? media = _tv?.media;
     final Map<String, dynamic>? saved = _tv?.savedShow;
-    String gb(int bytes) =>
-        '${(bytes / (1024 * 1024 * 1024)).toStringAsFixed(1)} جيجا';
     return _card(<Widget>[
       Row(
         children: <Widget>[
@@ -2566,7 +2588,7 @@ class _ManagerAppState extends State<ManagerApp> with WidgetsBindingObserver {
       if (media == null && saved == null)
         const Text(
           'لسه مقريتش من الشاشة. اضغط «اقرأ من الشاشة» تشوف العرض المحفوظ '
-          'وملفات الفلاشة.',
+          'والملفات اللي عليها.',
           style: TextStyle(fontSize: 12, color: Brand.textSecondary),
         )
       else ...<Widget>[
@@ -2582,9 +2604,7 @@ class _ManagerAppState extends State<ManagerApp> with WidgetsBindingObserver {
         if (media != null) ...<Widget>[
           const SizedBox(height: 6),
           Text(
-            media.usbPresent
-                ? 'الفلاشة: ${media.files.length} ملف، فاضي ${gb(media.freeBytes)} من ${gb(media.totalBytes)}.'
-                : 'الفلاشة مش راكبة في الشاشة.',
+            '${media.files.length} ملف. ${media.line}',
             style: const TextStyle(fontSize: 12, color: Brand.textSecondary),
           ),
           for (final String f in media.files.take(6))
@@ -3037,14 +3057,12 @@ class _ManagerAppState extends State<ManagerApp> with WidgetsBindingObserver {
 
   /// The name the show calls the file, which follows the copy it keeps.
   static String _shownName(String picked, String kept) {
-    if (kept.toLowerCase().endsWith('.jpg') &&
-        PictureConvert.isHeic(picked)) {
-      return picked.replaceAll(
-        RegExp(r'\.(heic|heif)$', caseSensitive: false),
-        '.jpg',
-      );
-    }
-    return picked;
+    if (!kept.toLowerCase().endsWith('.jpg')) return picked;
+    final int dot = picked.lastIndexOf('.');
+    if (dot < 0) return '$picked.jpg';
+    final String ext = picked.substring(dot + 1).toLowerCase();
+    if (PictureConvert.plain.contains(ext)) return picked;
+    return '${picked.substring(0, dot)}.jpg';
   }
 
   /// The picture the show keeps for a file the person picked.
@@ -3055,7 +3073,7 @@ class _ManagerAppState extends State<ManagerApp> with WidgetsBindingObserver {
   /// as it is and the reason is said once, instead of an empty box on the
   /// screen with nothing to explain it.
   Future<String> _pictureForShow(String path, String name) async {
-    if (!PictureConvert.isHeic(path)) return _keepCopy(path, name);
+    if (!PictureConvert.needsCopy(path)) return _keepCopy(path, name);
     final Directory dir = Directory(
       '${(await AppSettings.dataDir()).path}${Platform.pathSeparator}media',
     );
@@ -3088,9 +3106,9 @@ class _ManagerAppState extends State<ManagerApp> with WidgetsBindingObserver {
     }
     if (done) return out;
     _toast(
-      'الصورة $name من نوع HEIC والبرنامج مش قادر يعمل منها نسخة تتعرض. '
-      'هتتبعت زي ما هي، ولو ماظهرتش على الشاشة حوّلها من الآيفون لـJPG '
-      '(الإعدادات ← الكاميرا ← Most Compatible) وابعت تاني.',
+      'الصورة $name اتبعتت زي ما هي، لأن البرنامج مش قادر يعمل منها نسخة '
+      'JPG على الجهاز ده. لو ماظهرتش على الشاشة، افتحها وحفظها JPG '
+      'وضيفها تاني.',
     );
     return _keepCopy(path, name);
   }

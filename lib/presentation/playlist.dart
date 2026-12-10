@@ -14,10 +14,17 @@ const List<String> imageExtensions = <String>[
   'jpg',
   'jpeg',
   'png',
+  // Everything below is taken from the person as it is and turned into a JPEG
+  // copy before it goes to the screen, so nobody has to convert a picture by
+  // hand.
   'webp',
   'bmp',
-  // The iPhone's own format. The program keeps a JPEG copy of it, because
-  // Windows cannot draw it and an older phone cannot either.
+  'gif',
+  'tif',
+  'tiff',
+  'avif',
+  // The iPhone's own format. Windows cannot draw it and an older phone cannot
+  // either.
   'heic',
   'heif',
 ];
@@ -199,17 +206,27 @@ class PlaylistSlot {
     return '$seconds ثانية';
   }
 
-  Map<String, dynamic> toWire({SlotFit? fit, Map<String, String>? names}) =>
-      <String, dynamic>{
-        'id': id,
-        'kind': slotKindWire(kind),
-        'fit': slotFitWire(fit ?? this.fit),
-        'play': slotPlayWire(play),
-        if (kind == SlotKind.images) 'intervalMs': intervalMs,
-        'files': <String>[
-          for (final String f in files) names?[baseName(f)] ?? baseName(f),
-        ],
-      };
+  /// The part as the screen gets it.
+  ///
+  /// A file is named by the show's own name for it, not by what it is called
+  /// on this machine: the copy the program keeps has a number in front of it,
+  /// and the screen was asked for the number and given the plain name, so the
+  /// file it had and the file the part wanted were never the same one.
+  Map<String, dynamic> toWire({
+    SlotFit? fit,
+    Map<String, String>? names,
+    Map<String, String>? paths,
+  }) => <String, dynamic>{
+    'id': id,
+    'kind': slotKindWire(kind),
+    'fit': slotFitWire(fit ?? this.fit),
+    'play': slotPlayWire(play),
+    if (kind == SlotKind.images) 'intervalMs': intervalMs,
+    'files': <String>[
+      for (final String f in files)
+        paths?[f] ?? names?[baseName(f)] ?? baseName(f),
+    ],
+  };
 
   Map<String, dynamic> toJson() => <String, dynamic>{
     'id': id,
@@ -257,6 +274,28 @@ class PlaylistSlot {
 String baseName(String path) {
   final int cut = path.lastIndexOf(RegExp(r'[\\/]'));
   return cut < 0 ? path : path.substring(cut + 1);
+}
+
+/// The name a file goes to the screen under.
+///
+/// The name the person sees in the list is his own and stays exactly as it is,
+/// spaces, brackets, Arabic and all. What travels to the screen is a plain
+/// ASCII name worked out from the file itself, so nothing on the way can
+/// mangle it into a name the screen never gets. The same file always gets the
+/// same name, so a show that is sent twice does not fill the screen's stick
+/// with copies.
+String wireNameFor(MediaItem item) {
+  final int dot = item.name.lastIndexOf('.');
+  final String ext = dot > 0 ? item.name.substring(dot + 1).toLowerCase() : '';
+  final String seed = item.path.isEmpty ? item.name : item.path;
+  int hash = 0x811c9dc5;
+  for (final int unit in seed.codeUnits) {
+    hash ^= unit;
+    hash = (hash * 0x01000193) & 0xffffffff;
+  }
+  final String base =
+      'kayan-${hash.toRadixString(16).padLeft(8, '0').substring(0, 8)}';
+  return ext.isEmpty ? base : '$base.$ext';
 }
 
 /// What kind a file is by its extension, or null when the screen takes none of
@@ -742,8 +781,12 @@ class Playlist {
   }) {
     // A file the screen could not keep under its own name is sent under a name
     // it did keep, so the show never points at something that is not there.
+    Map<String, String> byPath = <String, String>{
+      for (final MediaItem i in items)
+        i.path: fileNames?[i.name] ?? wireNameFor(i),
+    };
     Map<String, dynamic> item(MediaItem i) => <String, dynamic>{
-      'file': fileNames?[i.name] ?? i.name,
+      'file': fileNames?[i.name] ?? wireNameFor(i),
       'kind': i.kind == MediaKind.video ? 'video' : 'image',
       'title': i.name,
       'durationMs': i.kind == MediaKind.image ? i.seconds * 1000 : 0,
@@ -764,6 +807,7 @@ class Playlist {
                   wireSlots()[i].toWire(
                     fit: fitFor(i),
                     names: fileNames,
+                    paths: byPath,
                   ),
               ],
             }
@@ -956,7 +1000,10 @@ enum TickerDirection { rightToLeft, leftToRight }
 /// strip lands in the same spot on a small screen and a big one.
 class Ticker {
   Ticker({
-    this.enabled = false,
+    // The strip starts switched on: the screen hides it while there is no
+    // text, and a strip that is off by default reads as a strip that does not
+    // work when the words never appear.
+    this.enabled = true,
     this.text = '',
     this.speed = 60,
     this.direction = TickerDirection.rightToLeft,
@@ -1104,7 +1151,10 @@ class Ticker {
   static Ticker fromJson(Object? raw) {
     if (raw is! Map) return Ticker();
     return Ticker(
-        enabled: (raw['enabled'] as bool?) ?? false,
+        // A show saved before the strip had a switch, or saved without the
+        // key, opens with the strip showing: nothing hides it unless somebody
+        // switched it off.
+        enabled: (raw['enabled'] as bool?) ?? true,
         text: (raw['text'] as String?) ?? '',
         speed: (raw['speed'] as num?)?.toInt() ?? 60,
         direction: <String>{'leftToRight', 'ltr'}.contains(raw['direction'])

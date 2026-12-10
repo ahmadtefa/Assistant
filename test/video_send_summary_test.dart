@@ -108,15 +108,17 @@ void main() {
       final FakeScreen screen = FakeScreen();
       await screen.start();
       final TvController tv = await _paired(screen);
+      final Playlist show0 = _show(source.path);
       final bool done = await tv.sendShow(
-        _show(source.path),
+        show0,
         // Reading the item gives the source bytes: if they reach the screen the
         // prepared file was ignored.
         (MediaItem i) => File(i.path).readAsBytes(),
         videoPrep: _Fixed(prepared.path),
       );
       expect(done, isTrue, reason: tv.problem ?? '');
-      expect(screen.files['BB.mp4'], <int>[9, 9]);
+      final String wire = wireNameFor(show0.items.first);
+      expect(screen.files[wire], <int>[9, 9]);
       expect(screen.uploadedBytes, 2);
       tv.dispose();
       await screen.stop();

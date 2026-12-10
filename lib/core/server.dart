@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'discovery.dart';
+import 'format.dart';
 import 'models.dart';
 import 'protocol.dart';
 import 'store.dart';
@@ -352,33 +352,7 @@ class AssistantServer {
         return;
       }
       if (path == '/files' && req.method == 'POST') {
-        const int maxBytes = 25 * 1024 * 1024;
-        if (req.contentLength > maxBytes) {
-          req.response.statusCode = HttpStatus.requestEntityTooLarge;
-          await req.response.close();
-          return;
-        }
-        final BytesBuilder builder = BytesBuilder(copy: false);
-        await for (final List<int> chunk in req) {
-          builder.add(chunk);
-        }
-        final List<int> bytes = builder.takeBytes();
-        if (bytes.length > maxBytes) {
-          req.response.statusCode = HttpStatus.requestEntityTooLarge;
-          await req.response.close();
-          return;
-        }
-        final String name = req.uri.queryParameters['name'] ?? 'file';
-        final String mime =
-            req.uri.queryParameters['mime'] ?? 'application/octet-stream';
-        final String id = newId('f');
-        await store.writeFile(id, bytes);
-        await _json(req.response, <String, dynamic>{
-          'id': id,
-          'name': name,
-          'mime': mime,
-          'size': bytes.length,
-        });
+        await _receiveFile(req);
         return;
       }
       if (path.startsWith('/files/')) {
@@ -415,6 +389,67 @@ class AssistantServer {
     res.headers.contentType = ContentType.json;
     res.write(jsonEncode(body));
     await res.close();
+  }
+
+  /// Refuses a request with the reason and what the person can do about it.
+  ///
+  /// The program that asks reads these two lines and shows them; a refusal
+  /// with no words in it is what leaves somebody guessing.
+  Future<void> _refuse(
+    HttpResponse res,
+    int status,
+    String why,
+    String fix,
+  ) async {
+    res.statusCode = status;
+    await _json(res, <String, dynamic>{'error': why, 'fix': fix});
+  }
+
+  /// Takes one file and puts it on this machine's disk.
+  ///
+  /// The file is written as it arrives instead of being held in memory: a
+  /// video from a phone is hundreds of megabytes, and this program also holds
+  /// the office, so it must not be killed for lack of memory. There is no size
+  /// the office refuses; the only real wall is the room left on the disk, and
+  /// that is said in words the person can act on.
+  Future<void> _receiveFile(HttpRequest req) async {
+    final String name = req.uri.queryParameters['name'] ?? 'file';
+    final String mime =
+        req.uri.queryParameters['mime'] ?? 'application/octet-stream';
+    final String id = newId('f');
+    final File target = store.fileFor(id);
+    final File partial = File('${target.path}.part');
+    try {
+      await store.filesDir.create(recursive: true);
+      final IOSink sink = partial.openWrite();
+      try {
+        await sink.addStream(req);
+      } finally {
+        await sink.close();
+      }
+      final int size = await partial.length();
+      await partial.rename(target.path);
+      await _json(req.response, <String, dynamic>{
+        'id': id,
+        'name': name,
+        'mime': mime,
+        'size': size,
+      });
+    } catch (e) {
+      try {
+        if (await partial.exists()) await partial.delete();
+      } catch (_) {}
+      final int? want = req.contentLength > 0 ? req.contentLength : null;
+      await _refuse(
+        req.response,
+        HttpStatus.insufficientStorage,
+        'الملف مش اتحفظ على جهاز السكرتارية.',
+        'اتأكد إن فيه مساحة فاضية على قرص الجهاز'
+            '${want == null ? '' : ' (الملف ${fmtSize(want)})'}، '
+            'وبعدها ابعت الملف تاني. لو المساحة فاضية، شوف صلاحية الكتابة '
+            'في مجلد بيانات البرنامج.',
+      );
+    }
   }
 
   // ------------------------------------------------------------ WebSocket

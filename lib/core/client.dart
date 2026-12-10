@@ -831,15 +831,39 @@ class ManagerClient extends ChangeNotifier {
 
   // ---------------------------------------------------------------- files
 
+  /// Why the last file upload failed, in words that say what to do about it.
+  /// Null when the file went through.
+  String? lastFileError;
+
   /// Sends one file to the secretary program and returns its stored id.
+  ///
+  /// The file goes up as it sits on the disk, never through memory, so the
+  /// size of it is the disk's business and not the program's. When it does
+  /// not go through, [lastFileError] says why and what to do.
   Future<Map<String, dynamic>?> uploadFile({
     required String path,
     required String name,
     required String mime,
   }) async {
+    lastFileError = null;
     final String? host = serverHost;
     final int? port = serverPort;
-    if (host == null || port == null) return null;
+    if (host == null || port == null) {
+      lastFileError =
+          'البرنامج مش متصل بالسكرتارية دلوقتي. اتأكد إن الاتصال شغال '
+          '(اللمبة الخضرا فوق) وبعدها ابعت الملف تاني.';
+      return null;
+    }
+    final File f = File(path);
+    int length;
+    try {
+      length = await f.length();
+    } catch (_) {
+      lastFileError =
+          'الملف مش مقروء من مكانه ($path). انقله لمجلد على الجهاز أو على '
+          'الفلاشة، وبعدها اختاره تاني.';
+      return null;
+    }
     final HttpClient http = HttpClient();
     try {
       final Uri uri = Uri(
@@ -850,18 +874,53 @@ class ManagerClient extends ChangeNotifier {
         queryParameters: <String, String>{'name': name, 'mime': mime},
       );
       final HttpClientRequest req = await http.postUrl(uri);
-      final File f = File(path);
-      req.headers.contentLength = await f.length();
+      req.headers.contentLength = length;
       await req.addStream(f.openRead());
       final HttpClientResponse res = await req.close();
       final String body = await res.transform(utf8.decoder).join();
-      if (res.statusCode != HttpStatus.ok) return null;
+      if (res.statusCode != HttpStatus.ok) {
+        lastFileError = _refusal(body) ??
+            'السكرتارية رفضت الملف (رد رقم ${res.statusCode}). جرّب تاني، '
+                'ولو فضلت المشكلة قول للسكرتارية تشوف قرص جهازها.';
+        return null;
+      }
       final Object? decoded = jsonDecode(body);
-      return decoded is Map ? Map<String, dynamic>.from(decoded) : null;
-    } catch (_) {
+      if (decoded is! Map) {
+        lastFileError =
+            'السكرتارية استلمت الملف بس ردها مش مفهوم. ابعت الملف تاني.';
+        return null;
+      }
+      return Map<String, dynamic>.from(decoded);
+    } on SocketException {
+      lastFileError =
+          'الاتصال بالسكرتارية اتقطع والملف كان بيروح. اتأكد إن الجهازين على '
+          'نفس الشبكة وبعدها ابعت الملف تاني.';
+      return null;
+    } on HttpException {
+      lastFileError =
+          'الرفع وقف في النص. جرّب تاني، ولو وقف في نفس المكان شوف مساحة '
+          'قرص جهاز السكرتارية.';
+      return null;
+    } catch (e) {
+      lastFileError = 'الملف مش اتبعت ($e). جرّب تاني.';
       return null;
     } finally {
       http.close(force: true);
+    }
+  }
+
+  /// The reason the office gave for refusing a file, if it gave one.
+  static String? _refusal(String body) {
+    try {
+      final Object? raw = jsonDecode(body);
+      if (raw is! Map) return null;
+      final String why = (raw['error'] as String?)?.trim() ?? '';
+      final String fix = (raw['fix'] as String?)?.trim() ?? '';
+      final String both = <String>[why, fix].where((String s) => s.isNotEmpty)
+          .join(' ');
+      return both.isEmpty ? null : both;
+    } catch (_) {
+      return null;
     }
   }
 

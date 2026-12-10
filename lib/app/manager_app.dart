@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 
 import '../core/client.dart';
 import '../core/discovery.dart';
+import '../core/file_mime.dart';
 import '../core/format.dart';
 import '../core/startup_log.dart';
 import '../core/models.dart';
@@ -2386,9 +2387,17 @@ class _ManagerAppState extends State<ManagerApp> with WidgetsBindingObserver {
       allowedExtensions: imageExtensions,
     );
     if (picked.isEmpty) return;
-    final String? path = picked.first.path;
-    if (path == null) return;
-    setState(() => store.presentation.brand.logoPath = path);
+    final PlatformFile file = picked.first;
+    final String? path = file.path;
+    if (path == null) {
+      _toast(
+        'البرنامج مش قادر يوصل للصورة اللي اخترتها. انقلها لمجلد على الجهاز '
+        'أو على الفلاشة، وبعدها اختارها تاني.',
+      );
+      return;
+    }
+    final String kept = await _keepCopy(path, file.name);
+    setState(() => store.presentation.brand.logoPath = kept);
     await store.save();
   }
 
@@ -2909,22 +2918,30 @@ class _ManagerAppState extends State<ManagerApp> with WidgetsBindingObserver {
       final MediaKind media = kind == SlotKind.video
           ? MediaKind.video
           : MediaKind.image;
+      final String kept = await _keepCopy(path, f.name);
       ready.add(
         MediaItem(
           name: f.name,
-          path: path,
+          path: kept,
           kind: media,
-          aspect: media == MediaKind.image ? await _aspectOf(path) : 0,
+          aspect: media == MediaKind.image ? await _aspectOf(kept) : 0,
         ),
       );
     }
     int added = 0;
     setState(() {
       for (final MediaItem item in ready) {
-        if (!list.items.any((MediaItem i) => i.path == item.path)) {
+        // The same picture added twice is one picture: the show keeps one
+        // copy of it, and the part points at that copy.
+        final int at = list.items.indexWhere(
+          (MediaItem i) => i.name == item.name,
+        );
+        if (at < 0) {
           list.items.add(item);
+          if (!slot.files.contains(item.path)) slot.files.add(item.path);
+        } else if (!slot.files.contains(list.items[at].path)) {
+          slot.files.add(list.items[at].path);
         }
-        if (!slot.files.contains(item.path)) slot.files.add(item.path);
         added++;
       }
     });
@@ -2948,12 +2965,13 @@ class _ManagerAppState extends State<ManagerApp> with WidgetsBindingObserver {
       if (path == null) continue;
       final MediaKind? kind = kindOf(f.name);
       if (kind == null) continue;
+      final String kept = await _keepCopy(path, f.name);
       ready.add(
         MediaItem(
           name: f.name,
-          path: path,
+          path: kept,
           kind: kind,
-          aspect: kind == MediaKind.image ? await _aspectOf(path) : 0,
+          aspect: kind == MediaKind.image ? await _aspectOf(kept) : 0,
         ),
       );
     }
@@ -2988,6 +3006,32 @@ class _ManagerAppState extends State<ManagerApp> with WidgetsBindingObserver {
     final PictureSize? size = await imageSizeOfFile(path);
     if (size == null || size.height <= 0) return 0;
     return size.width / size.height;
+  }
+
+  /// A copy of a picked file inside the program's own folder.
+  ///
+  /// A phone hands the program a file in a folder the system is free to
+  /// empty, so a show that points at the picked place loses its pictures
+  /// after a while. The copy is what the show keeps and what goes to the
+  /// screen. When the copy cannot be made the file stays where it is, so the
+  /// show still works while it lasts.
+  Future<String> _keepCopy(String path, String name) async {
+    try {
+      final Directory dir = Directory(
+        '${(await AppSettings.dataDir()).path}${Platform.pathSeparator}media',
+      );
+      await dir.create(recursive: true);
+      final String safe = name.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
+      final String target =
+          '${dir.path}${Platform.pathSeparator}'
+          '${DateTime.now().microsecondsSinceEpoch}-$safe';
+      final File source = File(path);
+      if (await source.exists()) {
+        await source.copy(target);
+        return target;
+      }
+    } catch (_) {}
+    return path;
   }
 
   Future<void> _addWindow(PresentationStore store) async {
@@ -3174,24 +3218,27 @@ class _ManagerAppState extends State<ManagerApp> with WidgetsBindingObserver {
 
   Future<void> _attachTo(ManagerClient client, String toId) async {
     if (!client.online) {
-      _toast('الاتصال مقطوع. جرب تاني أول ما يرجع.');
+      _toast('الاتصال بالسكرتارية مقطوع. رجّع الشبكة وبعدها ابعت الملف.');
       return;
     }
-    final List<PlatformFile> picked = await FilePicker.pickFiles();
-    if (picked.isEmpty) return;
-    final PlatformFile file = picked.first;
+    final PlatformFile? file = await _pickOneFile();
+    if (file == null) return;
     final String? path = file.path;
-    if (path == null) return;
-    final String mime = file.extension == null || file.extension!.isEmpty
-        ? 'application/octet-stream'
-        : 'application/${file.extension}';
+    if (path == null) {
+      _toast(
+        'البرنامج مش قادر يوصل للملف اللي اخترته. انقله لمجلد على الجهاز أو '
+        'على الفلاشة، وبعدها اختاره تاني.',
+      );
+      return;
+    }
+    final String mime = _mimeOf(file);
     final Map<String, dynamic>? uploaded = await client.uploadFile(
       path: path,
       name: file.name,
       mime: mime,
     );
     if (uploaded == null) {
-      _toast('الملف مش اتبعت. اتأكد إن الاتصال شغال وجرب تاني.');
+      _toast(client.lastFileError ?? 'الملف مش اتبعت. جرّب تاني.');
       return;
     }
     await client.sendTo(
@@ -3204,26 +3251,46 @@ class _ManagerAppState extends State<ManagerApp> with WidgetsBindingObserver {
     );
   }
 
+  /// One file from the system dialog, or null when nothing was picked.
+  ///
+  /// A dialog that cannot open is said out loud: a paperclip that does
+  /// nothing at all is what makes a program look broken.
+  Future<PlatformFile?> _pickOneFile() async {
+    try {
+      final List<PlatformFile> picked = await FilePicker.pickFiles();
+      return picked.isEmpty ? null : picked.first;
+    } catch (e) {
+      _toast('نافذة اختيار الملف مش اتفتحت ($e). جرّب تاني.');
+      return null;
+    }
+  }
+
+  /// The type of the file, so the other side knows what it is looking at.
+  static String _mimeOf(PlatformFile file) => mimeForName(file.name);
+
   Future<void> _attachAnnouncement(ManagerClient client) async {
     if (!client.online) {
-      _toast('الاتصال مقطوع. جرب تاني أول ما يرجع.');
+      _toast('الاتصال بالسكرتارية مقطوع. رجّع الشبكة وبعدها ابعت الملف.');
       return;
     }
-    final List<PlatformFile> picked = await FilePicker.pickFiles();
-    if (picked.isEmpty) return;
-    final PlatformFile file = picked.first;
+    final PlatformFile? file = await _pickOneFile();
+    if (file == null) return;
     final String? path = file.path;
-    if (path == null) return;
-    final String mime = file.extension == null || file.extension!.isEmpty
-        ? 'application/octet-stream'
-        : 'application/${file.extension}';
+    if (path == null) {
+      _toast(
+        'البرنامج مش قادر يوصل للملف اللي اخترته. انقله لمجلد على الجهاز أو '
+        'على الفلاشة، وبعدها اختاره تاني.',
+      );
+      return;
+    }
+    final String mime = _mimeOf(file);
     final Map<String, dynamic>? uploaded = await client.uploadFile(
       path: path,
       name: file.name,
       mime: mime,
     );
     if (uploaded == null) {
-      _toast('الملف مش اتبعت. اتأكد إن الاتصال شغال وجرب تاني.');
+      _toast(client.lastFileError ?? 'الملف مش اتبعت. جرّب تاني.');
       return;
     }
     await client.announce(

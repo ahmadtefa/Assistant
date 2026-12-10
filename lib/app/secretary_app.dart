@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
+import '../core/file_mime.dart';
 import '../core/format.dart';
 import '../core/models.dart';
 import '../tv/tv_client.dart';
@@ -1814,52 +1815,73 @@ class _SecretaryAppState extends State<SecretaryApp>
     }
   }
 
-  Future<void> _attachAsSecretary(String deviceId) async {
-    final List<PlatformFile> picked = await FilePicker.pickFiles();
-    if (picked.isEmpty) return;
-    final PlatformFile file = picked.first;
-    List<int> bytes;
+  /// Says one line at the bottom of the window.
+  void _say(String words) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(words)));
+  }
+
+  /// Picks one file and copies it into the program's own folder.
+  ///
+  /// The copy is made on the disk, never through memory: a video from a
+  /// phone is hundreds of megabytes. Returns the stored id and its size, or
+  /// null when nothing was picked or the copy failed, and then the person is
+  /// told why instead of the paperclip doing nothing.
+  Future<({String id, String name, int size})?> _keepPickedFile() async {
+    final List<PlatformFile> picked;
     try {
-      bytes = await file.readAsBytes();
-    } catch (_) {
-      return;
+      picked = await FilePicker.pickFiles();
+    } catch (e) {
+      _say('نافذة اختيار الملف مش اتفتحت ($e). جرّب تاني.');
+      return null;
+    }
+    if (picked.isEmpty) return null;
+    final PlatformFile file = picked.first;
+    final String? path = file.path;
+    if (path == null) {
+      _say(
+        'البرنامج مش قادر يوصل للملف اللي اخترته. انقله لمجلد على الجهاز أو '
+        'على الفلاشة، وبعدها اختاره تاني.',
+      );
+      return null;
     }
     final String id = newId('f');
-    await _store!.writeFile(id, bytes);
-    final String mime = file.extension == null || file.extension!.isEmpty
-        ? 'application/octet-stream'
-        : 'application/${file.extension}';
+    try {
+      await _store!.copyFileInto(id, File(path));
+    } catch (_) {
+      _say(
+        'الملف مش اتقرأ من مكانه. انقله لمجلد على الجهاز وبعدها اختاره تاني.',
+      );
+      return null;
+    }
+    final int size = await _store!.fileFor(id).length();
+    return (id: id, name: file.name, size: size);
+  }
+
+  Future<void> _attachAsSecretary(String deviceId) async {
+    final ({String id, String name, int size})? kept = await _keepPickedFile();
+    if (kept == null) return;
     await _server!.sendMessageFromSecretary(
       deviceId,
       text: '',
-      fileId: id,
-      fileName: file.name,
-      fileMime: mime,
-      fileSize: bytes.length,
+      fileId: kept.id,
+      fileName: kept.name,
+      fileMime: mimeForName(kept.name),
+      fileSize: kept.size,
     );
   }
 
   Future<void> _attachAnnouncement() async {
-    final List<PlatformFile> picked = await FilePicker.pickFiles();
-    if (picked.isEmpty) return;
-    final PlatformFile file = picked.first;
-    List<int> bytes;
-    try {
-      bytes = await file.readAsBytes();
-    } catch (_) {
-      return;
-    }
-    final String id = newId('f');
-    await _store!.writeFile(id, bytes);
-    final String mime = file.extension == null || file.extension!.isEmpty
-        ? 'application/octet-stream'
-        : 'application/${file.extension}';
+    final ({String id, String name, int size})? kept = await _keepPickedFile();
+    if (kept == null) return;
     await _server!.announceFromSecretary(
       text: '',
-      fileId: id,
-      fileName: file.name,
-      fileMime: mime,
-      fileSize: bytes.length,
+      fileId: kept.id,
+      fileName: kept.name,
+      fileMime: mimeForName(kept.name),
+      fileSize: kept.size,
     );
   }
 }

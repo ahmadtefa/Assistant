@@ -67,6 +67,14 @@ class Store {
     await f.writeAsBytes(bytes, flush: true);
   }
 
+  /// Copies a file from where it sits on the disk, without reading it into
+  /// memory. A video from a phone is hundreds of megabytes, and a program
+  /// that holds the office must not be killed for lack of memory.
+  Future<void> copyFileInto(String id, File source) async {
+    await filesDir.create(recursive: true);
+    await source.copy(fileFor(id).path);
+  }
+
   Future<void> _queue = Future<void>.value();
 
   /// One write at a time: a message and a bell call arriving together must not

@@ -52,6 +52,11 @@ class FakeScreen {
   /// manifest it could not take.
   String? applyError;
 
+  /// When set, every upload is refused with this line and [fileErrorStatus],
+  /// the way a screen with no room or a full stick answers.
+  String? fileError;
+  int fileErrorStatus = 507;
+
   /// Drops the event lines the way a screen that restarts, or a Wi-Fi drop,
   /// does. The screen keeps listening, so the program can open a new one.
   Future<void> cutEvents() async {
@@ -181,6 +186,15 @@ class FakeScreen {
     if (path == '/api/v1/upload') {
       if (r.headers.value('authorization') != 'Bearer $token') {
         r.response.statusCode = 401;
+        await r.response.close();
+        return;
+      }
+      final String? refused = fileError;
+      if (refused != null) {
+        await r.fold<List<int>>(<int>[], (List<int> a, List<int> b) => a);
+        r.response.statusCode = fileErrorStatus;
+        r.response.headers.contentType = ContentType.json;
+        r.response.write(jsonEncode(<String, dynamic>{'error': refused}));
         await r.response.close();
         return;
       }

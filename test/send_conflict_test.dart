@@ -107,6 +107,19 @@ void main() {
     expect(tv.problem, contains('جزء مش معروف'));
   });
 
+  test('رفض الرفع بيقول كود الشاشة ونصها، مش اسم الملف', () async {
+    final FakeScreen screen = FakeScreen();
+    await screen.start();
+    screen.fileError = 'الفلاشة مليانة، مفيش مكان للملف';
+    final TvController tv = await _paired(screen);
+
+    final bool ok = await tv.sendShow(_show(picture), _read, revision: 1);
+    expect(ok, isFalse);
+    expect(tv.problem, contains('507'));
+    expect(tv.problem, contains('الفلاشة مليانة'));
+    expect(tv.problem, isNot(contains('غيّر اسم الملف')));
+  });
+
   test('اسم فيه مسافة بيتبعت باسم نضيف والعرض يشاور عليه', () async {
     final FakeScreen screen = FakeScreen();
     await screen.start();
@@ -153,8 +166,13 @@ void main() {
       revision: 1,
     );
     expect(ok, isFalse);
-    expect(tv.problem, contains('مش اترفع للشاشة'));
+    expect(tv.problem, contains('مش شايفة الملف'));
     expect(tv.problem, contains('a.png'));
+    expect(
+      tv.problem,
+      isNot(contains('غيّر اسم الملف')),
+      reason: 'the name the office gave the file is never the reason',
+    );
     expect(screen.applied, 0, reason: 'no manifest for a missing file');
   });
 

@@ -629,21 +629,33 @@ class TvController extends ChangeNotifier {
         _uploadingFile = item.name;
         _uploadProgress = total == 0 ? 0 : sentBefore / total;
         notifyListeners();
-        await _uploadWithRetry(
-          client,
-          wireNameFor(item),
-          bytes,
-          onProgress: (double part) {
-            final double overall = total == 0
-                ? 0
-                : (sentBefore + part * bytes.length) / total;
-            final double? shown = _uploadProgress;
-            if (shown == null || (overall - shown).abs() >= 0.01) {
-              _uploadProgress = overall;
-              notifyListeners();
-            }
-          },
-        );
+        try {
+          await _uploadWithRetry(
+            client,
+            wireNameFor(item),
+            bytes,
+            onProgress: (double part) {
+              final double overall = total == 0
+                  ? 0
+                  : (sentBefore + part * bytes.length) / total;
+              final double? shown = _uploadProgress;
+              if (shown == null || (overall - shown).abs() >= 0.01) {
+                _uploadProgress = overall;
+                notifyListeners();
+              }
+            },
+          );
+        } on TvError catch (e) {
+          // What the screen refused and why, in its own words and with its own
+          // code: the name the file has is ours and is never the reason.
+          _problem =
+              'الشاشة رفضت الملف «${item.name}» (كود ${e.statusCode}): '
+              '${e.message}';
+          _uploadProgress = null;
+          _uploadingFile = null;
+          notifyListeners();
+          return false;
+        }
         sentBefore += bytes.length;
       }
       // What the screen says it kept is the only proof the file is there. A
@@ -668,9 +680,9 @@ class TvController extends ChangeNotifier {
           for (final MapEntry<String, String> e in fileNames.entries) {
             if (kept.files.contains(e.value)) continue;
             _problem =
-                'الملف «${e.key}» مش اترفع للشاشة، والعرض مش هيتبعت بملف مش '
-                'عليها. غيّر اسم الملف لاسم من غير مسافات أو أقواس (زي a1.jpg) '
-                'وضيفه تاني.';
+                'الرفع وصل للشاشة، بس الشاشة مش شايفة الملف «${e.key}» في '
+                'قايمتها. ابعت تاني؛ ولو فضلت مش شايفاه ابعت صورة السجل ده '
+                'للدعم بالاسم الداخلي ${e.value}.';
             _uploadProgress = null;
             _uploadingFile = null;
             notifyListeners();

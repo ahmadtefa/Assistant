@@ -247,7 +247,10 @@ void main() {
       throwsA(
         isA<TvError>()
             .having((TvError e) => e.statusCode, 'status', 401)
-            .having((TvError e) => e.message, 'message', contains('PIN')),
+            // A screen that does not know this device wants a pairing code,
+            // not a network check: the line says the code, not «PIN» in
+            // English.
+            .having((TvError e) => e.message, 'message', contains('الربط')),
       ),
     );
     expect(screen.inKiosk, isTrue);

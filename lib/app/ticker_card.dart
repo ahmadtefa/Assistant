@@ -27,6 +27,7 @@ class TickerCard extends StatefulWidget {
     required this.ticker,
     required this.onChanged,
     required this.onSend,
+    this.onProblem,
     this.sending = false,
   });
 
@@ -38,6 +39,10 @@ class TickerCard extends StatefulWidget {
 
   /// Sends the strip to the screen. Returns true when the screen took it.
   final Future<bool> Function(Ticker ticker) onSend;
+
+  /// The reason the last send failed, in the program's own words, so the
+  /// message he reads says what to do instead of where to look.
+  final String? Function()? onProblem;
 
   final bool sending;
 
@@ -433,14 +438,22 @@ class _TickerCardState extends State<TickerCard> {
                     final bool ok = await widget.onSend(t);
                     if (!mounted) return;
                     setState(() => _sending = false);
+                    // A send that worked while the strip is switched off is
+                    // not a failure, and saying «الشريط وقف» alone reads as
+                    // one. The line says what happened and what to do.
+                    final String reason = widget.onProblem?.call() ?? '';
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
                         content: Text(
                           ok
                               ? (t.enabled
                                     ? 'الشريط ظهر على الشاشة'
-                                    : 'الشريط وقف')
-                              : 'الشريط مش اتبعت. السبب مكتوب تحت.',
+                                    : 'الشريط وقف على الشاشة لأن مفتاح «شغال» '
+                                          'مقفول. شغّله وابعت تاني.')
+                              : (reason.isEmpty
+                                    ? 'الشريط مش اتبعت. جرّب تاني، ولو فضل '
+                                          'كده اتأكد إن الشاشة شغالة على نفس الشبكة.'
+                                    : 'الشريط مش اتبعت: $reason'),
                         ),
                       ),
                     );

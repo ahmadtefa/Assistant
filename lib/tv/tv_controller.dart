@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:async';
 import 'dart:io';
 
@@ -628,6 +629,19 @@ class TvController extends ChangeNotifier {
       }
       final String playlistId = 'show-${DateTime.now().millisecondsSinceEpoch}';
       int used = revision;
+      // The screen refuses a revision it has already passed, so the number it
+      // keeps is read first and the new one starts above it. Asking first
+      // means the ordinary send never has to be refused to learn the number.
+      try {
+        final Map<String, dynamic>? saved = await client.savedPlaylist();
+        final int? kept = saved == null
+            ? null
+            : revisionFromErrorBody(jsonEncode(saved));
+        if (kept != null && kept >= used) used = kept + 1;
+      } catch (_) {
+        // A screen that does not answer this question still gets the show;
+        // the 409 below is the second way to learn the number.
+      }
       try {
         await client.applyManifest(
           show.toManifest(

@@ -20,6 +20,7 @@ class LayoutCard extends StatelessWidget {
     required this.onAddFiles,
     required this.onSplit,
     required this.onSingleImage,
+    this.onAddMedia,
     this.onNote,
   });
 
@@ -36,6 +37,11 @@ class LayoutCard extends StatelessWidget {
 
   /// One picture on the whole screen, and nothing else.
   final VoidCallback onSingleImage;
+
+  /// Opens the file picker for the whole show. Pressing a part button on a
+  /// show with no files lands here, so the person is never told to split
+  /// files he has no way to add.
+  final VoidCallback? onAddMedia;
 
   /// Says out loud what left a part when its kind changed.
   final void Function(String)? onNote;
@@ -188,14 +194,21 @@ class LayoutCard extends StatelessWidget {
             const SizedBox(height: 8),
             Row(
               children: <Widget>[
+                // Both stay live from the first moment. On a show with no
+                // files they open the picker instead, because a button that
+                // does nothing leaves him with no way in.
                 OutlinedButton.icon(
-                  onPressed: list.items.isEmpty ? null : onSplit,
+                  onPressed: list.items.isEmpty
+                      ? (onAddMedia ?? onSplit)
+                      : onSplit,
                   icon: const Icon(Icons.grid_view, size: 18),
                   label: const Text('قسّم على أجزاء'),
                 ),
                 const SizedBox(width: 8),
                 OutlinedButton.icon(
-                  onPressed: list.items.isEmpty ? null : onSingleImage,
+                  onPressed: list.items.isEmpty
+                      ? (onAddMedia ?? onSingleImage)
+                      : onSingleImage,
                   icon: const Icon(Icons.crop_original, size: 18),
                   label: const Text('صورة واحدة'),
                 ),

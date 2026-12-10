@@ -24,6 +24,21 @@ class FakeScreen {
   /// is refused, the way the real screen refuses it.
   int applied = 0;
 
+  /// The real screen also refuses the number it already has, not only an older
+  /// one. Off by default so the older tests keep the answer they were written
+  /// for; a test about the conflict turns it on.
+  bool strictRevision = false;
+
+  /// The token this screen accepts. A screen that was installed again keeps
+  /// none of the old tokens, so a test can put another one here.
+  String screenToken = token;
+
+  void forgetToken() => screenToken = 'tok-new-after-reinstall';
+
+  /// A refusal the screen writes itself, the way a real one explains a
+  /// manifest it could not take.
+  String? applyError;
+
   /// Drops the event lines the way a screen that restarts, or a Wi-Fi drop,
   /// does. The screen keeps listening, so the program can open a new one.
   Future<void> cutEvents() async {
@@ -180,7 +195,8 @@ class FakeScreen {
     final Map<String, dynamic> j = body.isEmpty
         ? <String, dynamic>{}
         : Map<String, dynamic>.from(jsonDecode(body) as Map);
-    final bool authed = r.headers.value('authorization') == 'Bearer $token';
+    final bool authed =
+        r.headers.value('authorization') == 'Bearer $screenToken';
 
     if (path == '/ws') {
       _sockets.add(await WebSocketTransformer.upgrade(r));
@@ -305,7 +321,12 @@ class FakeScreen {
     } else if (path == '/api/v1/apply') {
       final int revision = (j['revision'] as num?)?.toInt() ?? 0;
       r.response.headers.contentType = ContentType.json;
-      if (revision < applied) {
+      final String? own = applyError;
+      if (own != null) {
+        r.response.statusCode = 400;
+        r.response.write(jsonEncode(<String, dynamic>{'error': own}));
+      } else if (revision < applied ||
+          (strictRevision && revision == applied)) {
         r.response.statusCode = 409;
         r.response.write(
           jsonEncode(<String, dynamic>{

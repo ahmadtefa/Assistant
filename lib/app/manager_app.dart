@@ -2059,14 +2059,18 @@ class _ManagerAppState extends State<ManagerApp> with WidgetsBindingObserver {
           onAddFiles: (PlaylistSlot slot) => _addMediaToSlot(store, slot),
           onSplit: () => _splitIntoSlots(store),
           onSingleImage: () => _oneImage(store),
+          onAddMedia: () => _addMedia(store),
           onNote: _toast,
         ),
         const SizedBox(height: 8),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 4),
           child: Text(
-            'الصور بتاخد ${list.roundSeconds} ثانية في اللفة'
-            '${list.videoCount > 0 ? '، و${list.videoCount} فيديو بيلعب لآخره' : ''}.',
+            list.items.isEmpty
+                ? 'لسه مفيش ملفات، فمفيش لفة. ضيف صور أو فيديوهات، وكل صورة '
+                      'بتاخد $defaultImageSeconds ثواني إلا لو غيّرتها.'
+                : 'الصور بتاخد ${list.roundSeconds} ثانية في اللفة'
+                      '${list.videoCount > 0 ? '، و${list.videoCount} فيديو بيلعب لآخره' : ''}.',
             style: const TextStyle(fontSize: 12, color: Brand.mute),
           ),
         ),
@@ -2428,6 +2432,7 @@ class _ManagerAppState extends State<ManagerApp> with WidgetsBindingObserver {
   Widget _tickerCard(PresentationStore store) => TickerCard(
     ticker: store.presentation.ticker,
     onChanged: store.save,
+    onProblem: () => _tv?.problem,
     onSend: (Ticker t) async {
       final bool ok =
           await (_tv?.setTicker(
@@ -2897,19 +2902,34 @@ class _ManagerAppState extends State<ManagerApp> with WidgetsBindingObserver {
     store.save();
   }
 
+  /// Opens the file picker and says why when the window does not open.
+  ///
+  /// A press that shows nothing at all is the worst answer: it looks like the
+  /// program ignores him, and he has no way to tell what went wrong.
+  Future<List<PlatformFile>?> _pickMedia(List<String> allowed) async {
+    try {
+      return await FilePicker.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: allowed,
+      );
+    } catch (e) {
+      _toast('نافذة اختيار الملفات مش اتفتحت ($e). جرّب تاني.');
+      return null;
+    }
+  }
+
   /// Adds files to one part only. The files join the show's list as well,
   /// because the program uploads everything it is asked to show.
   Future<void> _addMediaToSlot(
     PresentationStore store,
     PlaylistSlot slot,
   ) async {
-    final List<PlatformFile> picked = await FilePicker.pickFiles(
-      type: FileType.custom,
-      allowedExtensions: slot.kind == SlotKind.video
+    final List<PlatformFile>? picked = await _pickMedia(
+      slot.kind == SlotKind.video
           ? <String>[...videoExtensions]
           : <String>[...imageExtensions],
     );
-    if (picked.isEmpty) return;
+    if (picked == null || picked.isEmpty) return;
     final Playlist list = store.presentation.playlist;
     final List<MediaItem> ready = <MediaItem>[];
     for (final PlatformFile f in picked) {
@@ -2957,11 +2977,11 @@ class _ManagerAppState extends State<ManagerApp> with WidgetsBindingObserver {
   }
 
   Future<void> _addMedia(PresentationStore store) async {
-    final List<PlatformFile> picked = await FilePicker.pickFiles(
-      type: FileType.custom,
-      allowedExtensions: <String>[...imageExtensions, ...videoExtensions],
-    );
-    if (picked.isEmpty) return;
+    final List<PlatformFile>? picked = await _pickMedia(<String>[
+      ...imageExtensions,
+      ...videoExtensions,
+    ]);
+    if (picked == null || picked.isEmpty) return;
     final Playlist list = store.presentation.playlist;
     final List<MediaItem> ready = <MediaItem>[];
     for (final PlatformFile f in picked) {
@@ -3158,7 +3178,11 @@ class _ManagerAppState extends State<ManagerApp> with WidgetsBindingObserver {
     if (mounted) setState(() {});
     await store.save();
     final TvController? tv = _tv;
-    if (tv == null) return;
+    if (tv == null) {
+      // Silence here would read as a send that worked.
+      _toast('البرنامج لسه بيفتح. استنى لحظة واضغط «إرسال للشاشة» تاني.');
+      return;
+    }
     setState(() => _sending = true);
     // The screen refuses a revision it has already passed, so every send
     // carries a number newer than the last one this program used on that
@@ -3173,7 +3197,14 @@ class _ManagerAppState extends State<ManagerApp> with WidgetsBindingObserver {
       store.presentation.playlist,
       (MediaItem item) => File(item.path).readAsBytes(),
       revision: usedRevision,
-      onRevisionUsed: (int used) => usedRevision = used,
+      onRevisionUsed: (int used) {
+        // Kept the moment the screen took the show, not at the end of the
+        // send: a send that stops later still moved the screen forward, and
+        // the next one has to carry a newer number than that.
+        usedRevision = used;
+        _settings?.screenRevisions[screenKey] = used;
+        unawaited(_settings?.save() ?? Future<void>.value());
+      },
       windows: store.presentation.windows,
       ticker: store.presentation.ticker,
       power: store.presentation.power,

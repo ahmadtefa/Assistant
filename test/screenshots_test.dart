@@ -306,6 +306,79 @@ void main() {
     } catch (_) {}
   }, skip: !_enabled);
 
+  testWidgets('the manager program: the show with no files yet', (
+    WidgetTester tester,
+  ) async {
+    HttpOverrides.global = null;
+    final Directory dir = await Directory.systemTemp.createTemp('shots_empty');
+    _mockDocuments(dir.path);
+    final Directory data = Directory(
+      '${dir.path}${Platform.pathSeparator}KayanAssistant',
+    );
+    await data.create(recursive: true);
+    final Store store = await Store.open(
+      Directory('${data.path}${Platform.pathSeparator}server'),
+    );
+    store.state.secretaryName = 'سكرتاريا كيان';
+    store.state.status = SecretaryStatus.available;
+    await store.save();
+    final AssistantServer server = AssistantServer(
+      store,
+      selfId: 'dev-secretary',
+      selfName: 'سكرتاريا كيان',
+    );
+    await server.start();
+    server.state.devices.add(
+      Device(id: 'dev-ahmed', name: 'أحمد', addedAt: nowIso()),
+    );
+    await File(
+      '${data.path}${Platform.pathSeparator}settings.json',
+    ).writeAsString(
+      '{"deviceId":"dev-ahmed","name":"أحمد","named":true,'
+      '"chosenServerId":"${server.state.serverId}",'
+      '"chosenServerName":"سكرتاريا كيان",'
+      '"kioskExitHash":"${kioskExitFingerprint('كيان-2026')}"}',
+    );
+    // A show nobody has added a file to yet: the state he is in the moment
+    // he opens the tab for the first time.
+    await File(
+      '${data.path}${Platform.pathSeparator}presentation.json',
+    ).writeAsString('{"playlist":{"layout":"auto","items":[]},"windows":[]}');
+
+    final FakeScreen tvScreen = FakeScreen();
+    await tvScreen.start();
+    final TvController tv = await _pairedScreen(tvScreen, 'manager');
+
+    await _size(tester, 390, 844);
+    await tester.pumpWidget(
+      _shell(
+        RepaintBoundary(
+          key: const ValueKey<String>('shot'),
+          child: ManagerApp(connectPort: server.port, tvController: tv),
+        ),
+      ),
+    );
+    await _settle(tester);
+
+    await tester.tap(find.text('العرض').last);
+    await _settle(tester);
+    await _shot(tester, 'manager-presentation-empty');
+
+    // The parts card, where the buttons used to be greyed out on an empty
+    // show: the same picture Ahmed sent, after the fix.
+    await tester.drag(find.byType(ListView).first, const Offset(0, -430));
+    await _settle(tester);
+    await _shot(tester, 'manager-presentation-empty-parts');
+
+    await tvScreen.stop();
+    await tester.pumpWidget(const SizedBox.shrink());
+    await _settle(tester);
+    tester.takeException();
+    try {
+      await dir.delete(recursive: true);
+    } catch (_) {}
+  }, skip: !_enabled);
+
   testWidgets('the manager program: home, tasks, announcements, no connection', (
     WidgetTester tester,
   ) async {

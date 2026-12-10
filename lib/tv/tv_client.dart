@@ -28,18 +28,28 @@ class TvError implements Exception {
     if (fromScreen.isNotEmpty) return fromScreen;
     switch (statusCode) {
       case 401:
-        return 'الشاشة مش عارفة الجهاز ده. الاقتران بكود الـPIN من جديد.';
+        return 'الشاشة عايزة ربط من جديد. اكتب كود الربط اللي بيظهر عليها.';
       case 403:
         return 'كود الـPIN غلط. الكود اللي على الشاشة بيتغير، اقراه تاني.';
       case 404:
         return 'الشاشة مش لاقية $about. التأكد إن برنامج الشاشة شغال.';
       case 409:
+        // Two different things answer 409: a call already answered, and a
+        // show whose revision the screen has passed. Saying «الاستدعاء» to
+        // someone sending a show sends him looking in the wrong place.
+        if (about.contains('apply') || about.contains('playlist')) {
+          return 'الشاشة عندها عرض أحدث. البرنامج بياخد رقمها ويبعت النسخة '
+              'الجديدة برقم أكبر لوحده، فابعت تاني مرة.';
+        }
         return 'الاستدعاء ده اترد عليه خلاص.';
       case 429:
         return 'طلبات كتير ورا بعض. الانتظار شوية وإعادة المحاولة.';
       case 0:
         return 'العنوان ده مش على الشبكة الداخلية. البرنامج بيتكلم مع أجهزة '
             'الشبكة الداخلية بس، من غير إنترنت.';
+      case 400:
+        return 'الشاشة رفضت العرض (400) من غير ما تكتب السبب. ابعت تاني، '
+            'ولو رفض تاني ابعت صورة الشاشة للدعم.';
       default:
         return 'الشاشة رفضت الطلب ($statusCode). التأكد إن برنامج الشاشة '
             'شغال على نفس الشبكة الداخلية.';

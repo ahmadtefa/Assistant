@@ -1823,66 +1823,74 @@ class _SecretaryAppState extends State<SecretaryApp>
     ).showSnackBar(SnackBar(content: Text(words)));
   }
 
-  /// Picks one file and copies it into the program's own folder.
+  /// Picks the files and copies each one into the program's own folder.
   ///
   /// The copy is made on the disk, never through memory: a video from a
-  /// phone is hundreds of megabytes. Returns the stored id and its size, or
-  /// null when nothing was picked or the copy failed, and then the person is
-  /// told why instead of the paperclip doing nothing.
-  Future<({String id, String name, int size})?> _keepPickedFile() async {
+  /// phone is hundreds of megabytes. Files that cannot be read are named in
+  /// the answer so the person knows which one did not go, and the rest carry
+  /// on in the order they were picked.
+  Future<List<({String id, String name, int size})>> _keepPickedFiles() async {
     final List<PlatformFile> picked;
     try {
       picked = await FilePicker.pickFiles();
     } catch (e) {
-      _say('نافذة اختيار الملف مش اتفتحت ($e). جرّب تاني.');
-      return null;
+      _say('نافذة اختيار الملفات مش اتفتحت ($e). جرّب تاني.');
+      return <({String id, String name, int size})>[];
     }
-    if (picked.isEmpty) return null;
-    final PlatformFile file = picked.first;
-    final String? path = file.path;
-    if (path == null) {
+    final List<({String id, String name, int size})> kept =
+        <({String id, String name, int size})>[];
+    final List<String> failed = <String>[];
+    for (final PlatformFile file in picked) {
+      final String? path = file.path;
+      if (path == null) {
+        failed.add('${file.name}: مش قادر أوصل مكانه');
+        continue;
+      }
+      final String id = newId('f');
+      try {
+        await _store!.copyFileInto(id, File(path));
+      } catch (_) {
+        failed.add('${file.name}: مش مقروء من مكانه');
+        continue;
+      }
+      final int size = await _store!.fileFor(id).length();
+      kept.add((id: id, name: file.name, size: size));
+    }
+    if (failed.isNotEmpty) {
       _say(
-        'البرنامج مش قادر يوصل للملف اللي اخترته. انقله لمجلد على الجهاز أو '
-        'على الفلاشة، وبعدها اختاره تاني.',
+        'اتضاف ${kept.length}، وفشل ${failed.length}: ${failed.join(' — ')}',
       );
-      return null;
     }
-    final String id = newId('f');
-    try {
-      await _store!.copyFileInto(id, File(path));
-    } catch (_) {
-      _say(
-        'الملف مش اتقرأ من مكانه. انقله لمجلد على الجهاز وبعدها اختاره تاني.',
-      );
-      return null;
-    }
-    final int size = await _store!.fileFor(id).length();
-    return (id: id, name: file.name, size: size);
+    return kept;
   }
 
   Future<void> _attachAsSecretary(String deviceId) async {
-    final ({String id, String name, int size})? kept = await _keepPickedFile();
-    if (kept == null) return;
-    await _server!.sendMessageFromSecretary(
-      deviceId,
-      text: '',
-      fileId: kept.id,
-      fileName: kept.name,
-      fileMime: mimeForName(kept.name),
-      fileSize: kept.size,
-    );
+    final List<({String id, String name, int size})> kept =
+        await _keepPickedFiles();
+    for (final ({String id, String name, int size}) file in kept) {
+      await _server!.sendMessageFromSecretary(
+        deviceId,
+        text: '',
+        fileId: file.id,
+        fileName: file.name,
+        fileMime: mimeForName(file.name),
+        fileSize: file.size,
+      );
+    }
   }
 
   Future<void> _attachAnnouncement() async {
-    final ({String id, String name, int size})? kept = await _keepPickedFile();
-    if (kept == null) return;
-    await _server!.announceFromSecretary(
-      text: '',
-      fileId: kept.id,
-      fileName: kept.name,
-      fileMime: mimeForName(kept.name),
-      fileSize: kept.size,
-    );
+    final List<({String id, String name, int size})> kept =
+        await _keepPickedFiles();
+    for (final ({String id, String name, int size}) file in kept) {
+      await _server!.announceFromSecretary(
+        text: '',
+        fileId: file.id,
+        fileName: file.name,
+        fileMime: mimeForName(file.name),
+        fileSize: file.size,
+      );
+    }
   }
 }
 

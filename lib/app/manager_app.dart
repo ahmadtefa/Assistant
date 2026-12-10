@@ -23,6 +23,7 @@ import 'brand_name_block.dart';
 import 'conversation.dart';
 import 'sounds.dart';
 import 'pairing.dart';
+import 'picture_convert.dart';
 import 'permissions.dart';
 import 'layout_card.dart';
 import 'model_field.dart';
@@ -2918,10 +2919,12 @@ class _ManagerAppState extends State<ManagerApp> with WidgetsBindingObserver {
       final MediaKind media = kind == SlotKind.video
           ? MediaKind.video
           : MediaKind.image;
-      final String kept = await _keepCopy(path, f.name);
+      final String kept = media == MediaKind.image
+          ? await _pictureForShow(path, f.name)
+          : await _keepCopy(path, f.name);
       ready.add(
         MediaItem(
-          name: f.name,
+          name: _shownName(f.name, kept),
           path: kept,
           kind: media,
           aspect: media == MediaKind.image ? await _aspectOf(kept) : 0,
@@ -2965,10 +2968,12 @@ class _ManagerAppState extends State<ManagerApp> with WidgetsBindingObserver {
       if (path == null) continue;
       final MediaKind? kind = kindOf(f.name);
       if (kind == null) continue;
-      final String kept = await _keepCopy(path, f.name);
+      final String kept = kind == MediaKind.image
+          ? await _pictureForShow(path, f.name)
+          : await _keepCopy(path, f.name);
       ready.add(
         MediaItem(
-          name: f.name,
+          name: _shownName(f.name, kept),
           path: kept,
           kind: kind,
           aspect: kind == MediaKind.image ? await _aspectOf(kept) : 0,
@@ -3006,6 +3011,67 @@ class _ManagerAppState extends State<ManagerApp> with WidgetsBindingObserver {
     final PictureSize? size = await imageSizeOfFile(path);
     if (size == null || size.height <= 0) return 0;
     return size.width / size.height;
+  }
+
+
+  /// The name the show calls the file, which follows the copy it keeps.
+  static String _shownName(String picked, String kept) {
+    if (kept.toLowerCase().endsWith('.jpg') &&
+        PictureConvert.isHeic(picked)) {
+      return picked.replaceAll(
+        RegExp(r'\.(heic|heif)$', caseSensitive: false),
+        '.jpg',
+      );
+    }
+    return picked;
+  }
+
+  /// The picture the show keeps for a file the person picked.
+  ///
+  /// An iPhone's HEIC picture becomes a JPEG copy, with the converter beside
+  /// the manager on Windows and with the phone's own decoder on Android. The
+  /// original stays where it is; when no copy can be made the original goes
+  /// as it is and the reason is said once, instead of an empty box on the
+  /// screen with nothing to explain it.
+  Future<String> _pictureForShow(String path, String name) async {
+    if (!PictureConvert.isHeic(path)) return _keepCopy(path, name);
+    final Directory dir = Directory(
+      '${(await AppSettings.dataDir()).path}${Platform.pathSeparator}media',
+    );
+    try {
+      await dir.create(recursive: true);
+    } catch (_) {}
+    final String out =
+        '${dir.path}${Platform.pathSeparator}'
+        '${DateTime.now().microsecondsSinceEpoch}.jpg';
+    bool done = false;
+    if (Platform.isAndroid) {
+      done = await PictureConvert.phoneToJpeg(path, out);
+    } else if (Platform.isWindows) {
+      final VideoPrep? prep = await VideoPrep.locate();
+      if (prep != null) {
+        final ProcessResult r = await Process.run(prep.ffmpeg, <String>[
+          '-hide_banner',
+          '-nostdin',
+          '-y',
+          '-i',
+          path,
+          '-frames:v',
+          '1',
+          '-q:v',
+          '2',
+          out,
+        ]);
+        done = r.exitCode == 0 && await File(out).exists();
+      }
+    }
+    if (done) return out;
+    _toast(
+      'الصورة $name من نوع HEIC والبرنامج مش قادر يعمل منها نسخة تتعرض. '
+      'هتتبعت زي ما هي، ولو ماظهرتش على الشاشة حوّلها من الآيفون لـJPG '
+      '(الإعدادات ← الكاميرا ← Most Compatible) وابعت تاني.',
+    );
+    return _keepCopy(path, name);
   }
 
   /// A copy of a picked file inside the program's own folder.
@@ -3216,90 +3282,107 @@ class _ManagerAppState extends State<ManagerApp> with WidgetsBindingObserver {
 
   // ---------------------------------------------------------------- files
 
+  /// Sends the files the person picked, one after another.
+  ///
+  /// Every file goes on its own: one that fails is named with its reason and
+  /// the rest carry on, and the order is the order they were picked in.
   Future<void> _attachTo(ManagerClient client, String toId) async {
     if (!client.online) {
       _toast('الاتصال بالسكرتارية مقطوع. رجّع الشبكة وبعدها ابعت الملف.');
       return;
     }
-    final PlatformFile? file = await _pickOneFile();
-    if (file == null) return;
-    final String? path = file.path;
-    if (path == null) {
-      _toast(
-        'البرنامج مش قادر يوصل للملف اللي اخترته. انقله لمجلد على الجهاز أو '
-        'على الفلاشة، وبعدها اختاره تاني.',
-      );
-      return;
-    }
-    final String mime = _mimeOf(file);
-    final Map<String, dynamic>? uploaded = await client.uploadFile(
-      path: path,
-      name: file.name,
-      mime: mime,
-    );
-    if (uploaded == null) {
-      _toast(client.lastFileError ?? 'الملف مش اتبعت. جرّب تاني.');
-      return;
-    }
-    await client.sendTo(
-      toId,
-      text: '',
-      fileId: uploaded['id'] as String?,
-      fileName: uploaded['name'] as String?,
-      fileMime: uploaded['mime'] as String?,
-      fileSize: (uploaded['size'] as num?)?.toInt(),
+    final List<PlatformFile> files = await _pickFiles();
+    if (files.isEmpty) return;
+    await _sendFiles(
+      files,
+      (Map<String, dynamic> up) => client.sendTo(
+        toId,
+        text: '',
+        fileId: up['id'] as String?,
+        fileName: up['name'] as String?,
+        fileMime: up['mime'] as String?,
+        fileSize: (up['size'] as num?)?.toInt(),
+      ),
+      client,
     );
   }
-
-  /// One file from the system dialog, or null when nothing was picked.
-  ///
-  /// A dialog that cannot open is said out loud: a paperclip that does
-  /// nothing at all is what makes a program look broken.
-  Future<PlatformFile?> _pickOneFile() async {
-    try {
-      final List<PlatformFile> picked = await FilePicker.pickFiles();
-      return picked.isEmpty ? null : picked.first;
-    } catch (e) {
-      _toast('نافذة اختيار الملف مش اتفتحت ($e). جرّب تاني.');
-      return null;
-    }
-  }
-
-  /// The type of the file, so the other side knows what it is looking at.
-  static String _mimeOf(PlatformFile file) => mimeForName(file.name);
 
   Future<void> _attachAnnouncement(ManagerClient client) async {
     if (!client.online) {
       _toast('الاتصال بالسكرتارية مقطوع. رجّع الشبكة وبعدها ابعت الملف.');
       return;
     }
-    final PlatformFile? file = await _pickOneFile();
-    if (file == null) return;
-    final String? path = file.path;
-    if (path == null) {
+    final List<PlatformFile> files = await _pickFiles();
+    if (files.isEmpty) return;
+    await _sendFiles(
+      files,
+      (Map<String, dynamic> up) => client.announce(
+        text: '',
+        fileId: up['id'] as String?,
+        fileName: up['name'] as String?,
+        fileMime: up['mime'] as String?,
+        fileSize: (up['size'] as num?)?.toInt(),
+      ),
+      client,
+    );
+  }
+
+  /// Uploads each picked file and hands it to [deliver], saying where the
+  /// send has got to and which files did not go.
+  Future<void> _sendFiles(
+    List<PlatformFile> files,
+    Future<void> Function(Map<String, dynamic> uploaded) deliver,
+    ManagerClient client,
+  ) async {
+    int sent = 0;
+    final List<String> failed = <String>[];
+    for (int i = 0; i < files.length; i++) {
+      final PlatformFile file = files[i];
+      if (files.length > 1) {
+        _toast('بيتبعت ${i + 1} من ${files.length}: ${file.name}');
+      }
+      final String? path = file.path;
+      if (path == null) {
+        failed.add(
+          '${file.name}: البرنامج مش قادر يوصله من مكانه، انقله لمجلد على '
+          'الجهاز وبعدها اختاره تاني',
+        );
+        continue;
+      }
+      final Map<String, dynamic>? uploaded = await client.uploadFile(
+        path: path,
+        name: file.name,
+        mime: mimeForName(file.name),
+      );
+      if (uploaded == null) {
+        failed.add('${file.name}: ${client.lastFileError ?? 'مش اتبعت'}');
+        continue;
+      }
+      await deliver(uploaded);
+      sent++;
+    }
+    if (failed.isEmpty) {
       _toast(
-        'البرنامج مش قادر يوصل للملف اللي اخترته. انقله لمجلد على الجهاز أو '
-        'على الفلاشة، وبعدها اختاره تاني.',
+        files.length == 1 ? 'الملف اتبعت' : 'اتبعتوا ${files.length} ملف',
       );
       return;
     }
-    final String mime = _mimeOf(file);
-    final Map<String, dynamic>? uploaded = await client.uploadFile(
-      path: path,
-      name: file.name,
-      mime: mime,
+    _toast(
+      'اتبعت $sent، وفشل ${failed.length}: ${failed.join(' — ')}',
     );
-    if (uploaded == null) {
-      _toast(client.lastFileError ?? 'الملف مش اتبعت. جرّب تاني.');
-      return;
+  }
+
+  /// The files from the system dialog, in the order they were picked.
+  ///
+  /// A dialog that cannot open is said out loud: a paperclip that does
+  /// nothing at all is what makes a program look broken.
+  Future<List<PlatformFile>> _pickFiles() async {
+    try {
+      return await FilePicker.pickFiles();
+    } catch (e) {
+      _toast('نافذة اختيار الملفات مش اتفتحت ($e). جرّب تاني.');
+      return <PlatformFile>[];
     }
-    await client.announce(
-      text: '',
-      fileId: uploaded['id'] as String?,
-      fileName: uploaded['name'] as String?,
-      fileMime: uploaded['mime'] as String?,
-      fileSize: (uploaded['size'] as num?)?.toInt(),
-    );
   }
 
   Future<void> _download(ManagerClient client, ChatMessage m) async {

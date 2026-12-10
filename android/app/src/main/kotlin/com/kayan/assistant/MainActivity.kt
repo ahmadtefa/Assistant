@@ -12,6 +12,8 @@ import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.MediaPlayer
+import android.graphics.Bitmap
+import android.graphics.ImageDecoder
 import android.media.RingtoneManager
 import android.media.ToneGenerator
 import android.net.Uri
@@ -20,6 +22,8 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import java.io.File
+import java.io.FileOutputStream
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -103,9 +107,38 @@ class MainActivity : FlutterActivity() {
                         startKeepAlive()
                         result.success(null)
                     }
+                    "heicToJpeg" -> {
+                        val input = call.argument<String>("in")
+                        val output = call.argument<String>("out")
+                        if (input == null || output == null) {
+                            result.success(false)
+                        } else {
+                            result.success(heicToJpeg(input, output))
+                        }
+                    }
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    /// Writes a JPEG copy of an iPhone picture.
+    ///
+    /// Android 9 and later can read HEIC through the system decoder, so the
+    /// show can keep a copy every program can draw. Older phones cannot, and
+    /// the answer is false so the caller sends the original and says why
+    /// instead of showing an empty box.
+    private fun heicToJpeg(input: String, output: String): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return false
+        return try {
+            val source = ImageDecoder.createSource(File(input))
+            val bitmap = ImageDecoder.decodeBitmap(source)
+            FileOutputStream(output).use { out ->
+                bitmap.compress(Bitmap.CompressFormat.JPEG, 92, out)
+            }
+            true
+        } catch (e: Exception) {
+            false
+        }
     }
 
     /// The phone's own settings that the bell depends on. Each one is a

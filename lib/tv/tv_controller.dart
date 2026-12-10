@@ -680,6 +680,26 @@ class TvController extends ChangeNotifier {
         notifyListeners();
         return false;
       }
+      // The strip the screen kept has to be the strip that was sent. When it
+      // is not, the screen went back to its own default, and the office says
+      // so instead of leaving the person to notice it on the screen.
+      if (ticker != null && ticker.enabled) {
+        final Ticker keptTicker = Ticker.fromJson(
+          (_savedShow ?? <String, dynamic>{})['ticker'],
+        );
+        final bool sameStrip =
+            keptTicker.enabled &&
+            keptTicker.text.trim() == ticker.text.trim() &&
+            keptTicker.speed == ticker.speed;
+        if (!sameStrip) {
+          _problem =
+              'العرض وصل، بس الشاشة رجّعت شريط الكلام لإعداداته الأصلية. '
+              'ابعت الشريط تاني من تبويب العرض، وبعدها شوفه على الشاشة.';
+          _uploadProgress = null;
+          _uploadingFile = null;
+          notifyListeners();
+        }
+      }
       _uploadProgress = null;
       _uploadingFile = null;
       sendSummary = converted + asIs == 0

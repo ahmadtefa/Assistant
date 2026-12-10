@@ -16,6 +16,10 @@ const List<String> imageExtensions = <String>[
   'png',
   'webp',
   'bmp',
+  // The iPhone's own format. The program keeps a JPEG copy of it, because
+  // Windows cannot draw it and an older phone cannot either.
+  'heic',
+  'heif',
 ];
 // The containers the screen takes, as its protocol lists them.
 const List<String> videoExtensions = <String>[

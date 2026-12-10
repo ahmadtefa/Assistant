@@ -411,8 +411,9 @@ class Playlist {
   /// A show with no parts yet gets its parts from the files it already has, so
   /// the arrangement is what the screen is told instead of the old fixed
   /// template: the pictures are spread one per part up to the six the screen
-  /// takes, and the videos share one part of their own. A show that already has
-  /// parts keeps them and only changes how they sit.
+  /// takes, and each video gets a part of its own so two videos can play at the
+  /// same time. A show that already has parts keeps them and only changes how
+  /// they sit.
   void chooseArrangement(PlaylistLayout want) {
     layout = want;
     if (slots.isNotEmpty || items.isEmpty) return;
@@ -425,13 +426,7 @@ class Playlist {
     singleImage = false;
     final bool videoPart = videos.isNotEmpty;
     if (images.isEmpty) {
-      slots.add(
-        PlaylistSlot(
-          id: nextSlotId(),
-          kind: SlotKind.video,
-          files: <String>[for (final MediaItem v in videos) v.path],
-        ),
-      );
+      _addVideoParts(videos);
       return;
     }
     if (want == PlaylistLayout.single) {
@@ -444,7 +439,11 @@ class Playlist {
     } else {
       // One picture per part, up to the six the screen takes; the pictures
       // over that join the last part instead of being dropped.
-      final int parts = images.length.clamp(1, 6 - (videoPart ? 1 : 0));
+      // Every video keeps a part for itself, so the pictures take what is
+      // left of the six the screen takes.
+      final int videoParts = videos.length.clamp(0, 5);
+      final int room = 6 - videoParts;
+      final int parts = images.length.clamp(1, room < 1 ? 1 : room);
       for (int p = 0; p < parts; p++) {
         slots.add(PlaylistSlot(id: nextSlotId()));
       }
@@ -452,14 +451,31 @@ class Playlist {
         slots[i < parts ? i : parts - 1].files.add(images[i].path);
       }
     }
-    if (videoPart) {
-      slots.add(
-        PlaylistSlot(
-          id: nextSlotId(),
-          kind: SlotKind.video,
-          files: <String>[for (final MediaItem v in videos) v.path],
-        ),
+    if (videoPart) _addVideoParts(videos);
+  }
+
+  /// One part per video, so two videos can play at the same time.
+  ///
+  /// The screen takes six parts. The videos over that join the last video
+  /// part instead of being dropped, so nothing disappears from the show.
+  void _addVideoParts(List<MediaItem> videos) {
+    for (final MediaItem v in videos) {
+      if (slots.length < 6) {
+        slots.add(
+          PlaylistSlot(
+            id: nextSlotId(),
+            kind: SlotKind.video,
+            files: <String>[v.path],
+          ),
+        );
+        continue;
+      }
+      final int at = slots.lastIndexWhere(
+        (PlaylistSlot s) => s.kind == SlotKind.video,
       );
+      if (at >= 0 && !slots[at].files.contains(v.path)) {
+        slots[at].files.add(v.path);
+      }
     }
   }
 
@@ -503,13 +519,24 @@ class Playlist {
     final SlotKind want = item.kind == MediaKind.video
         ? SlotKind.video
         : SlotKind.images;
-    for (final PlaylistSlot slot in slots) {
-      if (slot.kind == want) {
-        if (!slot.files.contains(item.path)) slot.files.add(item.path);
-        return slot;
+    // Pictures join the part that shows pictures, the way they always have.
+    if (want == SlotKind.images) {
+      for (final PlaylistSlot slot in slots) {
+        if (slot.kind == want) {
+          if (!slot.files.contains(item.path)) slot.files.add(item.path);
+          return slot;
+        }
       }
     }
-    if (slots.length >= 6) return null;
+    // A video gets a part of its own, so two videos can play side by side
+    // instead of queueing in one pane. When the six parts the screen takes
+    // are used up, it joins the last video part.
+    if (slots.length >= 6) {
+      final int at = slots.lastIndexWhere((PlaylistSlot s) => s.kind == want);
+      if (at < 0) return null;
+      if (!slots[at].files.contains(item.path)) slots[at].files.add(item.path);
+      return slots[at];
+    }
     final PlaylistSlot made = PlaylistSlot(id: nextSlotId(), kind: want);
     made.files.add(item.path);
     slots.add(made);

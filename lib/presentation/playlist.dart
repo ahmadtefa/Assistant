@@ -50,14 +50,53 @@ MediaKind? kindOf(String name) {
   return null;
 }
 
+/// Characters that draw nothing but change how a string is laid out or
+/// compared: the direction marks an Arabic phone or a chat app puts around a
+/// Latin file name, and the zero-width joiners.
+bool _drawsNothing(int rune) =>
+    (rune >= 0x200B && rune <= 0x200F) ||
+    (rune >= 0x202A && rune <= 0x202E) ||
+    (rune >= 0x2066 && rune <= 0x2069) ||
+    rune == 0x061C ||
+    rune == 0xFEFF ||
+    rune < 0x20 ||
+    rune == 0x7F;
+
+/// The file's name with the invisible characters taken out.
+///
+/// A name that carries a direction mark looks the same on screen and is a
+/// different string to a screen that keeps the file under the name it was
+/// given, which is how a show ends up pointing at a file nobody can find. The
+/// name the person reads does not change: those characters draw nothing.
+String cleanName(String name) {
+  final StringBuffer out = StringBuffer();
+  for (final int rune in name.runes) {
+    if (_drawsNothing(rune)) continue;
+    out.writeCharCode(rune);
+  }
+  final String cleaned = out.toString().trim();
+  return cleaned.isEmpty ? 'file' : cleaned;
+}
+
+/// The extension a wire name may carry: letters and digits only, short enough
+/// to be one. Anything else is dropped rather than passed to the screen.
+String _wireExtension(String name) {
+  final int dot = name.lastIndexOf('.');
+  if (dot <= 0) return '';
+  final String raw = name.substring(dot + 1).toLowerCase();
+  final String cleaned = raw.replaceAll(RegExp(r'[^a-z0-9]'), '');
+  if (cleaned.isEmpty || cleaned.length > 5) return '';
+  return cleaned;
+}
+
 class MediaItem {
   MediaItem({
-    required this.name,
+    required String name,
     required this.path,
     required this.kind,
     this.seconds = defaultImageSeconds,
     this.aspect = 0,
-  });
+  }) : name = cleanName(name);
 
   final String name;
   final String path;
@@ -285,8 +324,7 @@ String baseName(String path) {
 /// same name, so a show that is sent twice does not fill the screen's stick
 /// with copies.
 String wireNameFor(MediaItem item) {
-  final int dot = item.name.lastIndexOf('.');
-  final String ext = dot > 0 ? item.name.substring(dot + 1).toLowerCase() : '';
+  final String ext = _wireExtension(item.name);
   final String seed = item.path.isEmpty ? item.name : item.path;
   int hash = 0x811c9dc5;
   for (final int unit in seed.codeUnits) {

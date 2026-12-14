@@ -5,8 +5,8 @@ import 'package:kayan_assistant/tv/video_prep.dart';
 
 const String _fits = '''
 Input #0, mov,mp4,m4a,3gp,3g2,mj2, from 'a.mp4':
-  Duration: 00:00:10.04, start: 0.000000, bitrate: 3200 kb/s
-  Stream #0:0[0x1](und): Video: h264 (Main) (avc1 / 0x31637661), yuv420p(progressive), 1920x1080 [SAR 1:1 DAR 16:9], 3000 kb/s, 30 fps, 30 tbr, 15360 tbn (default)
+  Duration: 00:00:10.04, start: 0.000000, bitrate: 2100 kb/s
+  Stream #0:0[0x1](und): Video: h264 (Main) (avc1 / 0x31637661), yuv420p(progressive), 1280x720 [SAR 1:1 DAR 16:9], 1900 kb/s, 25 fps, 30 tbr, 15360 tbn (default)
   Stream #0:1[0x2](und): Audio: aac (LC) (mp4a / 0x6134706D), 48000 Hz, stereo, fltp, 128 kb/s (default)
 ''';
 
@@ -28,13 +28,16 @@ void main() {
       VideoPrep.matchesInfo(_fits.replaceAll('(Main)', '(High)')),
       isFalse,
     );
-    expect(VideoPrep.matchesInfo(_fits.replaceAll('48000', '44100')), isFalse);
     expect(
-      VideoPrep.matchesInfo(_fits.replaceAll('30 fps', '60 fps')),
+      VideoPrep.matchesInfo(_fits.replaceAll('25 fps', '30 fps')),
       isFalse,
     );
     expect(
-      VideoPrep.matchesInfo(_fits.replaceAll('3200 kb/s', '9000 kb/s')),
+      VideoPrep.matchesInfo(_fits.replaceAll('2100 kb/s', '9000 kb/s')),
+      isFalse,
+    );
+    expect(
+      VideoPrep.matchesInfo(_fits.replaceAll('1280x720', '1920x1080')),
       isFalse,
     );
   });
@@ -44,10 +47,14 @@ void main() {
     expect(VideoPrep.outputOk(_phone), isFalse);
     expect(VideoPrep.outputOk(_fits.replaceAll('(Main)', '(High)')), isFalse);
     expect(
-      VideoPrep.outputOk(_fits.replaceAll('1920x1080', '1280x720')),
+      VideoPrep.outputOk(_fits.replaceAll('1280x720', '1920x1080')),
       isFalse,
     );
-    expect(VideoPrep.describe(_fits), 'h264 Main 1920x1080');
+    expect(
+      VideoPrep.outputOk(_fits.replaceAll('25 fps', '30 fps')),
+      isFalse,
+    );
+    expect(VideoPrep.describe(_fits), 'h264 Main 1280x720');
   });
 
   test('the length is read from the file text', () {
@@ -57,24 +64,24 @@ void main() {
     );
   });
 
-  test('the command is the screen agent\'s spec', () {
+  test('the command is the one the screen agent gave', () {
     final String a = VideoPrep.convertArgs('in.mp4', 'out.mp4').join(' ');
     for (final String part in <String>[
       'libx264',
       '-profile:v main',
-      '-level 4.0',
-      '-bf 0',
-      '-g 30',
-      '-keyint_min 30',
-      '-sc_threshold 0',
-      '-maxrate 5M',
-      '-bufsize 10M',
-      '-ar 48000',
+      '-level 3.1',
+      '-pix_fmt yuv420p',
+      '-crf 23',
+      '-maxrate 2000k',
+      '-bufsize 4000k',
+      '-preset veryfast',
       '-ac 2',
-      '-b:a 128k',
+      '-b:a 96k',
       '+faststart',
-      'scale=1920:1080:force_original_aspect_ratio=decrease',
-      'pad=1920:1080:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30,format=yuv420p',
+      'scale=-2:720:flags=bilinear,fps=25',
+      // A video with no sound must not stop the conversion.
+      '-map 0:v:0',
+      '-map 0:a:0?',
     ]) {
       expect(a, contains(part));
     }

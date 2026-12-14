@@ -2184,6 +2184,17 @@ class _ManagerAppState extends State<ManagerApp> with WidgetsBindingObserver {
                   : 'خلص ${((_tv!.uploadProgress!) * 100).round()}٪',
               style: const TextStyle(fontSize: 12, color: Brand.mute),
             ),
+            if (_tv?.preparing ?? false) ...<Widget>[
+              const SizedBox(height: 4),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton.icon(
+                  onPressed: () => _tv?.cancelPrep(),
+                  icon: const Icon(Icons.stop_circle_outlined, size: 18),
+                  label: const Text('إلغاء التحويل'),
+                ),
+              ),
+            ],
           ]),
           const SizedBox(height: 12),
         ],
@@ -3274,8 +3285,15 @@ class _ManagerAppState extends State<ManagerApp> with WidgetsBindingObserver {
     setState(() {});
     final String? summary = tv.sendSummary;
     if (summary != null) StartupLog.write('show sent. $summary');
+    // A send that worked can still carry something the office should read: a
+    // video that went as it is, or the screen's own warning about one.
+    final List<String> warnings = tv.warnings;
+    if (warnings.isNotEmpty) StartupLog.write('show sent with: ${warnings.join(' | ')}');
     _toast(
-      summary == null ? 'العرض اتبعت للشاشة' : 'العرض اتبعت للشاشة. $summary',
+      <String>[
+        summary == null ? 'العرض اتبعت للشاشة' : 'العرض اتبعت للشاشة. $summary',
+        ...warnings,
+      ].join(' '),
     );
   }
 

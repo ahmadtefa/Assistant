@@ -202,6 +202,21 @@ class TvController extends ChangeNotifier {
   /// One line after a send that carried videos: how many were converted and
   /// how many went as they were, so a refusal can be traced to the path.
   String? sendSummary;
+
+  /// Lines the office should read about this send even when it worked: a video
+  /// that had to go as it is because it could not be made lighter, and what
+  /// the screen itself warned about.
+  List<String> warnings = <String>[];
+
+  /// Set by [cancelPrep] while a video is being made lighter.
+  bool _cancelPrep = false;
+
+  /// Stops the conversion that is running and leaves nothing half-written to
+  /// send.
+  void cancelPrep() {
+    _cancelPrep = true;
+    notifyListeners();
+  }
   String? get uploadingFile => _uploadingFile;
 
   /// The files on the screen's stick right now.
@@ -520,6 +535,8 @@ class TvController extends ChangeNotifier {
     }
     _problem = null;
     sendSummary = null;
+    warnings = <String>[];
+    _cancelPrep = false;
     // On Windows a video is never sent without the converter: the screen
     // refuses it with a reason nobody can connect to the file. Say what is
     // missing and where it was looked for.
@@ -557,17 +574,42 @@ class TvController extends ChangeNotifier {
           _uploadProgress = 0;
           notifyListeners();
           double shown = 0;
-          ready[v.path] = await videoPrep.prepare(
-            v.path,
-            onProgress: (double f) {
-              final double overall = (i + f) / videos.length;
-              if ((overall - shown).abs() >= 0.01) {
-                shown = overall;
-                _uploadProgress = overall;
-                notifyListeners();
-              }
-            },
-          );
+          try {
+            ready[v.path] = await videoPrep.prepare(
+              v.path,
+              cancelled: () => _cancelPrep,
+              onProgress: (double f) {
+                final double overall = (i + f) / videos.length;
+                if ((overall - shown).abs() >= 0.01) {
+                  shown = overall;
+                  _uploadProgress = overall;
+                  notifyListeners();
+                }
+              },
+            );
+          } on VideoPrepCancelled {
+            _preparing = false;
+            _uploadProgress = null;
+            _uploadingFile = null;
+            _problem = 'التحويل اتلغى. مفيش حاجة اتبعتت للشاشة.';
+            notifyListeners();
+            return false;
+          } on VideoPrepError catch (e) {
+            // A file that cannot be made lighter still goes: the office is
+            // better served by a video that may stop than by nothing at all,
+            // and the line says what to expect.
+            ready[v.path] = v.path;
+            String size = '';
+            try {
+              size = VideoPrep.sizeLine(await videoPrep.infoOf(v.path));
+            } catch (_) {
+              size = 'مش معروف';
+            }
+            warnings.add(
+              'الفيديو «${v.name}» $size، وممكن يتقطع على الشاشة. '
+              '(${e.message.split('(').last.replaceAll(')', '')})',
+            );
+          }
         }
         _preparing = false;
         _uploadProgress = 0;
@@ -713,8 +755,9 @@ class TvController extends ChangeNotifier {
         // A screen that does not answer this question still gets the show;
         // the 409 below is the second way to learn the number.
       }
+      Map<String, dynamic> applied = <String, dynamic>{};
       try {
-        await client.applyManifest(
+        applied = await client.applyManifest(
           show.toManifest(
             playlistId: playlistId,
             sentBy: clientName,
@@ -735,7 +778,7 @@ class TvController extends ChangeNotifier {
         final int? screenHas = revisionFromErrorBody(e.body);
         used = (screenHas ?? used) + 1;
         if (screenHas != null && screenHas < used - 1) used = screenHas + 1;
-        await client.applyManifest(
+        applied = await client.applyManifest(
           show.toManifest(
             playlistId: playlistId,
             sentBy: clientName,
@@ -749,6 +792,17 @@ class TvController extends ChangeNotifier {
             fileNames: fileNames,
           ),
         );
+      }
+      // The screen names the videos it thinks are too heavy for it. Its words
+      // go to the office as they are.
+      final Object? said = applied['warnings'];
+      if (said is List) {
+        for (final Object? one in said) {
+          final String line = one is String ? one.trim() : '';
+          if (line.isNotEmpty && !warnings.contains(line)) warnings.add(line);
+        }
+      } else if (said is String && said.trim().isNotEmpty) {
+        warnings.add(said.trim());
       }
       onRevisionUsed?.call(used);
       _status = await client.screenStatus();

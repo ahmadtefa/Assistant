@@ -2,6 +2,13 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+/// The person stopped the conversion, so nothing goes to the screen.
+class VideoPrepCancelled implements Exception {
+  const VideoPrepCancelled();
+  @override
+  String toString() => 'the conversion was stopped';
+}
+
 /// Why a video could not be made ready for the screen.
 class VideoPrepError implements Exception {
   VideoPrepError(this.message);
@@ -56,51 +63,49 @@ class VideoPrep {
   }
 
   /// The arguments that make the file the screen plays.
+  ///
+  /// The reception screen is a small machine: a 1080p file at 5 Mbps stops and
+  /// starts on it. The copy that goes to it is 720 lines at 25 frames, Main
+  /// level 3.1, about 2 Mbps, which it plays without stopping. The person's
+  /// own file is never touched.
   static List<String> convertArgs(String input, String output) => <String>[
     '-hide_banner',
     '-nostdin',
     '-y',
     '-i',
     input,
+    // A phone's video may have no sound at all, and asking for one that is not
+    // there stops the whole conversion.
     '-map',
     '0:v:0',
     '-map',
     '0:a:0?',
     '-vf',
-    'scale=1920:1080:force_original_aspect_ratio=decrease,'
-        'pad=1920:1080:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30,format=yuv420p',
+    'scale=-2:720:flags=bilinear,fps=25',
     '-c:v',
     'libx264',
     '-profile:v',
     'main',
     '-level',
-    '4.0',
-    '-preset',
-    'veryfast',
+    '3.1',
+    '-pix_fmt',
+    'yuv420p',
     '-crf',
     '23',
     '-maxrate',
-    '5M',
+    '2000k',
     '-bufsize',
-    '10M',
-    '-g',
-    '30',
-    '-keyint_min',
-    '30',
-    '-sc_threshold',
-    '0',
-    '-bf',
-    '0',
+    '4000k',
+    '-preset',
+    'veryfast',
+    '-movflags',
+    '+faststart',
     '-c:a',
     'aac',
     '-b:a',
-    '128k',
-    '-ar',
-    '48000',
+    '96k',
     '-ac',
     '2',
-    '-movflags',
-    '+faststart',
     '-progress',
     'pipe:1',
     '-nostats',
@@ -108,42 +113,61 @@ class VideoPrep {
   ];
 
   /// Whether the text ffmpeg prints about a file says it already has the
-  /// screen's shape. B-frames and key frame spacing are not in that text, so
-  /// only a file in this exact profile, size and rate is left alone.
+  /// screen's shape: H.264 Main, 8 bit, no more than 720 lines, 25 frames, and
+  /// no more than about 2 Mbps.
   static bool matchesInfo(String info) {
     final RegExpMatch? video = RegExp(r'Video: h264 \(Main\)[^\n]*')
         .firstMatch(info);
     if (video == null) return false;
     final String v = video.group(0)!;
     if (!v.contains('yuv420p')) return false;
-    if (!RegExp(r'[ ,]1920x1080[ ,\[]').hasMatch(v)) return false;
-    if (!RegExp(r'[ ,]30(\.0+)? fps').hasMatch(v)) return false;
+    final RegExpMatch? size = RegExp(r'[ ,](\d{2,5})x(\d{2,5})[ ,\[]')
+        .firstMatch(v);
+    if (size == null) return false;
+    if (int.parse(size.group(1)!) > 1920) return false;
+    if (int.parse(size.group(2)!) > 720) return false;
+    if (!RegExp(r'[ ,]25(\.0+)? fps').hasMatch(v)) return false;
     if (!info.contains('mp4')) return false;
     final RegExpMatch? audio = RegExp(r'Audio: ([^\n]*)').firstMatch(info);
     if (audio != null) {
       final String a = audio.group(1)!;
-      if (!a.startsWith('aac (LC)') ||
-          !a.contains('48000 Hz') ||
-          !a.contains('stereo')) {
-        return false;
-      }
+      if (!a.startsWith('aac (LC)') || !a.contains('stereo')) return false;
     }
     final RegExpMatch? rate = RegExp(r'bitrate: (\d+) kb/s').firstMatch(info);
-    if (rate != null && int.parse(rate.group(1)!) > 5500) return false;
+    if (rate != null && int.parse(rate.group(1)!) > 2200) return false;
     return true;
   }
 
-  /// Whether a file the converter just wrote has what the screen plays:
-  /// H.264 Main, 8 bit, 1920x1080, 30 fps. Anything else is a conversion that
-  /// did not do its job, and it is never uploaded.
+  /// Whether a file the converter just wrote is what the screen plays.
+  /// Anything else is a conversion that did not do its job, and it is never
+  /// uploaded in place of the person's own file.
   static bool outputOk(String info) {
     final RegExpMatch? video = RegExp(r'Video: h264 \(Main\)[^\n]*')
         .firstMatch(info);
     if (video == null) return false;
     final String v = video.group(0)!;
-    return v.contains('yuv420p') &&
-        RegExp(r'[ ,]1920x1080[ ,\[]').hasMatch(v) &&
-        RegExp(r'[ ,]30(\.0+)? fps').hasMatch(v);
+    if (!v.contains('yuv420p')) return false;
+    final RegExpMatch? size = RegExp(r'[ ,](\d{2,5})x(\d{2,5})[ ,\[]')
+        .firstMatch(v);
+    if (size == null) return false;
+    return int.parse(size.group(1)!) <= 1920 &&
+        int.parse(size.group(2)!) <= 720 &&
+        RegExp(r'[ ,]25(\.0+)? fps').hasMatch(v);
+  }
+
+  /// The size and rate of a file in one line, for the warning a file that
+  /// could not be made lighter gets.
+  static String sizeLine(String info) {
+    final RegExpMatch? size = RegExp(r'[ ,](\d{2,5})x(\d{2,5})[ ,\[]')
+        .firstMatch(info);
+    final String dims = size == null
+        ? 'مش معروف'
+        : '${size.group(1)}×${size.group(2)}';
+    final RegExpMatch? rate = RegExp(r'bitrate: (\d+) kb/s').firstMatch(info);
+    final String mb = rate == null
+        ? ''
+        : ' ومعدله ${(int.parse(rate.group(1)!) / 1000).toStringAsFixed(1)} ميجا';
+    return 'مقاسه $dims$mb';
   }
 
   /// The codec, profile and size of a file, for the line after a send.
@@ -186,7 +210,9 @@ class VideoPrep {
   Future<String> prepare(
     String input, {
     void Function(double fraction)? onProgress,
+    bool Function()? cancelled,
   }) async {
+    bool stopped() => cancelled?.call() ?? false;
     final File source = File(input);
     if (!await source.exists()) {
       throw VideoPrepError(
@@ -210,6 +236,7 @@ class VideoPrep {
     }
     final File part = File('${cache.path}/$key.part.mp4');
     if (await part.exists()) await part.delete();
+    if (stopped()) throw const VideoPrepCancelled();
     final Duration? total = durationOf(info);
     final Process p = await Process.start(
       ffmpeg,
@@ -217,6 +244,9 @@ class VideoPrep {
     );
     final StringBuffer err = StringBuffer();
     p.stderr.transform(utf8.decoder).listen(err.write);
+    // The process is the only thing that holds the half-written file, so it is
+    // what a cancel stops; the file is deleted below before anything is sent.
+    if (stopped()) p.kill();
     p.stdout.transform(utf8.decoder).transform(const LineSplitter()).listen((
       String line,
     ) {
@@ -227,6 +257,10 @@ class VideoPrep {
       onProgress?.call(f.clamp(0.0, 0.99));
     });
     final int code = await p.exitCode;
+    if (stopped()) {
+      if (await part.exists()) await part.delete();
+      throw const VideoPrepCancelled();
+    }
     if (code != 0 || !await part.exists() || await part.length() == 0) {
       if (await part.exists()) await part.delete();
       final String tail = '$err'.trim().split('\n').last;
@@ -242,7 +276,7 @@ class VideoPrep {
       throw VideoPrepError(
         'مش قادر أحوّل الفيديو "${source.uri.pathSegments.last}" لشكل تقدر '
         'الشاشة تشغله. جرّب فيديو تاني أو صوّره بجودة أقل. (الملف الناتج '
-        'مش H.264 Main بمقاس 1920x1080)',
+        'مش H.264 Main بـ720 سطر و25 فريم)',
       );
     }
     await part.rename(done.path);

@@ -652,9 +652,11 @@ class TvClient {
 
   /// Applies the manifest: what to show, in what shape, and the hours it
   /// plays. The files themselves go first, one by one.
-  Future<void> applyManifest(Map<String, dynamic> manifest) async {
-    await _post('/api/v1/apply', manifest);
-  }
+  /// Hands the screen the show. The answer carries what it applied and what
+  /// it wants the office to know, so it is returned instead of dropped.
+  Future<Map<String, dynamic>> applyManifest(
+    Map<String, dynamic> manifest,
+  ) async => await _post('/api/v1/apply', manifest);
 
   /// What the screen is doing and what is on its stick.
   Future<TvScreenStatus> screenStatus() async =>

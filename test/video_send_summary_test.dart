@@ -90,7 +90,7 @@ void main() {
     expect(done, isTrue, reason: tv.problem ?? '');
     expect(
       tv.sendSummary,
-      'الفيديو: اتحوّل 1 (h264 Main 1920x1080)، واتبعت زي ما هو 0.',
+      'الفيديو: اتحوّل 1 (h264 Main 406x720)، واتبعت زي ما هو 0.',
     );
     tv.dispose();
     await screen.stop();
@@ -125,6 +125,51 @@ void main() {
       await dir.delete(recursive: true);
     },
   );
+
+  test('a video that cannot be made lighter goes as it is, with a line', () async {
+    final Directory dir = await Directory.systemTemp.createTemp('vs');
+    final File source = File('${dir.path}/heavy.mp4')
+      ..writeAsBytesSync(<int>[1, 1, 1, 1, 1]);
+    final FakeScreen screen = FakeScreen();
+    await screen.start();
+    final TvController tv = await _paired(screen);
+    final Playlist show0 = _show(source.path);
+    final bool done = await tv.sendShow(
+      show0,
+      (MediaItem i) => File(i.path).readAsBytes(),
+      videoPrep: _Broken(),
+    );
+    expect(done, isTrue, reason: tv.problem ?? '');
+    final String wire = wireNameFor(show0.items.first);
+    // The person's own file, byte for byte.
+    expect(screen.files[wire], <int>[1, 1, 1, 1, 1]);
+    expect(tv.warnings, isNotEmpty);
+    expect(tv.warnings.first, contains('1920×1080'));
+    expect(tv.warnings.first, contains('ممكن يتقطع'));
+    tv.dispose();
+    await screen.stop();
+    await dir.delete(recursive: true);
+  });
+
+  test('a cancelled conversion sends nothing', () async {
+    final Directory dir = await Directory.systemTemp.createTemp('vs');
+    final File source = File('${dir.path}/stop.mp4')
+      ..writeAsBytesSync(<int>[1, 1, 1, 1, 1]);
+    final FakeScreen screen = FakeScreen();
+    await screen.start();
+    final TvController tv = await _paired(screen);
+    final bool done = await tv.sendShow(
+      _show(source.path),
+      (MediaItem i) => File(i.path).readAsBytes(),
+      videoPrep: _Stops(tv.cancelPrep),
+    );
+    expect(done, isFalse);
+    expect(tv.problem, contains('اتلغى'));
+    expect(screen.uploaded, isEmpty, reason: 'nothing half-made is uploaded');
+    tv.dispose();
+    await screen.stop();
+    await dir.delete(recursive: true);
+  });
 }
 
 /// A converter that always answers with the same prepared file.
@@ -136,7 +181,45 @@ class _Fixed extends VideoPrep {
   Future<String> prepare(
     String input, {
     void Function(double fraction)? onProgress,
+    bool Function()? cancelled,
   }) async => path;
+
+  @override
+  Future<String> infoOf(String path) async =>
+      'Stream #0:0: Video: h264 (Main), yuv420p, 1280x720, 1900 kb/s, 25 fps';
+}
+
+/// A converter that cannot make the file lighter.
+class _Broken extends VideoPrep {
+  _Broken() : super(ffmpeg: 'none');
+
+  @override
+  Future<String> prepare(
+    String input, {
+    void Function(double fraction)? onProgress,
+    bool Function()? cancelled,
+  }) async => throw VideoPrepError('مش قادر أحوّل الفيديو');
+
+  @override
+  Future<String> infoOf(String path) async =>
+      'Stream #0:0: Video: h264 (High), yuv420p, 1920x1080, 3200 kb/s, 30 fps';
+}
+
+/// A converter the person stops while it runs.
+class _Stops extends VideoPrep {
+  _Stops(this.stop) : super(ffmpeg: 'none');
+  final void Function() stop;
+
+  @override
+  Future<String> prepare(
+    String input, {
+    void Function(double fraction)? onProgress,
+    bool Function()? cancelled,
+  }) async {
+    stop();
+    if (cancelled?.call() ?? false) throw const VideoPrepCancelled();
+    return input;
+  }
 
   @override
   Future<String> infoOf(String path) async => '';

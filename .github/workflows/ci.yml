@@ -129,6 +129,8 @@ jobs:
           if (-not $exe) { throw 'ffmpeg.exe is not in the download' }
           New-Item -ItemType Directory -Force dist/manager/tools | Out-Null
           Copy-Item $exe.FullName dist/manager/tools/ffmpeg.exe
+          # ffmpeg is GPLv3: the licence and the exact source travel with it.
+          Copy-Item tooling/ffmpeg-LICENSE.txt dist/manager/tools/ffmpeg-LICENSE.txt
           & dist/manager/tools/ffmpeg.exe -hide_banner -encoders | Select-String libx264
           if ($LASTEXITCODE -ne 0 -and -not (& dist/manager/tools/ffmpeg.exe -hide_banner -encoders | Select-String libx264)) { throw 'this ffmpeg has no libx264' }
       # Every Windows build writes into the same folder, so this comes after

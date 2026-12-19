@@ -15,11 +15,20 @@ class LiveCapture {
   bool get running => _sessionId != null;
 
   /// Starts the capture and returns the offer the screen answers.
+  ///
+  /// On Windows the plugin keeps its own list of what can be captured, and
+  /// reads the source by id from that list. A request that names no source
+  /// asks for «0», which is not in the list until the list has been asked for,
+  /// so the list is asked for first and the first screen is named by its own
+  /// id.
   Future<Map<String, dynamic>> start({int frameRate = 15}) async {
     await stop();
+    final String? screen = await firstScreenId();
     final MediaStream stream = await navigator.mediaDevices.getDisplayMedia(
       <String, dynamic>{
         'video': <String, dynamic>{
+          if (screen != null)
+            'deviceId': <String, dynamic>{'exact': screen},
           'frameRate': frameRate,
           'width': 1280,
           'height': 720,
@@ -47,6 +56,20 @@ class LiveCapture {
     };
   }
 
+  /// The id of the first screen this machine can capture, or null when the
+  /// platform does not list screens. A failure here is not reported: the
+  /// capture that follows says what went wrong, in its own words.
+  Future<String?> firstScreenId() async {
+    try {
+      final List<DesktopCapturerSource> screens = await desktopCapturer
+          .getSources(types: <SourceType>[SourceType.Screen]);
+      if (screens.isEmpty) return null;
+      return screens.first.id;
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Applies the answer the screen sent back.
   Future<void> accept(Map<String, dynamic> answer) async {
     final RTCPeerConnection? pc = _pc;
@@ -71,4 +94,15 @@ class LiveCapture {
     _pc = null;
     _sessionId = null;
   }
+}
+
+/// What to tell the person when the broadcast does not start: the reason the
+/// system gave, not a guess about a permission Windows does not have.
+String liveFailureLine(Object error) {
+  String why = '$error'.trim();
+  why = why.replaceFirst('Exception: ', '');
+  why = why.replaceFirst('Unable to getDisplayMedia: ', '');
+  why = why.replaceAll(RegExp(r'\s+'), ' ');
+  if (why.isEmpty) return 'مش قادر أبدأ البث. مفيش تفاصيل من النظام.';
+  return 'مش قادر أبدأ البث. السبب من النظام: $why';
 }

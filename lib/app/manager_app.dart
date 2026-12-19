@@ -2702,11 +2702,13 @@ class _ManagerAppState extends State<ManagerApp> with WidgetsBindingObserver {
       _toast('البث بدأ، وشاشتك ظاهرة عند الريسبشن');
     } catch (e) {
       await capture.stop();
+      // The system's own words, in the line and in the log: a guess about a
+      // permission Windows does not have sends the office looking in a place
+      // that does not exist.
+      StartupLog.write('live: $e');
       if (!mounted) return;
       setState(() => _liveBusy = false);
-      _toast(
-        'مش قادر أبدأ البث. اتأكد إن الجهاز بيسمح بتسجيل الشاشة، وجرب تاني.',
-      );
+      _toast(liveFailureLine(e));
     }
   }
 
